@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { MarketingNav } from "@/components/layout/MarketingNav";
 import { FAQ_ITEMS } from "@/constants/faq";
+import { FaqAnswer } from "@/components/faq/FaqAnswer";
 import { COMPANY } from "@/constants/company";
 
 export const metadata: Metadata = {
@@ -64,7 +65,7 @@ export default function FaqPage() {
                 {item.q}
               </dt>
               <dd className="mt-2.5 max-w-170 text-[15px] leading-[1.7] text-(--hc-muted)">
-                {item.a}
+                <FaqAnswer item={item} />
               </dd>
             </div>
           ))}

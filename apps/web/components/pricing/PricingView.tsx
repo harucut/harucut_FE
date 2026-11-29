@@ -261,8 +261,8 @@ export function PricingView({ authed = false }: { authed?: boolean }) {
           </section>
         ) : null}
 
-        {/* 앱에서 구독을 파는 동안에는 「도입 예정」이 사는 버튼과 어긋난다 — 그때는 카드만 보인다. */}
-        {!PAYMENTS_ENABLED && !storeSelling ? (
+        {/* 앱에서 구독을 파는 동안에도 남긴다 — 표의 개수·기간은 서버가 아직 적용하지 않은 예정 값이다(docs/backend-contract.md). */}
+        {!PAYMENTS_ENABLED ? (
           <div className="flex flex-col gap-2">
             <h2 className="text-lg font-bold">개인 요금제 · 도입 예정 기준</h2>
             <p className="text-sm leading-relaxed text-(--hc-muted)">
@@ -333,9 +333,9 @@ export function PricingView({ authed = false }: { authed?: boolean }) {
         {/* 전체 스펙 비교 — 기능(행) × 플랜(열) 매트릭스 */}
         <section className="flex flex-col gap-4">
           <h2 className="text-[20px] font-extrabold tracking-tight lg:text-[22px]">
-            {PAYMENTS_ENABLED || storeSelling ? "전체 스펙 비교" : "예정 요금제 비교"}
+            {PAYMENTS_ENABLED ? "전체 스펙 비교" : "예정 요금제 비교"}
           </h2>
-          <PlanComparisonTable currentPlanId={PAYMENTS_ENABLED ? currentPlanId : null} plusPrice={authed ? storePlusPrice : null} />
+          <PlanComparisonTable currentPlanId={PAYMENTS_ENABLED || STORE_PURCHASES_ENABLED ? currentPlanId : null} plusPrice={authed ? storePlusPrice : null} />
           <p className="text-[11px] leading-[1.6] text-(--hc-muted)">
             {PRICING_DOWNGRADE_NOTE}
           </p>
