@@ -1,6 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { PRICING_VISIBLE } from "@harucut/shared";
 import { stubAuthenticatedApi } from "./fixtures/apiStub";
 
 const baseURL =
@@ -12,7 +13,8 @@ const publicRoutes = [
   "/login",
   "/signup",
   "/forgot-password",
-  "/pricing",
+  // 요금제를 숨긴 동안(PRICING_VISIBLE)은 /pricing 이 첫 화면으로 보낸다 — 같은 화면을 두 번 재지 않는다.
+  ...(PRICING_VISIBLE ? ["/pricing"] : []),
   "/faq",
   "/features",
   "/enterprise",

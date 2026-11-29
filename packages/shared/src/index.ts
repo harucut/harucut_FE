@@ -1,5 +1,5 @@
 export { validateEmail, validatePassword, validateUsername } from './auth-validation';
-export { COMPANY, PAYMENTS_ENABLED } from './company';
+export { COMPANY, PAYMENTS_ENABLED, PRICING_VISIBLE } from './company';
 export { hasFinalConsonant, josa, withJosa } from './josa';
 export {
   ENTERPRISE_FACTS,

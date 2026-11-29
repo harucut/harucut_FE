@@ -24,10 +24,11 @@ it("개인 화면의 메뉴에는 행사를 맡은 계정이어도 행사 운영
       ["홈", "/home"],
       ["기록", "/history"],
       ["프레임", "/theme"],
-      ["요금제", "/pricing"],
       ["마이페이지", "/mypage"],
     ]),
   );
+  // 첫 출시는 요금제를 숨긴다(PRICING_VISIBLE).
+  expect(navLinks()).not.toContainEqual(["요금제", "/pricing"]);
 });
 
 it.each([

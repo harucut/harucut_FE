@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { TERMS_OF_SERVICE } from "@harucut/shared";
 import { LegalDocumentView } from "@/components/legal/LegalDocumentView";
+import { PRICING_VISIBLE } from "@/constants/company";
 
 export const metadata: Metadata = {
   title: "서비스 이용약관 | 하루컷",
@@ -22,6 +23,8 @@ export default async function TermsPage() {
       document={TERMS_OF_SERVICE}
       authed={authed}
       extra={
+        // 요금제를 숨긴 동안(PRICING_VISIBLE)은 요금 안내 칸도 숨긴다.
+        !PRICING_VISIBLE ? undefined :
         // 결제가 아직 열리지 않아 약관에 확정 가격표를 두지 않는다. 요금제 안내로만 연결.
         <section className="flex flex-col gap-3 rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-5">
           <h2 className="text-sm font-semibold text-(--hc-text)">

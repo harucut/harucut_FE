@@ -3,12 +3,13 @@ import Link from "next/link";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { MarketingNav } from "@/components/layout/MarketingNav";
 import { FAQ_ITEMS } from "@/constants/faq";
-import { COMPANY } from "@/constants/company";
+import { FaqAnswer } from "@/components/faq/FaqAnswer";
+import { COMPANY, PRICING_VISIBLE } from "@/constants/company";
 
 export const metadata: Metadata = {
   title: "자주 묻는 질문 | 하루컷",
   description:
-    "하루컷 자주 묻는 질문. 비회원 이용, 촬영, 커스텀 프레임, 요금제 차이, 보관·공개 범위까지 한곳에서 확인하세요.",
+    "하루컷 자주 묻는 질문. 비회원 이용, 촬영, 커스텀 프레임, 보관·공개 범위까지 한곳에서 확인하세요.",
   alternates: { canonical: "/faq" },
 };
 
@@ -64,7 +65,7 @@ export default function FaqPage() {
                 {item.q}
               </dt>
               <dd className="mt-2.5 max-w-170 text-[15px] leading-[1.7] text-(--hc-muted)">
-                {item.a}
+                <FaqAnswer item={item} />
               </dd>
             </div>
           ))}
@@ -85,12 +86,14 @@ export default function FaqPage() {
             로 문의하시면 도와드릴게요.
           </p>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
-            <Link
-              href="/pricing"
-              className="hc-button-secondary flex h-12 items-center rounded-full border px-7 text-[15px] font-semibold"
-            >
-              요금제 보기
-            </Link>
+            {PRICING_VISIBLE ? (
+              <Link
+                href="/pricing"
+                className="hc-button-secondary flex h-12 items-center rounded-full border px-7 text-[15px] font-semibold"
+              >
+                요금제 보기
+              </Link>
+            ) : null}
             <Link
               href="/login"
               className="hc-button-primary flex h-12 items-center rounded-full px-7 text-[15px] font-extrabold"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PRICING_VISIBLE } from "@/constants/company";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
@@ -14,7 +15,7 @@ import { useDarkStage } from "@/hooks/useDarkStage";
 const NAV_LINKS = [
   { href: "/features", label: "기능" },
   { href: "/enterprise", label: "행사" },
-  { href: "/pricing", label: "요금제" },
+  ...(PRICING_VISIBLE ? [{ href: "/pricing", label: "요금제" }] as const : []),
   { href: "/faq", label: "FAQ" },
 ] as const;
 

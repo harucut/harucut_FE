@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { StoreBuyButton, StoreRestoreButton } from "@/components/subscription/StoreSubscriptionActions";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { StoreBuyButton, StoreRestoreButton, resetStorePlusPriceForTest, useStorePlusPrice } from "@/components/subscription/StoreSubscriptionActions";
 
 const shell = { native: false, supports: false, platform: "ios" };
 const mockBuy = jest.fn();
@@ -7,7 +7,12 @@ const mockRestore = jest.fn();
 const mockProducts = jest.fn();
 
 // 앱 결제를 연 상태로 본다(기본값은 사업 결정 전이라 꺼져 있다).
-jest.mock("@harucut/shared", () => ({ ...jest.requireActual("@harucut/shared"), STORE_PURCHASES_ENABLED: true }));
+// 출시 스위치(STORE_PURCHASES_ENABLED)가 꺼져 있어도 구매 흐름 자체는 지킨다 — 켠 상태로 시험한다.
+jest.mock("@harucut/shared", () => ({
+  ...jest.requireActual("@harucut/shared"),
+  STORE_PURCHASES_ENABLED: true,
+  storePurchasesOpenOn: (platform: string) => platform === "ios",
+}));
 jest.mock("@/lib/nativeBridge", () => ({
   getNativeShell: () => (shell.native ? { version: 3, platform: shell.platform } : null),
   supportsStorePurchase: () => shell.supports,
@@ -20,6 +25,7 @@ jest.mock("@/lib/storePurchase", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  resetStorePlusPriceForTest();
   shell.native = false;
   shell.supports = false;
   shell.platform = "ios";
@@ -99,4 +105,27 @@ it("사기 전에 알릴 것이 있으면 결제 창 대신 안내를 보이고,
   fireEvent.click(screen.getByRole("button", { name: "그래도 구독하기" }));
   await waitFor(() => expect(mockBuy).toHaveBeenLastCalledWith({ confirmed: true }));
   expect(await screen.findByRole("button", { name: /앱에서 구독하기/ })).toBeInTheDocument();
+});
+
+// 스토어 가격 단계는 웹 가격표와 다를 수 있다(한국 ₩3,900 단계 없음). 앱에서는 카드가 스토어 값을 그대로 보인다.
+it("useStorePlusPrice 는 앱에서 파는 동안 스토어 가격을, 브라우저에서는 null 을 준다", async () => {
+  mockProducts.mockResolvedValue({ ok: true, value: [{ productId: "harucut.plus.monthly", displayPrice: "₩4,400", title: "베이직" }] });
+  const browser = renderHook(() => useStorePlusPrice());
+  await waitFor(() => expect(browser.result.current).toBeNull());
+  browser.unmount();
+  expect(mockProducts).not.toHaveBeenCalled();
+
+  shell.native = true;
+  shell.supports = true;
+  const app = renderHook(() => useStorePlusPrice());
+  await waitFor(() => expect(app.result.current).toBe("₩4,400"));
+});
+
+// /faq 는 답마다 이 훅을 쓴다 — 한 화면에서 스토어 조회는 한 번만 나간다.
+it("useStorePlusPrice 를 여럿이 써도 스토어 조회는 한 번이다", async () => {
+  shell.native = true;
+  shell.supports = true;
+  const many = renderHook(() => [useStorePlusPrice(), useStorePlusPrice(), useStorePlusPrice()]);
+  await waitFor(() => expect(many.result.current).toEqual(["₩3,900", "₩3,900", "₩3,900"]));
+  expect(mockProducts).toHaveBeenCalledTimes(1);
 });
