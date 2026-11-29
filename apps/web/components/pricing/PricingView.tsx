@@ -374,7 +374,7 @@ export function PricingView({ authed = false }: { authed?: boolean }) {
                     />
                   </button>
                   <p id={answerId} hidden={!on} className="mb-4 text-[14px] leading-[1.65] text-(--hc-muted)">
-                    {item.a}
+                    {storeSelling && item.storeA ? item.storeA : item.a}
                   </p>
                 </div>
               );
