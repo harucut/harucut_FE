@@ -1,4 +1,4 @@
-import { PAYMENTS_ENABLED } from "@/constants/company";
+import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { GUEST_MEMBER_ONLY_ITEMS, withJosa } from "@harucut/shared";
 
 // FAQ 단일 소스 — 랜딩·요금제·/faq가 모두 여기서 가져온다(중복 제거, 한 곳만 고치면 전부 반영).
@@ -11,9 +11,11 @@ export type FaqItem = {
   guestOnly?: boolean;
   // 앱에서 스토어 구독을 파는 동안 보일 답(/pricing 은 storeSelling, /faq 는 FaqAnswer). 「준비 중」 답과 구독 버튼이 함께 보이면 안 된다.
   storeA?: string;
+  // 요금제에 관한 질문. 요금제를 숨긴 동안(PRICING_VISIBLE)에는 /faq 에서도 뺀다.
+  aboutPlans?: boolean;
 };
 
-export const FAQ_ITEMS: FaqItem[] = [
+const ALL_FAQ_ITEMS: FaqItem[] = [
   {
     q: "비회원도 사용할 수 있나요?",
     // 실제로 비회원이 할 수 있는 범위 — 찍고 그 이미지를 받는 데까지다.
@@ -41,6 +43,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: "무료 플랜과 유료 플랜은 뭐가 다른가요?",
+    aboutPlans: true,
     // 서버가 요금제로 가르는 것은 커스텀 프레임 개수와 보관 기간 둘뿐이다.
     // 보정은 등급과 무관하게 모두 되고 광고는 아직 없다 — 적으면 사실이 아니다.
     a: PAYMENTS_ENABLED
@@ -51,6 +54,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: "플랜은 언제든 바꿀 수 있나요?",
+    aboutPlans: true,
     a: "결제 기능은 아직 준비 중이라 지금은 플랜을 바꿀 수 없어요. 결제가 열리면 마이페이지에서 올리거나 내릴 수 있고, 요금제를 내리면 하위 플랜의 보관 기간·개수까지만 유지되고 초과분은 삭제되지 않고 비활성화돼요.",
     storeA: "앱에서는 로그인한 뒤 요금제 화면의 구독 버튼으로 베이직을 시작할 수 있어요. 해지는 App Store·Google Play 의 구독 관리에서 해요.",
     surfaces: ["pricing"],
@@ -76,8 +80,10 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
 ];
 
+export const FAQ_ITEMS: FaqItem[] = PRICING_VISIBLE ? ALL_FAQ_ITEMS : ALL_FAQ_ITEMS.filter((item) => !item.aboutPlans);
+
 // 요금제 페이지는 결제 관련 항목만 노출한다.
 // ("landing" 태그는 랜딩이 FAQ 섹션을 되살릴 때를 위해 데이터에만 남겨둔다.)
-export const PRICING_FAQ = FAQ_ITEMS.filter((item) =>
+export const PRICING_FAQ = ALL_FAQ_ITEMS.filter((item) =>
   item.surfaces?.includes("pricing"),
 );

@@ -9,11 +9,12 @@
  */
 
 /**
- * 앱 결제를 화면에 여는가. **사업 결정이다**(웹 결제 PAYMENTS_ENABLED 와 별개). 2026-10-27 사용자 결정으로 연다.
+ * 앱 결제를 화면에 여는가. **사업 결정이다**(웹 결제 PAYMENTS_ENABLED 와 별개). 2026-10-27 사용자 결정으로 열었다가
+ * 2026-11-29 첫 출시를 요금제 없이 내기로 하며 닫았다(PRICING_VISIBLE). 스토어 상품은 심사에 올리지 않고 남겨 둔다.
  * 꺼져 있으면 구매·복원 버튼을 그리지 않는다. 구독 출처 안내는 이 값과 상관없이 보인다.
  * 실제 결제는 스토어 콘솔 상품(harucut.plus.monthly)·서버 검증기(real)·새 앱 빌드가 있어야 된다 — 없으면 「구매할 수 없는 상품」으로 끝난다.
  */
-export const STORE_PURCHASES_ENABLED = true;
+export const STORE_PURCHASES_ENABLED = false;
 
 /**
  * 플랫폼별로 지금 팔아도 되는가. **Android 는 닫아 둔다** — 서버에 Google Play 구매 검증이 아직 없어

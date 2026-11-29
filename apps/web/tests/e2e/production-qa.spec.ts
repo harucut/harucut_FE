@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures/safariContext";
 import { readFile } from "node:fs/promises";
+import { PRICING_VISIBLE } from "@harucut/shared";
 import { stubAuthenticatedApi } from "./fixtures/apiStub";
 
 const envelope = (data: unknown) => ({ code: "GEN-000", status: 200, data });
@@ -94,7 +95,15 @@ test("빈 활성 약관은 체험으로 안내하고 재조회가 성공하면 �
   await expect(page.getByRole("checkbox", { name: /서비스 이용약관/ })).toBeVisible();
 });
 
+test("요금제를 숨긴 동안 /pricing 은 첫 화면으로 보내고 메뉴에도 없다", async ({ page }) => {
+  test.skip(PRICING_VISIBLE, "요금제를 보이는 동안에는 아래 시험이 맡는다");
+  await page.goto("/pricing");
+  await expect(page).not.toHaveURL(/\/pricing/);
+  await expect(page.getByRole("link", { name: "요금제" })).toHaveCount(0);
+});
+
 test("요금제는 현재 무제한 권한과 예정 기준을 구분한다", async ({ page, baseURL }, info) => {
+  test.skip(!PRICING_VISIBLE, "첫 출시는 요금제를 숨긴다(PRICING_VISIBLE)");
   await stubAuthenticatedApi(page);
   await page.context().addCookies([{ name: "accessToken", value: "qa-member", url: baseURL! }]);
   await page.route("**/api/client/user/subscription/usage", (route) => route.fulfill({ json: envelope({

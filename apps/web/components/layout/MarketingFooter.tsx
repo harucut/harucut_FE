@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { PRICING_VISIBLE } from "@/constants/company";
 import Link from "next/link";
 import { BrandMark } from "@/components/layout/BrandMark";
 import { COMPANY, PAYMENTS_ENABLED } from "@/constants/company";
@@ -11,7 +12,7 @@ import { COMPANY, PAYMENTS_ENABLED } from "@/constants/company";
 
 const FOOTER_LINKS: { label: string; href: string }[] = [
   { label: "기능", href: "/features" },
-  { label: "요금제", href: "/pricing" },
+  ...(PRICING_VISIBLE ? [{ label: "요금제", href: "/pricing" }] : []),
   { label: "자주 묻는 질문", href: "/faq" },
   { label: "이용약관", href: "/terms" },
   { label: "개인정보 처리방침", href: "/privacy" },

@@ -7,7 +7,12 @@ const mockRestore = jest.fn();
 const mockProducts = jest.fn();
 
 // 앱 결제를 연 상태로 본다(기본값은 사업 결정 전이라 꺼져 있다).
-jest.mock("@harucut/shared", () => ({ ...jest.requireActual("@harucut/shared"), STORE_PURCHASES_ENABLED: true }));
+// 출시 스위치(STORE_PURCHASES_ENABLED)가 꺼져 있어도 구매 흐름 자체는 지킨다 — 켠 상태로 시험한다.
+jest.mock("@harucut/shared", () => ({
+  ...jest.requireActual("@harucut/shared"),
+  STORE_PURCHASES_ENABLED: true,
+  storePurchasesOpenOn: (platform: string) => platform === "ios",
+}));
 jest.mock("@/lib/nativeBridge", () => ({
   getNativeShell: () => (shell.native ? { version: 3, platform: shell.platform } : null),
   supportsStorePurchase: () => shell.supports,

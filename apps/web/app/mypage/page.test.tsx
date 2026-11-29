@@ -25,6 +25,8 @@ jest.mock("@/lib/userApi", () => ({
   getSubscriptionUsage: jest.fn(async () => null),
 }));
 
+// 요금제 칸은 숨김 스위치(PRICING_VISIBLE)로 가려 두었을 뿐 그대로 있다 — 켠 상태로 시험한다.
+jest.mock("@/constants/company", () => ({ ...jest.requireActual("@/constants/company"), PRICING_VISIBLE: true }));
 jest.mock("@/lib/userMediaApi", () => ({ listMyMedia: jest.fn(async () => []) }));
 jest.mock("@/lib/remoteFrameApi", () => ({ listMyFrames: jest.fn(async () => []) }));
 jest.mock("@/lib/couponApi", () => ({

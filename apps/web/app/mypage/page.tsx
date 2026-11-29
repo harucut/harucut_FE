@@ -35,7 +35,7 @@ import { StoreRestoreButton } from "@/components/subscription/StoreSubscriptionA
 import { unregisterPushDevice } from "@/lib/pushDevices";
 import { ColorThemePreferencePanel } from "@/components/theme/ColorThemePreferencePanel";
 import { TermsConsentPanel } from "@/components/terms/TermsConsentPanel";
-import { PAYMENTS_ENABLED } from "@/constants/company";
+import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { getPlanDisplayName } from "@/constants/plans";
 import { UploadValidationError } from "@/lib/presignedUploadApi";
 import { listMyCoupons, redeemCoupon } from "@/lib/couponApi";
@@ -93,7 +93,10 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
  *
  * 덤으로 이 파일이 `isDesktop` 뒤에 들고 있던 레이아웃 두 벌이 한 벌이 됐다.
  */
-const SECTIONS: SectionId[] = ["account", "plan", "notif", "frames", "pref"];
+// 요금제를 숨긴 동안(PRICING_VISIBLE)은 요금제 칸을 그리지 않는다. 본문(planSection)은 그대로 둔다.
+const SECTIONS: SectionId[] = (["account", "plan", "notif", "frames", "pref"] as SectionId[]).filter(
+  (id) => PRICING_VISIBLE || id !== "plan",
+);
 
 /** MY 아래의 약관·정책 줄. 법무 화면(app/terms, app/privacy)을 연다. */
 const POLICY_LINKS = [
@@ -650,7 +653,7 @@ export default function MyPage() {
         plan={frameCapacity.plan}
         used={frameCapacity.used}
         remaining={frameCapacity.remaining}
-        onUpgrade={() => router.push("/pricing")}
+        onUpgrade={PRICING_VISIBLE ? () => router.push("/pricing") : undefined}
       />
       <button
         type="button"
