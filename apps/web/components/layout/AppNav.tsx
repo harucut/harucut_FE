@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { PRICING_VISIBLE } from "@/constants/company";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/layout/BrandMark";
@@ -12,7 +13,7 @@ const NAV_LINKS: { href: string; label: string }[] = [
   { href: "/home", label: "홈" },
   { href: "/history", label: "기록" },
   { href: "/theme", label: "프레임" },
-  { href: "/pricing", label: "요금제" },
+  ...(PRICING_VISIBLE ? [{ href: "/pricing", label: "요금제" }] : []),
 ];
 
 // 데스크톱(≥ lg) 전용 상단 네비게이션 (handoff app AppNav).

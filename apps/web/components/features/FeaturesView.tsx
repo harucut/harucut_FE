@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PRICING_VISIBLE } from "@/constants/company";
 import { ArrowRight } from "lucide-react";
 import { FramePreview } from "@/components/frame/FramePreview";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
@@ -241,28 +242,30 @@ export function FeaturesView() {
         ))}
       </section>
 
-      {/* 요금제로 잇기 */}
-      <section className="border-y border-white/10 bg-black">
-        <TapeStrip />
-        <div className="mx-auto flex max-w-290 flex-wrap items-center justify-between gap-6 px-7 py-14">
-          <div>
-            <h2 className="text-[24px] font-extrabold tracking-[-.7px]">
-              어디까지 무료인지 먼저 볼까요?
-            </h2>
-            <p className="mt-2.5 text-[15px] text-white/75">
-              촬영과 기본 프레임은 가입만 해도 무료예요. 커스텀 프레임과 보관
-              기간이 플랜에 따라 달라집니다.
-            </p>
+      {/* 요금제로 잇기 — 요금제를 숨긴 동안(PRICING_VISIBLE)은 뺀다 */}
+      {PRICING_VISIBLE ? (
+        <section className="border-y border-white/10 bg-black">
+          <TapeStrip />
+          <div className="mx-auto flex max-w-290 flex-wrap items-center justify-between gap-6 px-7 py-14">
+            <div>
+              <h2 className="text-[24px] font-extrabold tracking-[-.7px]">
+                어디까지 무료인지 먼저 볼까요?
+              </h2>
+              <p className="mt-2.5 text-[15px] text-white/75">
+                촬영과 기본 프레임은 가입만 해도 무료예요. 커스텀 프레임과 보관
+                기간이 플랜에 따라 달라집니다.
+              </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="hc-button-secondary inline-flex h-12 shrink-0 items-center gap-2 rounded-full border px-7 text-[15px] font-semibold"
+            >
+              요금제 보기 <ArrowRight className="h-4.25 w-4.25" />
+            </Link>
           </div>
-          <Link
-            href="/pricing"
-            className="hc-button-secondary inline-flex h-12 shrink-0 items-center gap-2 rounded-full border px-7 text-[15px] font-semibold"
-          >
-            요금제 보기 <ArrowRight className="h-4.25 w-4.25" />
-          </Link>
-        </div>
-        <TapeStrip />
-      </section>
+          <TapeStrip />
+        </section>
+      ) : null}
 
       {/* CTA — 랜딩과 같은 그린 블록 */}
       <section className="mx-auto max-w-290 px-7 pb-22.5 pt-14">
