@@ -1,5 +1,5 @@
 import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { StoreBuyButton, StoreRestoreButton, useStorePlusPrice } from "@/components/subscription/StoreSubscriptionActions";
+import { StoreBuyButton, StoreRestoreButton, resetStorePlusPriceForTest, useStorePlusPrice } from "@/components/subscription/StoreSubscriptionActions";
 
 const shell = { native: false, supports: false, platform: "ios" };
 const mockBuy = jest.fn();
@@ -25,6 +25,7 @@ jest.mock("@/lib/storePurchase", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  resetStorePlusPriceForTest();
   shell.native = false;
   shell.supports = false;
   shell.platform = "ios";
@@ -118,4 +119,13 @@ it("useStorePlusPrice 는 앱에서 파는 동안 스토어 가격을, 브라우
   shell.supports = true;
   const app = renderHook(() => useStorePlusPrice());
   await waitFor(() => expect(app.result.current).toBe("₩4,400"));
+});
+
+// /faq 는 답마다 이 훅을 쓴다 — 한 화면에서 스토어 조회는 한 번만 나간다.
+it("useStorePlusPrice 를 여럿이 써도 스토어 조회는 한 번이다", async () => {
+  shell.native = true;
+  shell.supports = true;
+  const many = renderHook(() => [useStorePlusPrice(), useStorePlusPrice(), useStorePlusPrice()]);
+  await waitFor(() => expect(many.result.current).toEqual(["₩3,900", "₩3,900", "₩3,900"]));
+  expect(mockProducts).toHaveBeenCalledTimes(1);
 });

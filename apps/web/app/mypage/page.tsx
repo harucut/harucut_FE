@@ -76,7 +76,8 @@ type Stats = {
 
 const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
   account: { title: "계정 정보", sub: "이메일, 닉네임, 비밀번호 변경" },
-  plan: { title: "요금제", sub: "플랜 및 결제 관리" },
+  // 요금제를 숨긴 동안(PRICING_VISIBLE)은 같은 칸을 「쿠폰」으로 보인다 — 받은 쿠폰을 등록할 길은 여기뿐이다.
+  plan: PRICING_VISIBLE ? { title: "요금제", sub: "플랜 및 결제 관리" } : { title: "쿠폰", sub: "쿠폰 등록" },
   notif: { title: "알림·약관 동의", sub: "마케팅 수신 동의, 푸시" },
   frames: { title: "내 프레임", sub: "보관한 프레임" },
   pref: { title: "설정", sub: "화질, 언어" },
@@ -93,10 +94,7 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
  *
  * 덤으로 이 파일이 `isDesktop` 뒤에 들고 있던 레이아웃 두 벌이 한 벌이 됐다.
  */
-// 요금제를 숨긴 동안(PRICING_VISIBLE)은 요금제 칸을 그리지 않는다. 본문(planSection)은 그대로 둔다.
-const SECTIONS: SectionId[] = (["account", "plan", "notif", "frames", "pref"] as SectionId[]).filter(
-  (id) => PRICING_VISIBLE || id !== "plan",
-);
+const SECTIONS: SectionId[] = ["account", "plan", "notif", "frames", "pref"];
 
 /** MY 아래의 약관·정책 줄. 법무 화면(app/terms, app/privacy)을 연다. */
 const POLICY_LINKS = [
@@ -745,8 +743,10 @@ export default function MyPage() {
     특히 쿠폰은 결제가 닫힌 지금 **유료 등급을 얻는 유일한 길**이라 들어갈 자리가 있어야 한다.
     가격표로 나가는 길은 아래 버튼으로 남긴다.
   */
+  // 요금제를 숨긴 동안(PRICING_VISIBLE)은 등급·가격·요금제 보기를 빼고 쿠폰 등록만 남긴다. 코드는 그대로 둔다.
   const planSection = (
     <div className="flex flex-col gap-4">
+      {PRICING_VISIBLE ? (
       <div className="hc-surface-well rounded-2xl border px-4 py-3.5">
         <p className="text-[13px] font-bold">
           {planDisplayName}
@@ -781,6 +781,7 @@ export default function MyPage() {
           </p>
         ) : null}
       </div>
+      ) : null}
 
       <StoreRestoreButton
         onDone={(next) => {
@@ -854,13 +855,15 @@ export default function MyPage() {
         </div>
       ) : null}
 
-      <button
-        type="button"
-        onClick={() => router.push("/pricing")}
-        className="hc-button-secondary h-11 self-start rounded-full border px-6 text-[13px] font-semibold"
-      >
-        요금제 보기
-      </button>
+      {PRICING_VISIBLE ? (
+        <button
+          type="button"
+          onClick={() => router.push("/pricing")}
+          className="hc-button-secondary h-11 self-start rounded-full border px-6 text-[13px] font-semibold"
+        >
+          요금제 보기
+        </button>
+      ) : null}
     </div>
   );
 
@@ -880,7 +883,7 @@ export default function MyPage() {
   /** 접힌 줄에서도 알 수 있어야 하는 값은 부제가 대신 말한다. */
   const sectionSub = (id: SectionId) => {
     if (id === "frames") return frameCapacityText;
-    if (id === "plan") return `${planDisplayName}${planPriceSuffix}`;
+    if (id === "plan" && PRICING_VISIBLE) return `${planDisplayName}${planPriceSuffix}`;
     return SECTION_META[id].sub;
   };
 

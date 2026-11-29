@@ -68,6 +68,25 @@ function Notice({ notice }: { notice: { kind: "ok" | "error"; text: string } | n
   );
 }
 
+// 한 화면에 이 값을 쓰는 곳이 여럿이다(/faq 는 답마다 하나). 스토어 조회는 한 번만 한다 — 못 받았으면 다음에 다시 묻는다.
+let plusPriceLookup: Promise<string | null> | null = null;
+
+function lookupPlusPrice(): Promise<string | null> {
+  plusPriceLookup ??= nativeStoreProducts([STORE_PRODUCT_IDS.plus])
+    .then((result) => (result?.ok ? result.value.find((p) => p.productId === STORE_PRODUCT_IDS.plus)?.displayPrice ?? null : null))
+    .catch(() => null)
+    .then((price) => {
+      if (price === null) plusPriceLookup = null;
+      return price;
+    });
+  return plusPriceLookup;
+}
+
+/** 시험마다 스토어 가격이 다르다 — 받아 둔 값을 비운다. */
+export function resetStorePlusPriceForTest() {
+  plusPriceLookup = null;
+}
+
 /**
  * 스토어가 매긴 베이직(플러스) 가격 — 예: 「₩4,400」. 앱 구독을 팔지 않거나 아직 모르면 null.
  * 스토어 가격 단계는 웹 가격표(₩3,900)와 다를 수 있어, 앱에서는 카드와 버튼 모두 이 값을 쓴다.
@@ -79,8 +98,8 @@ export function useStorePlusPrice(known?: Shell | null): string | null {
   useEffect(() => {
     if (shell !== "ready" || !STORE_PURCHASES_ENABLED) return;
     let cancelled = false;
-    void nativeStoreProducts([STORE_PRODUCT_IDS.plus]).then((result) => {
-      if (!cancelled && result?.ok) setPrice(result.value.find((p) => p.productId === STORE_PRODUCT_IDS.plus)?.displayPrice ?? null);
+    void lookupPlusPrice().then((next) => {
+      if (!cancelled) setPrice(next);
     });
     return () => {
       cancelled = true;
