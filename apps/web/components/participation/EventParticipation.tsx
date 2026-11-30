@@ -1265,9 +1265,10 @@ export function CaptureAndSend({
           <Sentences text={sending} />
         </p>
       ) : null}
-      {/* 보내는 동안 고른 칸을 바꾸면 올린 사진과 보낸 사진이 어긋난다 — 고르기를 잠근다. */}
-      <div className={sending ? "pointer-events-none" : undefined} aria-disabled={sending ? true : undefined}>
+      {/* 보내는 동안 고른 칸을 바꾸면 올린 사진과 보낸 사진이 어긋난다 — 고르기를 잠근다(단추 disabled, 키보드도 막힌다). */}
+      <div>
         <FrameSelectPanel
+          locked={Boolean(sending)}
           frameId={layoutFrameId}
           images={photos}
           selectedIndexes={selected}

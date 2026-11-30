@@ -234,6 +234,17 @@ describe("사진 고르기", () => {
     expect(second.idempotencyKey).toBe(first.idempotencyKey);
   });
 
+  // 포인터만 막으면 포커스된 사진 단추의 Enter·Space 로 고른 칸이 바뀌었다(Codex 리뷰 #623).
+  it("보내는 동안에는 사진 단추가 잠겨 키보드로도 고른 칸을 바꿀 수 없다", async () => {
+    mockUpload.mockReturnValue(new Promise(() => {}));
+    await toSelect();
+    await shootAll();
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByText(/사진 올리는 중/);
+    expect(screen.getByRole("button", { name: /^1번 사진 선택 해제/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^5번 사진/ })).toBeDisabled();
+  });
+
   // 개인 고르기의 「다시 찍기」와 같다 — 칸 하나만 다시 찍는 길은 없다.
   it("「다시 찍기」는 찍은 사진을 비우고 처음부터 찍는다", async () => {
     await toSelect();

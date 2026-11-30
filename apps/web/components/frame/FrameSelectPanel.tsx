@@ -52,6 +52,11 @@ type FrameSelectPanelProps = {
   /** 다 골랐어도 다음 단추를 잠근다(보내는 중 등). */
   nextDisabled?: boolean;
   /**
+   * 사진 고르기·빼기·탭 전환을 모두 잠근다(행사 사진을 보내는 중). 포인터만 막으면 포커스된 사진 단추의 Enter·Space 로
+   * 고른 칸이 바뀌어, 화면의 사진과 실제로 보내는 사진이 달라진다(Codex 리뷰 #623).
+   */
+  locked?: boolean;
+  /**
    * 넓은 창에서도 휴대폰 배치(미리보기 위, 사진 아래)를 쓴다. 넓은 배치(lg)는 창 폭을 보는데, 행사 화면처럼 좁은 기둥
    * 안에 놓이면 창이 넓어도 자리가 좁아 사진 목록이 한 줄로 찌그러진다.
    */
@@ -81,6 +86,7 @@ export function FrameSelectPanel({
   renderPreview,
   nextDisabled = false,
   stacked = false,
+  locked = false,
 }: FrameSelectPanelProps) {
   // 넓은 배치(lg) 클래스. stacked 면 빼서 늘 휴대폰 배치다.
   const wide = (classes: string) => (stacked ? "" : classes);
@@ -224,6 +230,7 @@ export function FrameSelectPanel({
                       <button
                         type="button"
                         onClick={() => handleToggle(index, isSelected)}
+                        disabled={locked}
                         style={slotColor ? { aspectRatio, borderColor: slotColor, boxShadow: `0 0 0 2px ${slotColor}` } : { aspectRatio }}
                         aria-pressed={isSelected}
                         aria-label={
@@ -265,6 +272,7 @@ export function FrameSelectPanel({
                         <button
                           type="button"
                           onClick={() => onRemovePhoto(index)}
+                          disabled={locked}
                           aria-label={`${index + 1}번 사진 빼기`}
                           className="absolute left-0 top-0 grid size-11 place-items-center rounded-full"
                         >
