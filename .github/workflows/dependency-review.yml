@@ -72,14 +72,14 @@ jobs:
         run: |
           python -m venv .venv-audit
           source .venv-audit/bin/activate
-          python -m pip install --upgrade pip pip-licenses
+          python -m pip install --upgrade pip pip-licenses==5.5.5
           pip-licenses --from=mixed --with-system=false --summary
 
       - name: NPM license summary
         id: npm_license
         continue-on-error: true
         working-directory: apps/web
-        run: npx --yes license-checker-rseidelsohn --summary
+        run: npx --yes license-checker-rseidelsohn@5.0.1 --summary
 
       - name: Write summary
         shell: bash

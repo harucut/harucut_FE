@@ -17,6 +17,8 @@ export const loadPublicEventOnServer = cache(async (slug: string): Promise<Publi
     const response = await fetch(`${base}/api/public/events/${encodeURIComponent(slug)}`, {
       cache: "no-store",
       headers: forwarded,
+      // BFF 비밀을 실은 채 다른 곳으로 따라가지 않는다(app/api/client/_proxy.ts 와 같은 까닭).
+      redirect: "error",
       signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) return null;

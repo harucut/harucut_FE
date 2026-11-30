@@ -40,6 +40,8 @@ export async function fetchSharedPhoto(token: string): Promise<SharedPhotoLookup
     const response = await fetch(`${base}/api/public/media-shares`, {
       cache: "no-store",
       headers: forwarded,
+      // BFF 비밀·공유 토큰을 실은 채 다른 곳으로 따라가지 않는다(app/api/client/_proxy.ts 와 같은 까닭).
+      redirect: "error",
       signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
     });
     if (response.status >= 500) return { status: "unavailable" };
