@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clientIpFrom } from "@/lib/server/clientIp";
 import {
   adaptSetCookiesForRequest,
   getRequestUrl,
@@ -167,7 +168,7 @@ export async function forward(
     값은 호스팅 엣지가 채운 것을 그대로 옮긴다 — 브라우저가 보낸 값을 믿을지는 백엔드의 신뢰
     프록시 설정이 정한다(그 설정 없이 운영하면 위조로 제한을 피할 수 있다. 진행 상태 문서 「운영 반영 조건」).
   */
-  const clientIp = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip");
+  const clientIp = clientIpFrom(req.headers);
   if (options.eventCredential && clientIp) headers["x-forwarded-for"] = clientIp;
   /*
     사용자 IP 는 BFF 비밀과 함께 전용 헤더로도 넘긴다(모든 경로 — 로그인·메일·문의도 IP 로 제한한다).
@@ -188,6 +189,11 @@ export async function forward(
       headers,
       body,
       cache: "no-store",
+      /*
+        리다이렉트를 따라가지 않는다(2026-11-30 보안 점검). 이 요청에는 BFF 비밀과 쿠키가 실린다 — 백엔드나 그 앞단이
+        다른 곳으로 돌려보내면 fetch 가 같은 헤더를 실은 채 그리로 간다. 백엔드 API 는 3xx 를 주지 않으니 오면 장애로 본다.
+      */
+      redirect: "error",
     });
   } catch {
     return buildProxyErrorResult(502, "CLIENT-003", "Failed to reach backend server.");
@@ -198,9 +204,10 @@ export async function forward(
     responseBody = await upstream.text();
   } catch {
     // 헤더를 받은 뒤 끊긴 연결도 같은 장애다. 이미 갱신된 인증 쿠키는 잃지 않는다.
+    // 행사 경로는 이때도 쿠키를 넘기지 않는다 — 성공 응답과 같은 규칙이다(2026-11-30 보안 점검: 실패 경로에서만 풀려 있었다).
     return {
       ...buildProxyErrorResult(502, "CLIENT-003", "Failed to read backend response."),
-      setCookies: getSetCookieHeaders(upstream.headers),
+      setCookies: options.eventCredential ? [] : getSetCookieHeaders(upstream.headers),
     };
   }
   const contentType = upstream.headers.get("content-type") ?? "application/json";

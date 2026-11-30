@@ -11,6 +11,7 @@
 
 import { useEffect, useRef } from "react";
 import { exchangeAppLoginCode } from "@/lib/auth/authApi";
+import { isNativeShell } from "@/lib/nativeBridge";
 import { replaceLocation } from "@/lib/redirect";
 
 /**
@@ -34,7 +35,14 @@ export default function AppLoginCallbackPage() {
     // 코드가 기록·뒤로 가기에 남지 않게 주소에서 바로 지운다.
     window.history.replaceState(null, "", window.location.pathname);
 
-    if (!code || !codeVerifier) {
+    /*
+      앱 셸 안에서만 바꾼다(2026-11-30 보안 점검). 코드와 verifier 가 주소 하나에 다 들어 있어, 셸 밖에서도 바꿔 주면
+      남이 자기 기기에서 받은 주소를 링크로 보내 열게 하는 것만으로 받는 사람의 브라우저가 **보낸 사람 계정**으로
+      로그인된다(로그인 CSRF) — 그 뒤 찍어 저장한 사진은 보낸 사람 계정에 쌓인다. 이 화면은 셸이 시스템 브라우저 로그인을
+      마치고 자기 WebView 안에서 여는 곳이라, 셸 표식(셸이 문서보다 먼저 심는 값과 메시지 통로)은 일반 브라우저가 흉내 낼
+      수 없다.
+    */
+    if (!code || !codeVerifier || !isNativeShell()) {
       replaceLocation(LOGIN_AFTER_FAILURE);
       return;
     }
