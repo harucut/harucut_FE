@@ -362,7 +362,7 @@ export function CaptureScreen({
               aria-label={isShooting ? "바로 찍기" : "찍기 시작"}
               // 셔터는 손가락이 닿는 순간 눌려야 한다(apple-design §1). 눌림은 물리 피드백이라 살짝 줄어든다.
               className={`grid place-items-center rounded-full border-(--hc-text) transition active:scale-[0.96] ${
-                booth ? "h-28 w-28 border-[6px]" : "h-18 w-18 border-4 [@media(max-height:700px)]:h-15 [@media(max-height:700px)]:w-15"
+                booth ? "h-28 w-28 border-6" : "h-18 w-18 border-4 [@media(max-height:700px)]:h-15 [@media(max-height:700px)]:w-15"
               }`}
             >
               <span
