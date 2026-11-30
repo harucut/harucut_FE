@@ -434,7 +434,8 @@ describe("행사 경로의 자격 전달(eventCredential)", () => {
 
     await forward(req, { method: "POST", url: "https://api.harucut.com/api/public/events/wedding/sessions", eventCredential: "none" });
 
-    expect(sentHeaders(fetchMock)["x-forwarded-for"]).toBe("203.0.113.7, 10.0.0.1");
+    // 맨 앞(방문자) 하나만 넘긴다 — 여럿을 이어 붙인 값을 통째로 넘기면 백엔드가 무엇을 고를지 모른다.
+    expect(sentHeaders(fetchMock)["x-forwarded-for"]).toBe("203.0.113.7");
   });
 
   // 백엔드의 IP 빈도 제한이 참가자가 아니라 BFF 출구 IP 로 묶이던 문제. 비밀이 맞을 때만 백엔드가 이 값을 믿는다.
@@ -456,7 +457,7 @@ describe("행사 경로의 자격 전달(eventCredential)", () => {
 
       const headers = sentHeaders(fetchMock);
       expect(headers["x-harucut-bff-secret"]).toBe("server-only");
-      expect(headers["x-harucut-client-ip"]).toBe("203.0.113.7, 10.0.0.1");
+      expect(headers["x-harucut-client-ip"]).toBe("203.0.113.7");
     } finally {
       delete process.env.BFF_SHARED_SECRET;
     }
@@ -475,6 +476,54 @@ describe("행사 경로의 자격 전달(eventCredential)", () => {
 
     expect(sentHeaders(fetchMock)["x-harucut-bff-secret"]).toBeUndefined();
     expect(sentHeaders(fetchMock)["x-harucut-client-ip"]).toBeUndefined();
+  });
+
+  /*
+    2026-11-30 보안 점검. Vercel 은 x-real-ip 와 x-forwarded-for 를 엣지에서 덮어쓴다(둘이 같다). 자체 호스팅에서 앞단이
+    x-forwarded-for 를 덮지 않고 덧붙이면 맨 앞은 방문자가 정한 값이다 — 그래서 x-real-ip 를 먼저 본다. IP 가 아니면 버린다.
+  */
+  it("x-real-ip 를 x-forwarded-for 보다 먼저 쓰고, IP 모양이 아니면 싣지 않는다", async () => {
+    process.env.BFF_SHARED_SECRET = "server-only";
+    try {
+      const fetchMock = upstream();
+      global.fetch = fetchMock;
+      await forward(
+        new Request("http://localhost:3000/x", { headers: { "x-real-ip": "198.51.100.2", "x-forwarded-for": "1.2.3.4, 198.51.100.2" } }),
+        { method: "GET", url: "https://api.harucut.com/api/x" },
+      );
+      await forward(new Request("http://localhost:3000/x", { headers: { "x-forwarded-for": "not-an-ip, 1.2.3.4" } }), {
+        method: "GET",
+        url: "https://api.harucut.com/api/x",
+      });
+      expect(sentHeaders(fetchMock)["x-harucut-client-ip"]).toBe("198.51.100.2");
+      const second = fetchMock.mock.calls[1][1].headers as Record<string, string>;
+      expect(second["x-harucut-client-ip"]).toBeUndefined();
+      expect(second["x-harucut-bff-secret"]).toBeUndefined();
+    } finally {
+      delete process.env.BFF_SHARED_SECRET;
+    }
+  });
+
+  // BFF 비밀·쿠키를 실은 요청이 3xx 를 따라 다른 곳으로 가면 그 헤더가 그대로 간다(2026-11-30 보안 점검).
+  it("백엔드 요청은 리다이렉트를 따라가지 않는다", async () => {
+    const fetchMock = upstream();
+    global.fetch = fetchMock;
+    await forward(new Request("http://localhost:3000/x"), { method: "GET", url: "https://api.harucut.com/api/x" });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+  });
+
+  // 성공 응답에서만 쿠키를 버리고, 본문 수신이 끊긴 502 에서는 백엔드 쿠키를 그대로 넘기던 구멍(2026-11-30 보안 점검).
+  it("본문 수신이 끊긴 502 에서도 행사 경로는 백엔드 쿠키를 넘기지 않는다", async () => {
+    const response = new Response("partial", { headers: { "set-cookie": "accessToken=from-backend; Path=/" } });
+    jest.spyOn(response, "text").mockRejectedValue(new TypeError("terminated"));
+    global.fetch = jest.fn().mockResolvedValue(response);
+    const result = await proxyJson(new Request("https://harucut.com/api/client/participant/session"), {
+      method: "GET",
+      url: "https://api.harucut.com/api/participant/session",
+      eventCredential: "participant",
+    });
+    expect(result.status).toBe(502);
+    expect(result.headers.get("set-cookie")).toBeNull();
   });
 
   it("x-forwarded-for 가 없으면 x-real-ip 를 쓰고, 둘 다 없으면 싣지 않는다", async () => {

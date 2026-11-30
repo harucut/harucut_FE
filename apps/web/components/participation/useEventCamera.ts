@@ -1,22 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { centerCrop } from "@/lib/canvas/captureCrop";
 
 /**
- * 행사 참가·부스 촬영용 카메라.
+ * 부스 담당자의 카메라 점검(BoothCameraPreview) — 켜서 보여 주기만 한다.
  *
- * 개인 촬영 훅(app/create/capture/_hooks/useCaptureFlow)은 개인 촬영 저장소·게스트 상태·라우터에
- * 묶여 있어 행사 흐름에 가져오지 않는다. 화면이 쓰는 것만 둔다: 스트림 시작·정지, 한 장 찍기.
- *
- * 권한이 없거나 브라우저가 카메라를 못 쓰면 상태로 알릴 뿐 **갤러리 불러오기로 대신하지 않는다**
- * (기획 R5 「배포형 체험의 촬영 전용 규칙」). 지원 브라우저로 여는 안내는 화면이 한다.
- * 촬영본은 메모리(Blob)로만 돌려준다 — 저장소에 남기지 않는다(R5 4절, 부스 회차 초기화).
+ * 손님 촬영은 개인 촬영과 같은 훅이다(components/capture/useShootingCamera, 2026-11-30). 예전에는 이 훅이
+ * 행사·부스 촬영도 맡아 한 장 찍기(capture)가 있었다.
  */
 export type EventCameraState = "idle" | "starting" | "ready" | "denied" | "unsupported" | "error";
-
-/** 결과에 쓰는 긴 변 상한. 합성 칸(최대 2400)보다 크게 두지 않는다. */
-const MAX_LONG_EDGE = 2400;
 
 export function useEventCamera(slotAspect: number) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -68,34 +60,11 @@ export function useEventCamera(slotAspect: number) {
     }
   }, [slotAspect]);
 
-  /** 지금 화면을 칸 비율로 가운데를 잘라 JPEG 한 장으로 만든다. 거울상은 화면만 그렇고 결과는 원래 방향이다. */
-  const capture = useCallback(async (): Promise<Blob> => {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth || !video.videoHeight) {
-      throw new Error("카메라가 아직 준비되지 않았어요.");
-    }
-    const crop = centerCrop(video.videoWidth, video.videoHeight, slotAspect);
-    const scale = Math.min(1, MAX_LONG_EDGE / Math.max(crop.sw, crop.sh));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(crop.sw * scale);
-    canvas.height = Math.round(crop.sh * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("사진을 만들지 못했어요.");
-    ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("사진을 만들지 못했어요."))),
-        "image/jpeg",
-        0.9,
-      );
-    });
-  }, [slotAspect]);
-
   useEffect(() => () => {
     generationRef.current += 1;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
   }, []);
 
-  return { videoRef, state, start, stop, capture };
+  return { videoRef, state, start, stop };
 }

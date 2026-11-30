@@ -234,8 +234,13 @@ export function HarucutWebShell() {
     if (!isWebOrigin(askerUrl)) return;
 
     const payload = JSON.stringify(result);
+    /*
+      답을 넣는 순간의 문서도 우리 웹인지 본다(2026-11-30 보안 점검). 위 검사는 물어본 문서의 주소라, 답을 기다리는 사이
+      WebView 가 다른 오리진(소셜 로그인 제공자 등)으로 넘어갔으면 그 문서에서 이 스크립트가 돈다. 그 문서가 같은 이름의
+      함수를 두면 답(알림 토큰·구독 복원 결과)을 받는다. 오리진 비교는 WebView 안에서 한다 — 셸의 URL 에는 origin 이 없다.
+    */
     webViewRef.current?.injectJavaScript(
-      `window.__harucutNativeResolve__ && window.__harucutNativeResolve__(${JSON.stringify(id)}, ${payload}); true;`,
+      `if (window.location.origin === new URL(${JSON.stringify(WEB_ORIGIN)}).origin && window.__harucutNativeResolve__) window.__harucutNativeResolve__(${JSON.stringify(id)}, ${payload}); true;`,
     );
   }, []);
 

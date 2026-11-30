@@ -567,7 +567,8 @@ function runCodex(prompt, { cwd, env, resultPath, logPath, timeoutMs = DEFAULT_T
   const args = [
     'exec',
     '--cd', cwd,
-    '--dangerously-bypass-approvals-and-sandbox',
+    // 하루컷: 승인·샌드박스를 끄지 않는다 — 문구 편집은 작업 폴더 안 파일만 고치면 된다(2026-11-30 보안 점검).
+    '--sandbox', 'workspace-write',
     '--ephemeral',
     '--output-last-message', resultPath,
     '-c', `model_reasoning_effort="${env.IMPECCABLE_LIVE_COPY_AGENT_EFFORT || 'low'}"`,
@@ -582,7 +583,8 @@ function runCodex(prompt, { cwd, env, resultPath, logPath, timeoutMs = DEFAULT_T
 function runClaude(prompt, { cwd, env, resultPath, logPath, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const args = [
     '--print',
-    '--permission-mode', 'bypassPermissions',
+    // 하루컷: 파일 편집만 허락한다 — 명령 실행·작업 폴더 밖 접근은 묻는데, --print 라 물을 사람이 없어 거절된다.
+    '--permission-mode', 'acceptEdits',
     '--output-format', 'json',
   ];
   if (env.IMPECCABLE_LIVE_COPY_AGENT_MODEL) {

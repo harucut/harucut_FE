@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, Pause, RotateCcw } from "lucide-react";
+import { Check, ChevronLeft } from "lucide-react";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
@@ -33,7 +33,12 @@ import type {
   ParticipantJob,
   PublicEvent,
 } from "@/lib/event/types";
-import { useEventCamera } from "@/components/participation/useEventCamera";
+import { CaptureScreen } from "@/components/capture/CaptureScreen";
+import { useShootingCamera, type CameraProblemKind, type CaptureSlot } from "@/components/capture/useShootingCamera";
+import { FrameSelectPanel } from "@/components/frame/FrameSelectPanel";
+import { useGuestTrialStore } from "@/lib/guestTrialStore";
+import { toggleIndexInSlots } from "@/lib/selection";
+import { dataUrlToFile } from "@/lib/themeEditorDraft";
 import {
   EventActionBar,
   EventButton,
@@ -42,7 +47,6 @@ import {
   EventSurface,
   EventTitle,
   useEventCopy,
-  useMetaThemeColor,
 } from "@/components/participation/EventSurface";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import { stashResultHandoff } from "@/lib/event/resultHandoff";
@@ -76,10 +80,8 @@ type Step =
 
 type Session = { token: string; participantId: string; expiresAt: string };
 
+/** 프레임 칸 수 — 찍은 8장 중 고르는 장수. */
 const SHOT_COUNT = 4;
-/** 첫 장 전 카운트다운(포즈 잡을 시간). 부스는 버튼을 누르고 자리로 돌아갈 시간이 더 필요하다. */
-const FIRST_COUNTDOWN_SECONDS = { phone: 3, booth: 5 } as const;
-const COUNTDOWN_SECONDS = 3;
 
 /**
  * 참가자에게 보이는 오류 문구. ENT-004 의 공용 문구는 주최자에게 하는 말(「이용권에 이 기능이 없어요. 하루컷에 문의」)이라
@@ -952,71 +954,45 @@ export function CameraProblem({
   );
 }
 
-/** 촬영 무대의 배치. 실제 촬영과 Studio 미리보기가 같은 값을 쓴다. */
-export function captureStageClass(booth: boolean, wide: boolean) {
-  // 찍는 동안은 뷰파인더가 화면의 전부다. 큰 배경 그림도 깔지 않는다(R5 18절 — 미리보기를 끊지 않게).
-  return `ev-stage fixed inset-0 z-30 grid grid-cols-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))] landscape:grid-cols-[minmax(0,1fr)_clamp(15rem,30vw,26rem)] landscape:grid-rows-[auto_minmax(0,1fr)] ${wide ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)_auto]"} ${booth ? "gap-[clamp(0.75rem,2vmin,1.5rem)] px-[clamp(1rem,3vmin,2.5rem)]" : "gap-2.5 px-3"}`;
-}
-export const CAPTURE_TOP_BAR_CLASS = "flex min-h-11 items-center justify-between gap-3 landscape:col-start-2 landscape:row-start-1";
-export function viewfinderWrapClass(wide: boolean) {
-  return `flex min-h-0 min-w-0 items-center justify-center landscape:col-start-1 landscape:row-span-2 landscape:row-start-1 landscape:[container-type:size] ${wide ? "" : "[container-type:size]"}`;
-}
-export function viewfinderClass(wide: boolean) {
-  return `relative overflow-hidden rounded-2xl bg-[#18181a] ${wide ? "portrait:w-full!" : "w-full"}`;
-}
-/** 찍히는 칸과 같은 비율로 보여 준다. 칸이 화면보다 길어도 비율을 깨지 않고 화면 안에 맞춘다. */
-export function viewfinderStyle(ratio: number) {
-  return { aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))` };
-}
-export function captureRailClass(wide: boolean) {
-  return `flex min-h-0 min-w-0 flex-col gap-2.5 landscape:col-start-2 landscape:row-start-2 landscape:justify-center ${wide ? "portrait:justify-end" : "justify-end"}`;
-}
-export function captureBandClass(booth: boolean, wide: boolean) {
-  return `flex items-center justify-center text-center ${
-    wide ? "min-h-18 portrait:flex-1 landscape:h-[clamp(7rem,26vmin,17rem)]" : booth ? "h-[clamp(7rem,26vmin,17rem)] shrink-0" : "h-18 shrink-0"
-  }`;
-}
-export const CAPTURE_GUIDE_DEFAULT = "버튼을 한 번 누르면 3초마다 한 장씩, 네 장을 찍어요.";
-
-/** 위쪽 네 칸 게이지. 찍힌 칸은 사진이, 지금 칸은 테두리가 된다. */
-export function CaptureGauge({
-  previews,
-  nextEmpty,
-  ratio,
-  booth,
+/**
+ * 행사 촬영 화면. 개인 촬영과 **같은 화면, 같은 훅**이다(components/capture — 2026-11-30 「둘을 완벽하게 동일한걸로 해」).
+ * 다른 것은 찍은 사진을 담는 곳과 다 찍은 뒤 가는 곳(고르기)뿐이다. 고르기로 넘어가면 이 컴포넌트가 빠지면서 카메라를 끈다.
+ */
+function EventCapture({
+  slot,
+  shotCount,
+  onShot,
+  onReset,
+  onComplete,
+  onCameraProblem,
+  size,
+  leave,
 }: {
-  previews: (string | null)[];
-  nextEmpty: number;
-  ratio: number;
-  booth: boolean;
+  slot: CaptureSlot;
+  shotCount: number;
+  onShot: (photo: string) => void;
+  onReset: () => void;
+  onComplete: () => void;
+  onCameraProblem: (problem: CameraProblemKind) => void;
+  size: "phone" | "booth";
+  leave: { label: string; onClick: () => void } | null;
 }) {
-  return (
-    <ol aria-label="찍은 사진" className="flex items-center justify-end gap-1.5">
-      {previews.map((url, index) => (
-        <li
-          key={index}
-          className={`flex shrink-0 items-center justify-center overflow-hidden rounded-[5px] ${
-            url ? "" : index === nextEmpty ? "border-2 border-(--ev-text)" : "border border-(--ev-border)"
-          } ${booth ? "h-[clamp(2.5rem,6vmin,4rem)]" : "h-10"}`}
-          style={{ aspectRatio: String(ratio) }}
-        >
-          {url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt={`${index + 1}번째 사진`} className="size-full object-cover" />
-          ) : (
-            <span aria-hidden className="text-[11px] font-bold tabular-nums text-(--ev-muted)">{index + 1}</span>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
+  const setNotice = useGuestTrialStore((state) => state.setNotice);
+  const flow = useShootingCamera({ slot, shotCount, onShot, onReset, onComplete, notify: setNotice, onCameraProblem });
+  return <CaptureScreen flow={flow} slot={slot} size={size} embedded leave={leave} />;
 }
+
+const emptySelection = (): (number | null)[] => Array(SHOT_COUNT).fill(null);
 
 /**
- * 촬영 4장 → 확인 → 전송(업로드·검증·합성 접수).
+ * 촬영 8장 → 4장 고르기 → 전송(업로드·검증·합성 접수).
+ *
+ * 촬영과 고르기는 개인 촬영과 같다(2026-11-30). 예전에는 4장만 찍고, 간격이 3초로 고정이었고(부스 첫 장 5초),
+ * 「잠깐 멈추기」와 칸 하나만 다시 찍기가 있었다 — 개인 촬영 어디에도 없는 것들이라 걷었다. 다시 찍는 길은
+ * 개인 고르기와 같이 「다시 찍기」(처음부터) 하나다.
  *
  * 회차는 촬영 화면에 들어올 때 서버가 연다. 같은 회차의 재전송은 같은 멱등키를 쓰고, 이미 올린
- * 칸은 다시 올리지 않는다. 다시 찍은 칸만 새로 올린다. 회차가 끝났으면(PART-003) 새 회차를 열어
+ * 칸은 다시 올리지 않는다. 고른 사진이 바뀐 칸만 새로 올린다. 회차가 끝났으면(PART-003) 새 회차를 열어
  * 처음부터 다시 올린다 — 이전 회차의 입력을 새 회차에 이어 붙이지 않는다.
  */
 export function CaptureAndSend({
@@ -1040,7 +1016,7 @@ export function CaptureAndSend({
   frame: EventFrameRef;
   sending: string | null;
   onProgress: (progress: string | null) => void;
-  /** 접수가 끝났다. 부스는 회차를 닫으려고 회차 정보도 받는다. 찍은 네 장은 합성을 기다리는 화면이 쓴다. */
+  /** 접수가 끝났다. 부스는 회차를 닫으려고 회차 정보도 받는다. 고른 네 장은 합성을 기다리는 화면이 쓴다. */
   onDone: (resultToken: string, run: CaptureRun, photos: Blob[]) => void;
   /**
    * 서버가 회차를 열었다. 부스는 손님이 전송 전에 떠나도(유휴 종료) 이 회차를 닫아야 한다 — 접수가 끝난 뒤에야
@@ -1056,32 +1032,20 @@ export function CaptureAndSend({
   /** 촬영을 그만두고 앞 단계로. 찍은 사진이 있으면 한 번 더 눌러야 나간다(실수로 사진을 잃지 않게). */
   onLeave?: () => void;
   leaveLabel?: string;
-  /** 부스는 멀리서 보고 크게 누른다. 동작은 같고 크기와 배치만 다르다. */
+  /** 부스는 멀리서 보고 크게 누른다. 동작은 같고 크기만 다르다. */
   variant?: "phone" | "booth";
 }) {
-  const {
-    videoRef,
-    state: cameraState,
-    start: startCamera,
-    stop: stopCamera,
-    capture: captureFrame,
-  } = useEventCamera(slotAspectOf(frame));
-  const [shots, setShots] = useState<(Blob | null)[]>(() => Array(SHOT_COUNT).fill(null));
-  const [previews, setPreviews] = useState<(string | null)[]>(() => Array(SHOT_COUNT).fill(null));
-  const [countdown, setCountdown] = useState<number | null>(null);
-  // 찍힌 순간 플래시. 값이 바뀔 때마다 요소를 새로 그려 애니메이션을 다시 건다.
-  const [flash, setFlash] = useState(0);
-  // 한 번 누르면 네 장을 이어서 찍는다. 찍을 때마다 기기로 돌아오면 포즈를 잡을 수 없다(부스는 특히).
-  const [running, setRunning] = useState(false);
-  const [capturing, setCapturing] = useState(false);
+  // 찍은 8장(JPEG data URL). 메모리에만 둔다.
+  const [photos, setPhotos] = useState<string[]>([]);
+  // 칸마다 고른 사진 번호. 개인 고르기와 같은 규칙이다(lib/selection).
+  const [selected, setSelected] = useState<(number | null)[]>(emptySelection);
+  const [choosing, setChoosing] = useState(false);
+  const [cameraProblem, setCameraProblem] = useState<CameraProblemKind | null>(null);
   const [leaveArmed, setLeaveArmed] = useState(false);
-  // 확인 단계에서 칸을 잘못 건드려 그 포즈를 잃지 않게, 한 번 더 눌러야 다시 찍는다.
-  const [retakeArmed, setRetakeArmed] = useState<number | null>(null);
-  // 다시 찍는 동안 원래 사진을 쥐고 있다. 새 사진이 찍혀야 버린다 — 마음을 바꾸면 그대로 돌아간다.
-  const [retaking, setRetaking] = useState<{ index: number; shot: Blob; preview: string | null; uploaded: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const runRef = useRef<CaptureRun | null>(null);
-  const uploadedRef = useRef<(string | null)[]>(Array(SHOT_COUNT).fill(null));
+  // 올린 사진: 「칸:사진 번호」 → 서버 에셋. 같은 칸에 같은 사진이면 다시 올리지 않는다.
+  const uploadedRef = useRef(new Map<string, string>());
   const idempotencyKeyRef = useRef<string | null>(null);
   // 같은 멱등키로 입력이나 문구가 다르면 서버가 409 MEDIA-001 이다. 보낸 사진이나 자유 문구(D06)가 바뀌면 키를 새로 잡는다.
   const [freeText, setFreeText] = useState<FreeTextValue>(() => ({ text: "", styleId: event.freeText?.styles[0]?.id ?? "" }));
@@ -1094,142 +1058,78 @@ export function CaptureAndSend({
     onRunOpenedRef.current = onRunOpened;
   }, [onRunOpened]);
 
-  const openRun = useCallback(async () => {
-    const run = await startCaptureRun(token, event.eventId);
-    runRef.current = run;
-    setCaptureRunId(run.captureRunId);
-    uploadedRef.current = Array(SHOT_COUNT).fill(null);
-    idempotencyKeyRef.current = crypto.randomUUID();
-    sentInputRef.current = null;
-    // 요청한 손님의 자격도 함께 넘긴다 — 늦게 끝난 앞 손님의 회차가 다음 손님에게 붙지 않게(부스).
-    onRunOpenedRef.current?.(run, token);
+  /*
+    진행 중인 회차 열기를 같이 쓴다(Codex 리뷰 #623). 화면에 들어오며 연 요청의 답이 오기 전에 셔터로 빨리 다 찍고 보내면
+    전송도 회차를 열어, 두 답이 회차와 올린 칸 기록을 서로 덮어썼다.
+  */
+  const openingRef = useRef<Promise<void> | null>(null);
+  const openRun = useCallback(() => {
+    if (openingRef.current) return openingRef.current;
+    const opening = (async () => {
+      const run = await startCaptureRun(token, event.eventId);
+      runRef.current = run;
+      setCaptureRunId(run.captureRunId);
+      uploadedRef.current = new Map();
+      idempotencyKeyRef.current = crypto.randomUUID();
+      sentInputRef.current = null;
+      // 요청한 손님의 자격도 함께 넘긴다 — 늦게 끝난 앞 손님의 회차가 다음 손님에게 붙지 않게(부스).
+      onRunOpenedRef.current?.(run, token);
+    })().finally(() => {
+      openingRef.current = null;
+    });
+    openingRef.current = opening;
+    return opening;
   }, [token, event.eventId]);
 
   /*
     부모가 넘기는 콜백은 렌더마다 새로 만들어진다. 그걸 시작 이펙트의 의존성에 넣으면 전송 진행
-    표시가 바뀔 때마다 이펙트가 다시 돌아 회차를 새로 열고(올린 칸 기록이 지워진다) 카메라도 다시
-    켠다. 그래서 시작은 화면에 들어올 때 한 번만 하고, 콜백은 최신 값을 ref 로 읽는다.
+    표시가 바뀔 때마다 이펙트가 다시 돌아 회차를 새로 연다(올린 칸 기록이 지워진다). 그래서 시작은
+    화면에 들어올 때 한 번만 하고, 콜백은 최신 값을 ref 로 읽는다.
   */
-  const handlersRef = useRef({ onSessionEnded, onUnavailable, onConsentRequired, startCamera, stopCamera, openRun });
+  const notify = useGuestTrialStore((state) => state.setNotice);
+  const handlersRef = useRef({ onSessionEnded, onUnavailable, onConsentRequired, openRun, notify });
   useEffect(() => {
-    handlersRef.current = { onSessionEnded, onUnavailable, onConsentRequired, startCamera, stopCamera, openRun };
-  }, [onSessionEnded, onUnavailable, onConsentRequired, startCamera, stopCamera, openRun]);
+    handlersRef.current = { onSessionEnded, onUnavailable, onConsentRequired, openRun, notify };
+  }, [onSessionEnded, onUnavailable, onConsentRequired, openRun, notify]);
 
   useEffect(() => {
-    const { startCamera: start, stopCamera: stop, openRun: open } = handlersRef.current;
-    void start();
-    void open().catch((cause) => {
+    void handlersRef.current.openRun().catch((cause) => {
       const { status, code } = getApiErrorDetails(cause);
       if (status === 401) handlersRef.current.onSessionEnded();
       else if (code === "PART-002" && handlersRef.current.onConsentRequired) handlersRef.current.onConsentRequired();
       // ENT-002: 이 행사의 촬영 한도를 다 썼거나 이용권이 끝났다. ENT-004: 기능 권한이 회수됐다. 찍기 전에 막는다(접수에서도 다시 본다).
       else if (code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004") handlersRef.current.onUnavailable(cause);
-      else setError(participantErrorMessage(cause, "촬영을 시작하지 못했어요. 잠시 후 다시 시도해 주세요."));
+      // 촬영 화면은 행사 화면을 덮는다. 오류는 개인 촬영과 같은 안내 창으로 알리고, 보낼 때 회차를 다시 연다.
+      else
+        handlersRef.current.notify({
+          actions: [{ id: "dismiss", label: "닫기", variant: "secondary" }],
+          message: participantErrorMessage(cause, "잠시 후 다시 시도해 주세요."),
+          title: "촬영을 시작하지 못했어요",
+        });
     });
-    return () => stop();
   }, []);
 
-  // 미리보기 주소는 화면을 떠날 때 해제한다. 다시 찍은 칸은 새 사진이 찍힐 때 해제한다. 칸이 바뀔 때마다 전부 해제하면
-  // 아직 쓰는 주소까지 죽어, 다음에 그리는 사진이 깨진다.
-  const previewsRef = useRef(previews);
-  const retakingRef = useRef(retaking);
-  useEffect(() => {
-    previewsRef.current = previews;
-    retakingRef.current = retaking;
-  }, [previews, retaking]);
-  useEffect(
-    () => () => {
-      previewsRef.current.forEach((url) => url && URL.revokeObjectURL(url));
-      if (retakingRef.current?.preview) URL.revokeObjectURL(retakingRef.current.preview);
-    },
-    [],
-  );
-
-  const nextEmpty = shots.findIndex((shot) => shot === null);
-  const hasShots = shots.some(Boolean);
-  const allTaken = nextEmpty < 0;
+  const hasShots = photos.length > 0;
   // 찍은 사진은 메모리에만 있다. 보내기 전에 탭을 닫거나 새로고침하면 사라지니 묻는다.
   useUnsavedWorkGuard(hasShots);
-  // 네 장을 다 찍으면 카메라를 끈다. 이제 볼 것은 내 사진이고, 켜진 표시등은 불안하다.
-  useEffect(() => {
-    if (allTaken) stopCamera();
-  }, [allTaken, stopCamera]);
-  useMetaThemeColor(allTaken ? null : "#0b0b0c");
 
-  const takeShot = useCallback(async () => {
-    if (nextEmpty < 0) return;
-    setCapturing(true);
-    try {
-      const photo = await captureFrame();
-      setFlash((n) => n + 1);
-      setShots((prev) => prev.map((shot, i) => (i === nextEmpty ? photo : shot)));
-      setPreviews((prev) => prev.map((url, i) => (i === nextEmpty ? URL.createObjectURL(photo) : url)));
-      uploadedRef.current[nextEmpty] = null;
-      if (retaking?.index === nextEmpty) {
-        if (retaking.preview) URL.revokeObjectURL(retaking.preview);
-        setRetaking(null);
-      }
-    } catch {
-      setError("사진을 찍지 못했어요. 다시 시도해 주세요.");
-      setRunning(false);
-    } finally {
-      setCapturing(false);
-    }
-  }, [captureFrame, nextEmpty, retaking]);
+  const addPhoto = useCallback((photo: string) => setPhotos((prev) => [...prev, photo]), []);
+  const resetPhotos = useCallback(() => {
+    setPhotos([]);
+    setSelected(emptySelection());
+    // 올린 칸 기록도 버린다 — 「칸:사진 번호」 열쇠라, 다시 찍은 새 사진이 같은 번호면 예전 사진의 에셋이 그대로 쓰였다(Codex 리뷰 #623).
+    uploadedRef.current = new Map();
+  }, []);
+  const finishShooting = useCallback(() => setChoosing(true), []);
 
-  useEffect(() => {
-    if (countdown === null) return;
-    const timer = window.setTimeout(() => {
-      if (countdown <= 1) {
-        setCountdown(null);
-        void takeShot();
-      } else {
-        setCountdown(countdown - 1);
-      }
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [countdown, takeShot]);
-
-  // 이어 찍기: 한 장이 찍히면 다음 칸의 카운트다운을 건다. 다 찍으면 멈춘다.
-  useEffect(() => {
-    if (!running || capturing || countdown !== null) return;
-    const timer = window.setTimeout(() => {
-      if (nextEmpty < 0) setRunning(false);
-      else setCountdown(COUNTDOWN_SECONDS);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [running, capturing, countdown, nextEmpty]);
-
-  const startShooting = () => {
+  // 「다시 찍기」 — 개인 고르기와 같이 처음부터다. 찍은 사진과 고른 칸을 비우고 촬영으로 돌아간다.
+  const retakeAll = () => {
     setError(null);
-    setRunning(true);
-    setCountdown(hasShots ? COUNTDOWN_SECONDS : FIRST_COUNTDOWN_SECONDS[variant]);
+    resetPhotos();
+    setChoosing(false);
   };
 
-  const pauseShooting = () => {
-    setRunning(false);
-    setCountdown(null);
-  };
-
-  const retake = (index: number) => {
-    setRetakeArmed(null);
-    const shot = shots[index];
-    if (shot) setRetaking({ index, shot, preview: previews[index], uploaded: uploadedRef.current[index] });
-    setShots((prev) => prev.map((value, i) => (i === index ? null : value)));
-    setPreviews((prev) => prev.map((url, i) => (i === index ? null : url)));
-    uploadedRef.current[index] = null;
-    // 확인 단계에서는 카메라를 꺼 둔다. 다시 찍으려면 켠다.
-    if (cameraState !== "ready") void startCamera();
-  };
-
-  const cancelRetake = () => {
-    if (!retaking) return;
-    pauseShooting();
-    setShots((prev) => prev.map((value, i) => (i === retaking.index ? retaking.shot : value)));
-    setPreviews((prev) => prev.map((url, i) => (i === retaking.index ? retaking.preview : url)));
-    uploadedRef.current[retaking.index] = retaking.uploaded;
-    setRetaking(null);
-  };
+  const selectedPhotos = selected.map((index) => (index == null ? null : (photos[index] ?? null)));
 
   // 전송 중에 화면을 떠났으면 남은 칸을 올리지 않고, 떠난 뒤의 응답으로 다음 화면을 움직이지 않는다.
   const aliveRef = useRef(true);
@@ -1242,20 +1142,29 @@ export function CaptureAndSend({
 
   const send = async (retriedForNewRun = false) => {
     setError(null);
+    const chosen = selected.map((index) => (index == null ? null : (photos[index] ?? null)));
+    if (chosen.some((photo) => photo === null)) return;
+    const files = (chosen as string[]).map((photo, slot) => dataUrlToFile(photo, `shot-${slot + 1}.jpg`));
     try {
       if (!runRef.current) await openRun();
       const run = runRef.current!;
+      const sources: string[] = [];
       for (let slot = 0; slot < SHOT_COUNT; slot += 1) {
         if (!aliveRef.current) return;
-        if (uploadedRef.current[slot]) continue;
-        onProgress(`사진 올리는 중 (${slot + 1}/${SHOT_COUNT})`);
-        uploadedRef.current[slot] = await uploadCaptureInput({
-          token,
-          eventId: event.eventId,
-          captureRunId: run.captureRunId,
-          slotIndex: slot,
-          photo: shots[slot]!,
-        });
+        const key = `${slot}:${selected[slot]}`;
+        let assetId = uploadedRef.current.get(key);
+        if (!assetId) {
+          onProgress(`사진 올리는 중 (${slot + 1}/${SHOT_COUNT})`);
+          assetId = await uploadCaptureInput({
+            token,
+            eventId: event.eventId,
+            captureRunId: run.captureRunId,
+            slotIndex: slot,
+            photo: files[slot],
+          });
+          uploadedRef.current.set(key, assetId);
+        }
+        sources.push(assetId);
       }
       if (!aliveRef.current) return;
       onProgress("사진을 만드는 중");
@@ -1263,7 +1172,7 @@ export function CaptureAndSend({
       const freeTextToSend = normalizeFreeText(freeText.text);
       const sentFreeText =
         event.freeText && freeTextToSend !== "" ? { text: freeTextToSend, styleId: freeText.styleId } : undefined;
-      const sentKey = JSON.stringify({ sources: uploadedRef.current, freeText: sentFreeText ?? null });
+      const sentKey = JSON.stringify({ sources, freeText: sentFreeText ?? null });
       if (sentInputRef.current !== null && sentInputRef.current !== sentKey) {
         idempotencyKeyRef.current = crypto.randomUUID();
       }
@@ -1271,13 +1180,12 @@ export function CaptureAndSend({
       const accepted = await submitEventCompose(token, event.eventId, {
         captureRunId: run.captureRunId,
         frameVersionId: frame.frameVersionId,
-        sourceAssetIds: uploadedRef.current as string[],
+        sourceAssetIds: sources,
         idempotencyKey: idempotencyKeyRef.current!,
         ...(sentFreeText ? { freeText: sentFreeText } : {}),
       });
       if (!aliveRef.current) return;
-      stopCamera();
-      onDone(accepted.resultToken, run, shots as Blob[]);
+      onDone(accepted.resultToken, run, files);
     } catch (cause) {
       if (!aliveRef.current) return;
       onProgress(null);
@@ -1298,12 +1206,9 @@ export function CaptureAndSend({
   // 문구를 썼는데 글자 수·줄 수를 넘으면 보내지 않는다(빈 문구는 프레임 그대로라 괜찮다).
   const freeTextBlocked =
     Boolean(event.freeText) && freeText.text !== "" && localFreeTextProblem(freeText.text, event.freeText!) !== null;
-  const guide = useEventCopy("captureGuide", CAPTURE_GUIDE_DEFAULT);
   const booth = variant === "booth";
-  const ratio = slotAspectOf(frame);
-  // 가로로 긴 칸을 세운 휴대폰에서 찍으면 칸이 폭에 묶여 화면이 남는다. 칸을 렌즈 가까이 올려 시선이 카메라로 가게 하고, 남는 자리에 숫자를 크게 둔다.
-  const wide = ratio >= 1;
-  const emptyCount = shots.filter((shot) => shot === null).length;
+  const layoutFrameId = frameIdFromFrameType(frame.layoutType);
+  const slot = FRAME_LAYOUTS[layoutFrameId].slots[0];
 
   // 한 번 눌러 둔 「나가기」는 잠시 뒤 풀린다.
   useEffect(() => {
@@ -1313,205 +1218,111 @@ export function CaptureAndSend({
   }, [leaveArmed]);
 
   const leave = () => {
-    // 다시 찍다 마음을 바꾸면 찍어 둔 네 장으로 돌아간다. 행사를 떠나는 것이 아니다.
-    // 셔터가 눌린 뒤에는 새 사진이 곧 들어온다. 그때 돌아가면 되살린 원본을 새 사진이 덮는다.
-    if (retaking) {
-      if (!capturing) cancelRetake();
-      return;
-    }
     if (hasShots && !leaveArmed) {
       setLeaveArmed(true);
       return;
     }
-    stopCamera();
     onLeave?.();
   };
+  const leaveText = leaveArmed ? "한 번 더 누르면 나가요" : (leaveLabel ?? "뒤로");
 
-  // "error" 는 다른 앱이 카메라를 쥐고 있는 경우 등이다(NotReadableError). 안내 없이 두면 검은 화면과 꺼진
-  // 촬영 버튼만 남아, 카메라가 풀려도 새로고침 말고는 돌아올 길이 없었다(Codex 리뷰 #523).
-  if (cameraState === "denied" || cameraState === "unsupported" || cameraState === "error") {
+  // 카메라를 못 켰다. 인앱 브라우저에서 여는 참가자가 많아 행사 쪽 안내(다른 브라우저로 열기·링크 복사)를 띄운다.
+  // 「다시 시도」는 촬영 화면을 새로 띄운다 — 권한이 풀렸으면 바로 켜지고, 아니면 「카메라 켜기」가 다시 묻는다.
+  if (cameraProblem) {
     return (
       <CameraProblem
-        state={cameraState}
+        state={cameraProblem}
         booth={booth}
-        onRetry={() => void startCamera()}
-        onLeave={onLeave || retaking ? leave : undefined}
-        leaveLabel={retaking ? "찍어 둔 사진으로 돌아가기" : leaveArmed ? "한 번 더 누르면 나가요" : (leaveLabel ?? "뒤로")}
+        onRetry={() => setCameraProblem(null)}
+        onLeave={onLeave ? leave : undefined}
+        leaveLabel={leaveText}
       />
     );
   }
 
-  // 남은 칸 수에 따라 버튼이 하는 일을 그대로 말한다. 안내도 같은 말을 한다 — 「한 장 찍기」 위에 네 장을 찍는다고 쓰면 안 된다.
-  const shootLabel = emptyCount === SHOT_COUNT ? "찍기 시작" : emptyCount === 1 ? "한 장 찍기" : "이어서 찍기";
-  const stageGuide = retaking
-    ? `버튼을 누르면 ${COUNTDOWN_SECONDS}초 뒤에 ${retaking.index + 1}번째 사진을 다시 찍어요.`
-    : emptyCount === SHOT_COUNT
-      ? guide
-      : `버튼을 누르면 남은 ${emptyCount}장을 이어서 찍어요.`;
+  if (!choosing) {
+    return (
+      <EventCapture
+        slot={slot}
+        shotCount={photos.length}
+        onShot={addPhoto}
+        onReset={resetPhotos}
+        onComplete={finishShooting}
+        onCameraProblem={setCameraProblem}
+        size={variant}
+        leave={onLeave ? { label: leaveText, onClick: leave } : null}
+      />
+    );
+  }
 
   return (
-    <section
-      className={
-        allTaken
-          ? "ev-step flex flex-1 flex-col gap-4"
-          : captureStageClass(booth, wide)
-      }
-    >
-      {allTaken ? null : (
-        <div className={CAPTURE_TOP_BAR_CLASS}>
-          {onLeave || retaking ? (
-            <button
-              type="button"
-              onClick={leave}
-              disabled={Boolean(retaking) && capturing}
-              className={`-ml-1 flex h-11 shrink-0 items-center gap-1 rounded-full pr-3 font-semibold text-(--ev-muted) disabled:opacity-50 ${booth ? "text-[clamp(1rem,2.2vmin,1.25rem)]" : "text-[14px]"}`}
-            >
-              <ChevronLeft aria-hidden className="size-5" />
-              {retaking ? "그대로 둘게요" : leaveArmed ? "한 번 더 누르면 나가요" : (leaveLabel ?? "뒤로")}
-            </button>
-          ) : (
-            <span />
-          )}
-          <CaptureGauge previews={previews} nextEmpty={nextEmpty} ratio={ratio} booth={booth} />
-        </div>
-      )}
-
-      {/* 비디오는 확인 단계에서도 요소를 유지한다 — 다시 찍을 때 같은 요소에 스트림을 다시 붙인다. */}
-      <div
-        className={
-          allTaken
-            ? "pointer-events-none absolute size-px overflow-hidden opacity-0"
-            : viewfinderWrapClass(wide)
-        }
-      >
-        <div
-          className={viewfinderClass(wide)}
-          style={viewfinderStyle(ratio)}
+    <section className="ev-step flex flex-1 flex-col gap-4">
+      <div className="flex min-h-11 items-center gap-2">
+        <button
+          type="button"
+          onClick={retakeAll}
+          disabled={Boolean(sending)}
+          className={`-ml-1 flex h-11 shrink-0 items-center gap-1 rounded-full pr-3 font-semibold text-(--ev-muted) disabled:opacity-50 ${booth ? "text-[clamp(1rem,2.2vmin,1.25rem)]" : "text-[14px]"}`}
         >
-          <video ref={videoRef} playsInline muted aria-label="카메라 화면" className="size-full -scale-x-100 object-cover" />
-          {cameraState !== "ready" && !allTaken ? (
-            <p role="status" className="absolute inset-0 flex items-center justify-center break-keep px-6 text-center text-[15px] font-semibold text-white/85">
-              <Sentences text="카메라를 켜고 있어요. 권한을 물으면 허용해 주세요…" />
-            </p>
-          ) : null}
-          {flash > 0 ? <span key={flash} aria-hidden className="hc-capture-flash pointer-events-none absolute inset-0 bg-white" /> : null}
-        </div>
+          <ChevronLeft aria-hidden className="size-5" />
+          다시 찍기
+        </button>
+        <h2 className={`font-extrabold tracking-[-0.01em] ${booth ? "text-[clamp(1.5rem,4vmin,2.5rem)]" : "text-[18px]"}`}>사진 선택</h2>
       </div>
-
-      {allTaken ? (
-        <div className={booth ? "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 landscape:flex-row" : "flex flex-1 flex-col gap-5"}>
-          <div className={booth ? "flex min-w-0 flex-1 flex-col gap-4" : "flex flex-col gap-4"}>
-            <div className="ev-readable flex flex-col gap-1">
-              <h2 className={`font-extrabold tracking-[-0.01em] ${booth ? "text-[clamp(1.5rem,4vmin,2.5rem)]" : "text-[18px]"}`}>이 네 장으로 만들까요?</h2>
-              <p className={`break-keep text-(--ev-muted) ${booth ? "text-[clamp(1rem,2.2vmin,1.25rem)]" : "text-[14px]"}`}>사진을 누르면 그 칸만 다시 찍어요.</p>
-            </div>
-            <ol aria-label="찍은 사진" className={`grid gap-2.5 ${booth && ratio < 1 ? "grid-cols-4" : "grid-cols-2"}`}>
-              {previews.map((url, index) => (
-                <li key={index} className="min-w-0">
-                  <button
-                    type="button"
-                    disabled={Boolean(sending)}
-                    onClick={() => (retakeArmed === index ? retake(index) : setRetakeArmed(index))}
-                    onBlur={() => setRetakeArmed((armed) => (armed === index ? null : armed))}
-                    aria-label={retakeArmed === index ? `${index + 1}번째 사진, 한 번 더 누르면 다시 찍어요` : `${index + 1}번째 사진 다시 찍기`}
-                    className="relative block w-full touch-manipulation overflow-hidden rounded-xl bg-black"
-                    style={{ aspectRatio: String(ratio) }}
-                  >
-                    {url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={url} alt="" className="size-full object-cover" />
-                    ) : null}
-                    {sending ? null : retakeArmed === index ? (
-                      <span aria-hidden className="absolute inset-0 flex items-center justify-center bg-black/60 px-2 text-center text-[14px] font-bold text-white">
-                        한 번 더 누르면 다시 찍어요
-                      </span>
-                    ) : (
-                      <span aria-hidden className="absolute bottom-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-black/65 text-white">
-                        <RotateCcw className="size-4" />
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className={booth ? "flex w-full flex-col gap-4 landscape:w-[clamp(20rem,32vw,28rem)]" : "flex flex-1 flex-col gap-4"}>
-            {event.freeText ? (
-              <details className="group rounded-2xl border border-(--ev-border) bg-(--ev-card) px-4">
-                <summary className="flex min-h-13 cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold">
-                  문구 넣기
-                  <span className="text-[13px] font-semibold text-(--ev-muted) group-open:hidden">선택</span>
-                </summary>
-                <div className="pb-4">
+      {error ? (
+        <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)">
+          <Sentences text={error} />
+        </p>
+      ) : null}
+      {sending ? (
+        <p role="status" className="text-center text-[15px] font-semibold text-(--ev-muted)">
+          <Sentences text={sending} />
+        </p>
+      ) : null}
+      {/* 보내는 동안 고른 칸을 바꾸면 올린 사진과 보낸 사진이 어긋난다 — 고르기를 잠근다(단추 disabled, 키보드도 막힌다). */}
+      <div>
+        <FrameSelectPanel
+          locked={Boolean(sending)}
+          frameId={layoutFrameId}
+          images={photos}
+          selectedIndexes={selected}
+          maxSelect={SHOT_COUNT}
+          stacked={!booth}
+          emptyStateText="찍은 사진이 없어요. 다시 찍어 주세요."
+          incompleteButtonLabel="4장을 골라 주세요"
+          nextButtonLabel="이 사진으로 만들기"
+          nextDisabled={Boolean(sending) || freeTextBlocked}
+          onToggleSelect={(index) => setSelected((prev) => toggleIndexInSlots(prev, index))}
+          onNext={() => void send()}
+          renderPreview={(media, className) => (
+            <FrameWithPhotos frame={frame} photos={media.map((item) => item?.src ?? null)} className={`rounded-lg ${className}`} />
+          )}
+          renderExtraControls={
+            event.freeText
+              ? () => (
                   <FreeTextComposer
-                    config={event.freeText}
+                    config={event.freeText!}
                     token={token}
                     eventId={event.eventId}
                     captureRunId={captureRunId}
                     frame={frame}
-                    photos={previews}
+                    photos={selectedPhotos}
                     value={freeText}
                     onChange={setFreeText}
                     disabled={Boolean(sending)}
                     outputLogoUrl={event.theme?.branding?.outputLogo === "ORGANIZER_LOGO" ? safeAssetUrl(event.theme.logoUrl) : null}
                   />
-                </div>
-              </details>
-            ) : null}
-            <EventActionBar>
-              {error ? <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)"><Sentences text={error} /></p> : null}
-              {sending ? <p role="status" className="text-center text-[15px] font-semibold text-(--ev-muted)"><Sentences text={sending} /></p> : null}
-              <EventButton size={booth ? "booth" : "xl"} disabled={Boolean(sending) || freeTextBlocked} aria-busy={Boolean(sending)} onClick={() => void send()}>
-                이 사진으로 만들기
-              </EventButton>
-              {/* 회선이 멈춰도 나갈 길이 있다. 찍은 사진을 잃으니 한 번 더 눌러야 나간다. */}
-              {onLeave ? (
-                <button type="button" onClick={leave} className="mx-auto flex min-h-11 items-center px-3 text-[14px] font-semibold text-(--ev-muted)">
-                  {leaveArmed ? "한 번 더 누르면 나가요" : (leaveLabel ?? "뒤로")}
-                </button>
-              ) : null}
-            </EventActionBar>
-          </div>
-        </div>
-      ) : (
-        <div className={captureRailClass(wide)}>
-          {/*
-            카운트다운은 프리뷰 밖에 둔다 — 얼굴을 가리지 않고, 뒤에 뭐가 찍혀도 어두운 무대 위라 읽힌다(개인 촬영과 같은 결론).
-            시작 전에는 같은 자리에 안내를 둔다. 높이를 고정해 시작해도 아래 버튼이 움직이지 않는다.
-          */}
-          <div className={captureBandClass(booth, wide)}>
-            {countdown !== null && countdown > 0 ? (
-              <span
-                key={countdown}
-                aria-hidden
-                className={`hc-count-tick font-extrabold leading-none tabular-nums ${booth ? "text-[clamp(6.5rem,24vmin,16rem)]" : wide ? "text-[clamp(3.5rem,14svh,7.5rem)]" : "text-[56px]"}`}
-              >
-                {countdown}
-              </span>
-            ) : running ? (
-              <span className={`font-bold tabular-nums ${booth ? "text-[clamp(1.5rem,4vmin,2.5rem)]" : "text-[18px]"}`}>
-                {SHOT_COUNT - emptyCount} / {SHOT_COUNT}
-              </span>
-            ) : stageGuide ? (
-              <p className={`break-keep text-(--ev-muted) ${booth ? "text-[clamp(1.125rem,3vmin,1.75rem)]" : "text-[14px]"}`}>{stageGuide}</p>
-            ) : null}
-          </div>
-          <p aria-live="polite" className="sr-only">
-            {hasShots ? `${SHOT_COUNT - emptyCount}번째 사진을 찍었어요.` : ""}
-          </p>
-          {error ? <p role="alert" className="text-center text-[14px] font-semibold text-(--ev-danger)"><Sentences text={error} /></p> : null}
-          {running ? (
-            <EventButton tone="quiet" size={booth ? "booth" : "xl"} onClick={pauseShooting}>
-              <Pause aria-hidden className={booth ? "size-[1em]" : "size-5"} />
-              잠깐 멈추기
-            </EventButton>
-          ) : (
-            <EventButton size={booth ? "booth" : "xl"} disabled={cameraState !== "ready"} onClick={startShooting}>
-              {shootLabel}
-            </EventButton>
-          )}
-        </div>
-      )}
+                )
+              : undefined
+          }
+        />
+      </div>
+      {/* 회선이 멈춰도 나갈 길이 있다. 찍은 사진을 잃으니 한 번 더 눌러야 나간다. */}
+      {onLeave ? (
+        <button type="button" onClick={leave} className="mx-auto flex min-h-11 items-center px-3 text-[14px] font-semibold text-(--ev-muted)">
+          {leaveText}
+        </button>
+      ) : null}
     </section>
   );
 }

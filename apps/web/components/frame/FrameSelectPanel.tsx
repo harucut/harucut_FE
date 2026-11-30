@@ -44,6 +44,23 @@ type FrameSelectPanelProps = {
    * 예전 불러오기 화면의 빼기 단추와 같은 모양). 찍은 사진은 다시 찍으므로 주지 않는다.
    */
   onRemovePhoto?: (index: number) => void;
+  /**
+   * 미리보기를 직접 그린다. 행사 프레임은 서버가 구운 그림이라 기본 프레임 미리보기(FramePreview)로 그릴 수 없다
+   * (components/participation/FrameWithPhotos). 주면 frameId 는 칸 비율에만 쓴다.
+   */
+  renderPreview?: (media: (FrameMedia | null)[], className: string) => ReactNode;
+  /** 다 골랐어도 다음 단추를 잠근다(보내는 중 등). */
+  nextDisabled?: boolean;
+  /**
+   * 사진 고르기·빼기·탭 전환을 모두 잠근다(행사 사진을 보내는 중). 포인터만 막으면 포커스된 사진 단추의 Enter·Space 로
+   * 고른 칸이 바뀌어, 화면의 사진과 실제로 보내는 사진이 달라진다(Codex 리뷰 #623).
+   */
+  locked?: boolean;
+  /**
+   * 넓은 창에서도 휴대폰 배치(미리보기 위, 사진 아래)를 쓴다. 넓은 배치(lg)는 창 폭을 보는데, 행사 화면처럼 좁은 기둥
+   * 안에 놓이면 창이 넓어도 자리가 좁아 사진 목록이 한 줄로 찌그러진다.
+   */
+  stacked?: boolean;
 };
 
 export function FrameSelectPanel({
@@ -66,7 +83,13 @@ export function FrameSelectPanel({
   addPhotosDisabled = false,
   photosNotice = null,
   onRemovePhoto,
+  renderPreview,
+  nextDisabled = false,
+  stacked = false,
+  locked = false,
 }: FrameSelectPanelProps) {
+  // 넓은 배치(lg) 클래스. stacked 면 빼서 늘 휴대폰 배치다.
+  const wide = (classes: string) => (stacked ? "" : classes);
   const baseItems: FrameMedia[] = useMemo(() => {
     if (media && media.length) return media;
     if (images && images.length) {
@@ -130,14 +153,15 @@ export function FrameSelectPanel({
   );
 
   return (
-    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+    <div className={`flex flex-col gap-4 ${wide("lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6")}`}>
       <section className="flex flex-col gap-3">
         {frameId ? (
-          <section className="flex flex-col gap-2 rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-3 lg:hidden">
+          <section className={`flex flex-col gap-2 rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-3 ${wide("lg:hidden")}`}>
             {/* 폭만 220px 로 묶으면 세로 4컷(1:3)은 660px 가 돼 첫 화면을 통째로 먹고, 고를 사진도
                 다음 버튼도 스크롤 뒤에 숨는다. 높이를 잡고 폭은 비율이 정하게 한다. 아래 전환 단추 몫만큼
                 줄였다 — 390×844 에서 사진 두 줄 반, 꾸미기는 스크롤 없이 다 보인다. */}
             <div className="flex h-[min(32dvh,260px)] justify-center">
+              {renderPreview ? renderPreview(slotMedia, "h-full w-auto max-w-full") : (
               <FramePreview
                 frameId={frameId}
                 media={slotMedia}
@@ -148,12 +172,13 @@ export function FrameSelectPanel({
                 markSlots={!decorating}
                 className="max-h-full w-auto max-w-full"
               />
+              )}
             </div>
           </section>
         ) : null}
 
         {renderExtraControls ? (
-          <div className="flex justify-center lg:justify-start">
+          <div className={`flex justify-center ${wide("lg:justify-start")}`}>
             <div className="hc-surface-well inline-flex items-center gap-1 rounded-full p-1">
               <SegmentButton active={!decorating} onClick={() => switchTab("photos")} Icon={LayoutGrid}>
                 사진
@@ -180,7 +205,7 @@ export function FrameSelectPanel({
                   <Sentences text={emptyStateText} />
                 </div>
               ) : (
-                <div className={`grid gap-2 ${aspectRatio > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4"} lg:grid-cols-5`}>
+                <div className={`grid gap-2 ${aspectRatio > 1 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3 sm:grid-cols-4"} ${wide("lg:grid-cols-5")}`}>
                   {onAddPhotos ? (
                     <button
                       type="button"
@@ -205,6 +230,7 @@ export function FrameSelectPanel({
                       <button
                         type="button"
                         onClick={() => handleToggle(index, isSelected)}
+                        disabled={locked}
                         style={slotColor ? { aspectRatio, borderColor: slotColor, boxShadow: `0 0 0 2px ${slotColor}` } : { aspectRatio }}
                         aria-pressed={isSelected}
                         aria-label={
@@ -246,6 +272,7 @@ export function FrameSelectPanel({
                         <button
                           type="button"
                           onClick={() => onRemovePhoto(index)}
+                          disabled={locked}
                           aria-label={`${index + 1}번 사진 빼기`}
                           className="absolute left-0 top-0 grid size-11 place-items-center rounded-full"
                         >
@@ -264,7 +291,7 @@ export function FrameSelectPanel({
 
         {/* 흐름의 주 CTA 는 업로드 화면(h-12 · 15px · 800)과 같은 크기다. 화면마다 달랐다.
             바탕은 화면 바탕과 같은 색이다 — 흰 띠가 꾸미기처럼 짧은 화면에서 홀로 떠 보였다. */}
-        <section className="sticky bottom-0 z-10 flex items-center gap-2 bg-(--hc-page-gradient-app) py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:relative">
+        <section className={`sticky bottom-0 z-10 flex items-center gap-2 bg-(--hc-page-gradient-app) py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${wide("lg:relative")}`}>
           {/*
             다 고른 뒤 다섯 번째를 누르면 왜 안 되는지 단추 줄 바로 위에 잠깐 띄운다. 예전에는 사진 목록 아래
             줄이라 폰에서는 화면 밖이었다 — 눌러도 아무 일 없는 것처럼 보였다(2026-11-14 실측).
@@ -290,7 +317,7 @@ export function FrameSelectPanel({
           */}
           <button
             type="button"
-            disabled={!canProceed}
+            disabled={!canProceed || nextDisabled}
             onClick={onNext}
             className="hc-button-primary inline-flex h-12 flex-1 items-center justify-center rounded-full px-5 text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -299,10 +326,12 @@ export function FrameSelectPanel({
         </section>
       </section>
 
+      {stacked ? null : (
       <aside className="flex flex-col gap-3 lg:sticky lg:top-6">
         {frameId ? (
           <section className="hidden flex-col gap-2 rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-3 lg:flex">
             <div className="flex justify-center">
+              {renderPreview ? renderPreview(slotMedia, "w-full max-w-60") : (
               <FramePreview
                 frameId={frameId}
                 media={slotMedia}
@@ -313,10 +342,12 @@ export function FrameSelectPanel({
                 markSlots={!decorating}
                 className="w-full max-w-60"
               />
+              )}
             </div>
           </section>
         ) : null}
       </aside>
+      )}
     </div>
   );
 }
