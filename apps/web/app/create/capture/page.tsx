@@ -208,10 +208,14 @@ export default function CapturePage() {
                 </div>
               ) : null}
 
-              {/* 매 초 key 를 바꿔 숫자가 바뀔 때마다 살짝 튀어 오른다(hc-count-tick, 모션을 끈 기기에서는 멈춘다). */}
+              {/*
+                매 초 key 를 바꿔 숫자가 바뀔 때마다 살짝 튀어 오른다(hc-count-tick, 모션을 끈 기기에서는 멈춘다).
+                key 에 접두사를 붙인다 — 아래 플래시도 같은 부모 안에서 숫자(shotCount) key 를 쓴다. 둘 다 숫자면 3초 간격에서
+                셔터로 3번째 컷을 찍는 순간 둘 다 key 3 이 되어 React 가 지난 숫자를 지우지 못하고 새 숫자와 겹쳐 남겼다(2026-11-30).
+              */}
               {isShooting && countdown != null ? (
                 <span
-                  key={countdown}
+                  key={`count-${countdown}`}
                   aria-hidden
                   className="hc-count-tick pointer-events-none absolute inset-0 z-10 grid place-items-center font-bold leading-none tabular-nums text-white/80 [text-shadow:0_2px_18px_rgba(0,0,0,0.35)]"
                   style={{ fontSize: countSize }}
@@ -223,7 +227,7 @@ export default function CapturePage() {
               {/* 찍힌 순간의 플래시. 컷마다 새로 재생하려고 shotCount 로 키를 준다. */}
               {shotCount > 0 ? (
                 <span
-                  key={shotCount}
+                  key={`flash-${shotCount}`}
                   aria-hidden
                   className="hc-capture-flash pointer-events-none absolute inset-0 z-20 bg-white"
                 />
