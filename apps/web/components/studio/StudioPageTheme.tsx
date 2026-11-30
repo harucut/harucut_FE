@@ -43,7 +43,6 @@ const FONT_LABEL: Record<PageThemeFont, string> = {
 const COPY_LABEL: Record<PageThemeCopyKey, string> = {
   welcome: "처음 화면 · 부스 대기 화면",
   consentIntro: "동의 안내",
-  captureGuide: "촬영 안내",
   composing: "사진을 만드는 동안",
   done: "사진이 완성됐을 때",
   expired: "받을 기간이 지났을 때",
@@ -56,7 +55,6 @@ const COPY_LABEL: Record<PageThemeCopyKey, string> = {
 const COPY_PLACEHOLDER: Record<PageThemeCopyKey, string> = {
   welcome: "휴대폰 카메라로 네 컷을 찍어 행사 사진을 만들어요.",
   consentIntro: "사진을 받는 곳과 쓰는 목적, 보관 기간을 확인해 주세요.",
-  captureGuide: "버튼을 한 번 누르면 3초마다 한 장씩, 네 장을 찍어요.",
   composing: "사진을 만들고 있어요. 이 화면을 열어 두면 준비되는 대로 보여 드려요.",
   done: "사진이 완성됐어요.",
   expired: "사진을 받을 수 있는 기간이 지났어요.",

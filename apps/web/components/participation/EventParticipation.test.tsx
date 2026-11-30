@@ -39,17 +39,54 @@ jest.mock("@/lib/event/captureUpload", () => ({
   uploadCaptureInput: (...a: unknown[]) => mockUpload(...a),
 }));
 
-let mockCameraState = "ready";
-const mockCapture = jest.fn();
-jest.mock("@/components/participation/useEventCamera", () => ({
-  useEventCamera: () => ({
-    videoRef: { current: null },
-    state: mockCameraState,
-    start: jest.fn(),
-    stop: jest.fn(),
-    capture: () => mockCapture(),
-  }),
-}));
+/*
+  촬영은 개인 촬영과 같은 훅이다(components/capture/useShootingCamera). 카메라·카운트다운은 그 훅의 테스트가 보고,
+  여기서는 「찍기 시작」을 누르면 남은 장을 다 찍고 다 찍었다고 알리는 가짜로 바꾼다. 화면(CaptureScreen)은 진짜다.
+*/
+let mockCameraProblem: "denied" | "unsupported" | "error" | null = null;
+jest.mock("@/components/capture/useShootingCamera", () => {
+  const actual = jest.requireActual("@/components/capture/useShootingCamera");
+  const React = jest.requireActual("react");
+  return {
+    ...actual,
+    useShootingCamera: (options: {
+      shotCount: number;
+      onShot: (photo: string) => void;
+      onComplete: () => void;
+      onCameraProblem?: (problem: string) => void;
+    }) => {
+      React.useEffect(() => {
+        if (mockCameraProblem) options.onCameraProblem?.(mockCameraProblem);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      return {
+        videoRef: { current: null },
+        canvasRef: { current: null },
+        shutterAudioRef: { current: null },
+        isCameraReady: true,
+        isCheckingCameraPermission: false,
+        isShooting: false,
+        countdown: null,
+        shotCount: options.shotCount,
+        timerSeconds: 3,
+        setTimerSeconds: () => {},
+        startCamera: async () => {},
+        startShooting: () => {
+          for (let shot = options.shotCount; shot < actual.MAX_SHOTS; shot += 1) {
+            options.onShot(`data:image/jpeg;base64,${btoa(`shot-${shot + 1}`)}`);
+          }
+          options.onComplete();
+        },
+        handleShootNow: () => {},
+        switchCamera: async () => {},
+        canFlipCamera: false,
+        cameraFacingMode: "user",
+        MAX_SHOTS: actual.MAX_SHOTS,
+        TIMER_OPTIONS: actual.TIMER_OPTIONS,
+      };
+    },
+  };
+});
 
 function publicEvent(overrides: Partial<PublicEvent> = {}): PublicEvent {
   return {
@@ -70,10 +107,19 @@ function publicEvent(overrides: Partial<PublicEvent> = {}): PublicEvent {
   };
 }
 
+// 촬영 화면(CaptureScreen)이 프리뷰 크기를 재는 데 쓴다. jsdom 에는 없다.
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
-  mockCameraState = "ready";
+  mockCameraProblem = null;
   URL.createObjectURL = jest.fn(() => "blob:shot");
   URL.revokeObjectURL = jest.fn();
   Object.defineProperty(globalThis, "crypto", {
@@ -83,7 +129,6 @@ beforeEach(() => {
   api.getPublicEvent.mockResolvedValue(publicEvent());
   api.listParticipantResults.mockResolvedValue([]);
   api.startCaptureRun.mockResolvedValue({ captureRunId: "run-1", experienceVersion: 3, stateVersion: 1, expiresAt: "x" });
-  mockCapture.mockResolvedValue(new Blob(["jpeg"], { type: "image/jpeg" }));
   mockUpload.mockImplementation(async ({ slotIndex }: { slotIndex: number }) => `asset-${slotIndex}`);
   api.submitEventCompose.mockResolvedValue({ jobId: 9, status: "PENDING", resultToken: "R".repeat(43), resultExpiresAt: "x" });
 });
@@ -97,91 +142,53 @@ function storeSession() {
   );
 }
 
-async function shootAll() {
-  jest.useFakeTimers();
-  // 한 번 누르면 네 장을 이어서 찍는다.
-  fireEvent.click(screen.getByRole("button", { name: "찍기 시작" }));
-  // 카운트다운은 초마다 렌더가 다음 타이머를 건다. 한 act 에 몰아 보내면 첫 1초만 지난다. 다음 칸으로 넘어가는 타이머(0ms)도 함께 돈다.
-  for (let tick = 0; tick < 4 * 4; tick += 1) {
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(1_000);
-    });
-  }
-  jest.useRealTimers();
+/** 8장을 찍고 고르기에서 사진 번호 순서대로 칸을 채운다(개인 촬영과 같은 흐름). */
+async function shootAll(picks: number[] = [1, 2, 3, 4]) {
+  fireEvent.click(await screen.findByRole("button", { name: "찍기 시작" }));
+  await screen.findByRole("heading", { name: "사진 선택" });
+  for (const pick of picks) fireEvent.click(screen.getByRole("button", { name: `${pick}번 사진 선택` }));
 }
 
-describe("칸 다시 찍기", () => {
-  async function toReview() {
+describe("사진 고르기", () => {
+  async function toSelect() {
     storeSession();
     api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
     render(<EventParticipation slug="wedding-1027" />);
     fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
     await waitFor(() => expect(api.startCaptureRun).toHaveBeenCalled());
-    await shootAll();
-    await screen.findByRole("button", { name: "이 사진으로 만들기" });
   }
 
-  async function armRetake(index: number) {
-    fireEvent.click(screen.getByRole("button", { name: `${index}번째 사진 다시 찍기` }));
-    fireEvent.click(screen.getByRole("button", { name: `${index}번째 사진, 한 번 더 누르면 다시 찍어요` }));
-    await screen.findByRole("button", { name: "한 장 찍기" });
-  }
-
-  // 「한 장 찍기」 위에 네 장을 찍는다고 쓰면 무엇이 찍히는지 모른다.
-  it("다시 찍는 동안에는 그 칸만 찍는다고 말한다", async () => {
-    await toReview();
-    await armRetake(2);
-    expect(screen.getByText("버튼을 누르면 3초 뒤에 2번째 사진을 다시 찍어요.")).toBeInTheDocument();
+  it("촬영 화면은 개인 촬영과 같다 — 8장, 간격은 고르고, 멈추기는 없다", async () => {
+    await toSelect();
+    expect(await screen.findByRole("img", { name: "8컷 중 0컷 촬영됨" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3초 간격" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "8초 간격" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /잠깐 멈추기/ })).not.toBeInTheDocument();
   });
 
-  // 새 사진을 찍기 전에 원본을 버리면 마음을 바꿀 수 없다.
-  it("찍기 전에 마음을 바꾸면 원래 사진으로 돌아가고, 이미 올린 칸을 다시 올리지 않는다", async () => {
-    await toReview();
-    // 올린 뒤의 재시도를 만든다. 접수만 실패한다.
-    api.submitEventCompose.mockRejectedValueOnce(new ApiRequestError({ status: 500, code: "GEN-001" }));
+  it("8장을 찍으면 고르기로 가고, 4장을 다 골라야 만들 수 있다", async () => {
+    await toSelect();
+    fireEvent.click(await screen.findByRole("button", { name: "찍기 시작" }));
+    await screen.findByRole("heading", { name: "사진 선택" });
+    expect(screen.getAllByRole("button", { name: /번 사진 선택$/ })).toHaveLength(8);
+    expect(screen.getByRole("button", { name: "4장을 골라 주세요" })).toBeDisabled();
+    for (const pick of [8, 6, 4, 2]) fireEvent.click(screen.getByRole("button", { name: `${pick}번 사진 선택` }));
     fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
-    await screen.findByRole("alert");
-    expect(mockUpload).toHaveBeenCalledTimes(4);
-
-    await armRetake(3);
-    fireEvent.click(screen.getByRole("button", { name: "그대로 둘게요" }));
-    await screen.findByRole("button", { name: "이 사진으로 만들기" });
-    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
-    await waitFor(() => expect(api.submitEventCompose).toHaveBeenCalledTimes(2));
-    expect(mockUpload).toHaveBeenCalledTimes(4);
-  });
-
-  // 인코딩 중에 돌아가면 뒤늦게 온 새 사진이 되살린 원본을 덮고, 그 원본의 미리보기 주소까지 해제한다(Codex #577).
-  it("셔터가 눌린 뒤에는 원래 사진으로 돌아갈 수 없다. 새 사진으로 끝난다", async () => {
-    await toReview();
-    await armRetake(4);
-    let finishCapture: (photo: Blob) => void = () => {};
-    mockCapture.mockReturnValueOnce(new Promise<Blob>((resolve) => { finishCapture = resolve; }));
-    jest.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "한 장 찍기" }));
-    for (let tick = 0; tick < 4; tick += 1) {
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(1_000);
+    await waitFor(() => expect(api.submitEventCompose).toHaveBeenCalled());
+    // 고른 순서가 칸 순서다.
+    expect(mockUpload.mock.calls.map((call) => call[0].slotIndex)).toEqual([0, 1, 2, 3]);
+    const readText = (blob: Blob) =>
+      new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsText(blob);
       });
-    }
-    const back = screen.getByRole("button", { name: "그대로 둘게요" });
-    expect(back).toBeDisabled();
-    fireEvent.click(back);
-
-    await act(async () => {
-      finishCapture(new Blob(["new"], { type: "image/jpeg" }));
-      await jest.advanceTimersByTimeAsync(0);
-    });
-    jest.useRealTimers();
-    expect(await screen.findByRole("button", { name: "이 사진으로 만들기" })).toBeInTheDocument();
-    // 원본 주소 하나만 해제한다. 되살렸다가 덮이지 않았다.
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    const sent = await Promise.all(mockUpload.mock.calls.map((call) => readText(call[0].photo as Blob)));
+    expect(sent).toEqual(["shot-8", "shot-6", "shot-4", "shot-2"]);
   });
 
   // 접수 응답을 잃은 뒤 칸을 바꿔 다시 보내면 같은 키에 다른 입력이라 서버가 409 MEDIA-001 로 막는다.
-  it("보낸 뒤에 다시 찍은 사진은 그 칸만 올리고 새 멱등키로 보낸다", async () => {
+  it("보낸 뒤에 고른 사진을 바꾸면 그 칸만 올리고 새 멱등키로 보낸다", async () => {
     let n = 0;
     Object.defineProperty(globalThis, "crypto", {
       value: { ...globalThis.crypto, randomUUID: () => `idem-${++n}` },
@@ -190,22 +197,17 @@ describe("칸 다시 찍기", () => {
     // 올릴 때마다 서버는 새 자산 id 를 준다.
     let uploads = 0;
     mockUpload.mockImplementation(async () => `asset-${++uploads}`);
-    await toReview();
+    await toSelect();
+    await shootAll();
     api.submitEventCompose.mockRejectedValueOnce(new ApiRequestError({ status: 500, code: "GEN-001" }));
     fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
     await screen.findByRole("alert");
     expect(mockUpload).toHaveBeenCalledTimes(4);
 
-    await armRetake(1);
-    jest.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "한 장 찍기" }));
-    for (let tick = 0; tick < 5; tick += 1) {
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(1_000);
-      });
-    }
-    jest.useRealTimers();
-    fireEvent.click(await screen.findByRole("button", { name: "이 사진으로 만들기" }));
+    // 첫 칸의 1번을 빼고 5번을 넣는다.
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
     await waitFor(() => expect(api.submitEventCompose).toHaveBeenCalledTimes(2));
 
     expect(mockUpload).toHaveBeenCalledTimes(5);
@@ -214,35 +216,31 @@ describe("칸 다시 찍기", () => {
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 
-  it("같은 사진을 그대로 다시 보내면 같은 멱등키를 쓴다", async () => {
+  it("같은 사진을 그대로 다시 보내면 다시 올리지 않고 같은 멱등키를 쓴다", async () => {
     let n = 0;
     Object.defineProperty(globalThis, "crypto", {
       value: { ...globalThis.crypto, randomUUID: () => `idem-${++n}` },
       configurable: true,
     });
-    await toReview();
+    await toSelect();
+    await shootAll();
     api.submitEventCompose.mockRejectedValueOnce(new ApiRequestError({ status: 500, code: "GEN-001" }));
     fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
     await waitFor(() => expect(api.submitEventCompose).toHaveBeenCalledTimes(2));
+    expect(mockUpload).toHaveBeenCalledTimes(4);
     const [first, second] = api.submitEventCompose.mock.calls.map((call) => call[2]);
     expect(second.idempotencyKey).toBe(first.idempotencyKey);
   });
 
-  it("새 사진이 찍히면 원래 사진을 버린다", async () => {
-    await toReview();
-    await armRetake(1);
-    jest.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "한 장 찍기" }));
-    for (let tick = 0; tick < 5; tick += 1) {
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(1_000);
-      });
-    }
-    jest.useRealTimers();
-    expect(await screen.findByRole("button", { name: "이 사진으로 만들기" })).toBeInTheDocument();
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  // 개인 고르기의 「다시 찍기」와 같다 — 칸 하나만 다시 찍는 길은 없다.
+  it("「다시 찍기」는 찍은 사진을 비우고 처음부터 찍는다", async () => {
+    await toSelect();
+    await shootAll();
+    fireEvent.click(screen.getByRole("button", { name: "다시 찍기" }));
+    expect(await screen.findByRole("img", { name: "8컷 중 0컷 촬영됨" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "찍기 시작" })).toBeInTheDocument();
   });
 });
 
@@ -358,7 +356,7 @@ it("회차가 끝났으면(PART-003) 새 회차를 열고 처음부터 다시 �
 it("카메라가 거부되면 권한 안내만 하고 파일 선택을 두지 않는다", async () => {
   storeSession();
   api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
-  mockCameraState = "denied";
+  mockCameraProblem = "denied";
   const { container } = render(<EventParticipation slug="wedding-1027" />);
   fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
 
@@ -433,7 +431,7 @@ describe("Codex 리뷰 반영(#523)", () => {
   it("카메라를 켜지 못한 일반 오류도 안내하고 다시 시도를 둔다", async () => {
     storeSession();
     api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
-    mockCameraState = "error";
+    mockCameraProblem = "error";
     render(<EventParticipation slug="wedding-1027" />);
     fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
 
@@ -535,6 +533,8 @@ describe("참가자 자유 문구(D06)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
     await waitFor(() => expect(api.startCaptureRun).toHaveBeenCalled());
     await shootAll();
+    // 문구는 개인 고르기의 보정·테두리 자리와 같은 「꾸미기」에 있다.
+    fireEvent.click(screen.getByRole("button", { name: "꾸미기" }));
   }
 
   it("자유 문구 행사가 아니면 문구 칸이 없다", async () => {
@@ -544,6 +544,7 @@ describe("참가자 자유 문구(D06)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
     await waitFor(() => expect(api.startCaptureRun).toHaveBeenCalled());
     await shootAll();
+    expect(screen.queryByRole("button", { name: "꾸미기" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "사진에 넣을 문구" })).not.toBeInTheDocument();
   });
 
