@@ -1058,15 +1058,27 @@ export function CaptureAndSend({
     onRunOpenedRef.current = onRunOpened;
   }, [onRunOpened]);
 
-  const openRun = useCallback(async () => {
-    const run = await startCaptureRun(token, event.eventId);
-    runRef.current = run;
-    setCaptureRunId(run.captureRunId);
-    uploadedRef.current = new Map();
-    idempotencyKeyRef.current = crypto.randomUUID();
-    sentInputRef.current = null;
-    // 요청한 손님의 자격도 함께 넘긴다 — 늦게 끝난 앞 손님의 회차가 다음 손님에게 붙지 않게(부스).
-    onRunOpenedRef.current?.(run, token);
+  /*
+    진행 중인 회차 열기를 같이 쓴다(Codex 리뷰 #623). 화면에 들어오며 연 요청의 답이 오기 전에 셔터로 빨리 다 찍고 보내면
+    전송도 회차를 열어, 두 답이 회차와 올린 칸 기록을 서로 덮어썼다.
+  */
+  const openingRef = useRef<Promise<void> | null>(null);
+  const openRun = useCallback(() => {
+    if (openingRef.current) return openingRef.current;
+    const opening = (async () => {
+      const run = await startCaptureRun(token, event.eventId);
+      runRef.current = run;
+      setCaptureRunId(run.captureRunId);
+      uploadedRef.current = new Map();
+      idempotencyKeyRef.current = crypto.randomUUID();
+      sentInputRef.current = null;
+      // 요청한 손님의 자격도 함께 넘긴다 — 늦게 끝난 앞 손님의 회차가 다음 손님에게 붙지 않게(부스).
+      onRunOpenedRef.current?.(run, token);
+    })().finally(() => {
+      openingRef.current = null;
+    });
+    openingRef.current = opening;
+    return opening;
   }, [token, event.eventId]);
 
   /*
@@ -1105,6 +1117,8 @@ export function CaptureAndSend({
   const resetPhotos = useCallback(() => {
     setPhotos([]);
     setSelected(emptySelection());
+    // 올린 칸 기록도 버린다 — 「칸:사진 번호」 열쇠라, 다시 찍은 새 사진이 같은 번호면 예전 사진의 에셋이 그대로 쓰였다(Codex 리뷰 #623).
+    uploadedRef.current = new Map();
   }, []);
   const finishShooting = useCallback(() => setChoosing(true), []);
 

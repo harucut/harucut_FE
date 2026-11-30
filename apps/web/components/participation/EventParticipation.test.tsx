@@ -245,6 +245,43 @@ describe("사진 고르기", () => {
     expect(screen.getByRole("button", { name: /^5번 사진/ })).toBeDisabled();
   });
 
+  // Codex 리뷰 #623 — 「칸:사진 번호」 업로드 기록이 남아 다시 찍은 새 사진 대신 예전 사진의 에셋이 쓰이던 일
+  it("다시 찍은 사진은 같은 번호여도 새로 올린다", async () => {
+    let uploads = 0;
+    mockUpload.mockImplementation(async () => `asset-${++uploads}`);
+    await toSelect();
+    await shootAll();
+    api.submitEventCompose.mockRejectedValueOnce(new ApiRequestError({ status: 500, code: "GEN-001" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    expect(mockUpload).toHaveBeenCalledTimes(4);
+
+    fireEvent.click(screen.getByRole("button", { name: "다시 찍기" }));
+    await shootAll();
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await waitFor(() => expect(api.submitEventCompose).toHaveBeenCalledTimes(2));
+    expect(mockUpload).toHaveBeenCalledTimes(8);
+    expect(api.submitEventCompose.mock.calls[1][2].sourceAssetIds).toEqual(["asset-5", "asset-6", "asset-7", "asset-8"]);
+  });
+
+  // Codex 리뷰 #623 — 들어오며 연 회차 요청이 끝나기 전에 보내면 회차를 두 번 열어 서로 덮어썼다
+  it("회차를 여는 중에 보내면 그 요청을 같이 기다리고 회차를 한 번만 연다", async () => {
+    let openRunNow: (value: unknown) => void = () => {};
+    api.startCaptureRun.mockReturnValue(new Promise((resolve) => { openRunNow = resolve; }));
+    storeSession();
+    api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
+    render(<EventParticipation slug="wedding-1027" />);
+    fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
+    await shootAll();
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await act(async () => {
+      openRunNow({ captureRunId: "run-1", experienceVersion: 3, stateVersion: 1, expiresAt: "x" });
+    });
+    await waitFor(() => expect(api.submitEventCompose).toHaveBeenCalled());
+    expect(api.startCaptureRun).toHaveBeenCalledTimes(1);
+    expect(api.submitEventCompose.mock.calls[0][2].captureRunId).toBe("run-1");
+  });
+
   // 개인 고르기의 「다시 찍기」와 같다 — 칸 하나만 다시 찍는 길은 없다.
   it("「다시 찍기」는 찍은 사진을 비우고 처음부터 찍는다", async () => {
     await toSelect();

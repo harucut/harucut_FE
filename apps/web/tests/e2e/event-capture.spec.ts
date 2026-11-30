@@ -58,6 +58,18 @@ test("행사 촬영은 개인 촬영과 같은 화면으로 8장을 찍고 4장�
   }
   await expect(page.getByRole("heading", { name: "사진 선택" })).toBeVisible();
   for (const pick of [1, 3, 5, 7]) await page.getByRole("button", { name: `${pick}번 사진 선택` }).click();
+  // 프레임 미리보기는 프레임 비율 그대로다 — 좁은 화면에서 옆으로 늘어나 칸이 눌려 보이지 않는다(Codex 리뷰 #623).
+  const ratios = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[style*='aspect-ratio']")]
+      .filter((el) => /\d+ \/ \d+/.test(el.style.aspectRatio) && el.getBoundingClientRect().width > 0)
+      .map((el) => {
+        const [w, h] = el.style.aspectRatio.split("/").map(Number);
+        const rect = el.getBoundingClientRect();
+        return { declared: w / h, actual: rect.width / rect.height };
+      }),
+  );
+  expect(ratios.length).toBeGreaterThan(0);
+  for (const { declared, actual } of ratios) expect(Math.abs(actual - declared)).toBeLessThan(0.02);
   await page.getByRole("button", { name: "이 사진으로 만들기" }).click();
   await expect.poll(() => uploads).toEqual([0, 1, 2, 3]);
 });
