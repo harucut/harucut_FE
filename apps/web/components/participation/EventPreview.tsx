@@ -4,22 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import { BoothIdleView, BoothResultView } from "@/components/participation/BoothScreen";
 import {
-  CAPTURE_GUIDE_DEFAULT,
-  CAPTURE_TOP_BAR_CLASS,
   CameraProblem,
-  CaptureGauge,
   ConsentStep,
   FrameStep,
   HomeStep,
   IntroStep,
-  captureBandClass,
-  captureRailClass,
-  captureStageClass,
-  slotAspectOf,
-  viewfinderClass,
-  viewfinderStyle,
-  viewfinderWrapClass,
 } from "@/components/participation/EventParticipation";
+import { CaptureScreen, type CaptureScreenFlow } from "@/components/capture/CaptureScreen";
+import { MAX_SHOTS, TIMER_OPTIONS } from "@/components/capture/useShootingCamera";
+import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
+import { frameIdFromFrameType } from "@/lib/frameApi";
 import {
   EventActionBar,
   EventButton,
@@ -99,31 +93,39 @@ function SamplePhoto({ frame, className }: { frame: EventFrameRef | null; classN
   );
 }
 
+/** 찍기 전 촬영 화면 — 실제 촬영과 같은 화면(CaptureScreen)에 카메라 대신 시험 사진을 깐다. 개인 촬영과 같은 화면이라 행사 문구는 없다. */
+const STILL_FLOW: CaptureScreenFlow = {
+  videoRef: { current: null },
+  canvasRef: { current: null },
+  shutterAudioRef: { current: null },
+  isCameraReady: true,
+  isCheckingCameraPermission: false,
+  isShooting: false,
+  countdown: null,
+  shotCount: 0,
+  timerSeconds: 3,
+  setTimerSeconds: noop,
+  startCamera: async () => {},
+  startShooting: noop,
+  handleShootNow: noop,
+  switchCamera: async () => {},
+  canFlipCamera: false,
+  cameraFacingMode: "user",
+  MAX_SHOTS,
+  TIMER_OPTIONS,
+};
+
 function CapturePreview({ frame, booth }: { frame: EventFrameRef | null; booth: boolean }) {
-  const ratio = slotAspectOf(frame);
-  const wide = ratio >= 1;
-  const guide = useEventCopy("captureGuide", CAPTURE_GUIDE_DEFAULT);
+  const slot = FRAME_LAYOUTS[frameIdFromFrameType(frame?.layoutType ?? "CLASSIC")].slots[0];
   return (
-    <section className={captureStageClass(booth, wide)}>
-      <div className={CAPTURE_TOP_BAR_CLASS}>
-        <span className={`font-semibold text-(--ev-muted) ${booth ? "text-[clamp(1rem,2.2vmin,1.25rem)]" : "text-[14px]"}`}>
-          {booth ? "처음으로" : "뒤로"}
-        </span>
-        <CaptureGauge previews={[DEMO_PHOTOS[0], null, null, null]} nextEmpty={1} ratio={ratio} booth={booth} />
-      </div>
-      <div className={viewfinderWrapClass(wide)}>
-        <div className={viewfinderClass(wide)} style={viewfinderStyle(ratio)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={DEMO_PHOTOS[1]} alt="" className="size-full object-cover" />
-        </div>
-      </div>
-      <div className={captureRailClass(wide)}>
-        <div className={captureBandClass(booth, wide)}>
-          <p className={`break-keep text-(--ev-muted) ${booth ? "text-[clamp(1.125rem,3vmin,1.75rem)]" : "text-[14px]"}`}>{guide}</p>
-        </div>
-        <EventButton size={booth ? "booth" : "xl"}>이어서 찍기</EventButton>
-      </div>
-    </section>
+    <CaptureScreen
+      flow={STILL_FLOW}
+      slot={slot}
+      size={booth ? "booth" : "phone"}
+      embedded
+      leave={{ label: booth ? "처음으로" : "뒤로", onClick: noop }}
+      stillSrc={DEMO_PHOTOS[1]}
+    />
   );
 }
 

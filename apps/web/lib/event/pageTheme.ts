@@ -12,11 +12,13 @@ export type PageThemeColors = Partial<Record<PageThemeColorKey, string>>;
 export const PAGE_THEME_FONTS = ["SYSTEM", "PRETENDARD", "NANUM_MYEONGJO", "GOWUN_DODUM", "BLACK_HAN_SANS"] as const;
 export type PageThemeFont = (typeof PAGE_THEME_FONTS)[number];
 
-/** 화면별 문구. 부스 대기 화면은 welcome 을 쓴다. 빠진 화면은 FE 기본 문구다. */
+/**
+ * 화면별 문구. 부스 대기 화면은 welcome 을 쓴다. 빠진 화면은 FE 기본 문구다.
+ * 촬영 안내(captureGuide)는 뺐다 — 촬영 화면이 개인 촬영과 같아져 안내 줄이 없다(2026-11-30). 저장된 값은 읽을 때 버린다.
+ */
 export const PAGE_THEME_COPY_KEYS = [
   "welcome",
   "consentIntro",
-  "captureGuide",
   "composing",
   "done",
   "expired",
