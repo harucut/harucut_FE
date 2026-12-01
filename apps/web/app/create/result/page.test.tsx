@@ -443,13 +443,15 @@ describe("ShootResultPage", () => {
       Reflect.deleteProperty(navigator, "share");
     });
 
-    it("공유 시트로 사진 파일을 넘기고, 넘긴 뒤에 저장했다고 말한다", async () => {
+    it("공유 시트로 사진 파일을 넘기고, 저장했다고 단정하지 않고 사진첩을 보라고 한다", async () => {
       share.mockResolvedValue(undefined);
       render(<ShootResultPage />);
       fireEvent.click(await screen.findByRole("link", { name: "사진 저장" }));
 
       expect(share).toHaveBeenCalledWith({ files: [expect.any(File)] });
-      expect(await screen.findByText("사진을 저장했어요")).toBeInTheDocument();
+      // 시트에서 메시지 보내기 등 다른 것을 골라도 share() 는 성공으로 끝난다(Codex 리뷰).
+      expect(await screen.findByText("사진첩에서 확인해 주세요")).toBeInTheDocument();
+      expect(screen.queryByText("사진을 저장했어요")).toBeNull();
     });
 
     it("공유 시트를 닫으면 저장했다고 말하지 않는다", async () => {
@@ -460,6 +462,7 @@ describe("ShootResultPage", () => {
       await waitFor(() => expect(share).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByText("사진을 저장했어요")).toBeNull();
+      expect(screen.queryByText("사진첩에서 확인해 주세요")).toBeNull();
     });
   });
 

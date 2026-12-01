@@ -231,7 +231,8 @@ export default function ShootResultPage() {
     단추다 — 브라우저는 받기 창을 닫아 버려도 알 수 없고, 비회원 사진은 이 화면을 떠나면 이 기기에 남지 않는다.
     완성본이 바뀌면(다시 만들기) 저장 표시도 따라 풀리도록 무엇을 저장했는지로 든다. 앱은 사진첩에 넣으므로 그렇게 말한다.
   */
-  const [savedResult, setSavedResult] = useState<{ result: GeneratedFourcutAsset; album: boolean } | null>(null);
+  // viaSheet: 공유 시트로 넘겼다 — 거기서 「이미지 저장」을 골랐는지는 알 수 없어 저장했다고 단정하지 않는다.
+  const [savedResult, setSavedResult] = useState<{ result: GeneratedFourcutAsset; album: boolean; viaSheet?: boolean } | null>(null);
   // 공유 창(components/share/PhotoShareSheet.tsx). 단추를 누르면 아래에서 올라온다.
   const [shareOpen, setShareOpen] = useState(false);
   const [isHandingOffToLogin, setIsHandingOffToLogin] = useState(false);
@@ -906,7 +907,7 @@ export default function ShootResultPage() {
             const href = imageResult.downloadUrl ?? imageResult.objectUrl;
             void sharePhotoFile(file).then((result) => {
               if (result === "shared") {
-                setSavedResult({ result: imageResult, album: false });
+                setSavedResult({ result: imageResult, album: false, viaSheet: true });
               } else if (result === null) {
                 clickDownloadLink(href, filename);
                 setSavedResult({ result: imageResult, album: false });
@@ -957,7 +958,7 @@ export default function ShootResultPage() {
         <h1 className="sr-only">{heading}</h1>
         <p role="status" aria-live="polite" className="sr-only">
           {saved
-            ? savedResult?.album ? "사진첩에 저장했어요." : "사진을 저장했어요."
+            ? savedResult?.viaSheet ? "이미지 저장을 골랐다면 사진첩에 있어요." : savedResult?.album ? "사진첩에 저장했어요." : "사진을 저장했어요."
             : imageResult ? "네 컷이 완성됐어요." : isPreparing ? "네 컷을 만들고 있어요." : ""}
         </p>
 
@@ -1053,7 +1054,7 @@ export default function ShootResultPage() {
               <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-3">
                 <p className="pointer-events-auto inline-flex h-11 items-center rounded-full bg-(--hc-text) pl-4 text-[13px] font-semibold text-(--background) shadow-(--hc-card-shadow)">
                   <Check aria-hidden className="mr-1.5 size-4" strokeWidth={2.6} />
-                  <span>{savedResult?.album ? "사진첩에 저장했어요" : "사진을 저장했어요"}</span>
+                  <span>{savedResult?.viaSheet ? "사진첩에서 확인해 주세요" : savedResult?.album ? "사진첩에 저장했어요" : "사진을 저장했어요"}</span>
                   <Link href={guestMode ? "/" : "/home"} className="ml-1 inline-flex h-11 items-center gap-0.5 rounded-full pl-2 pr-4 font-extrabold">
                     {guestMode ? "처음으로" : "홈으로 가기"}
                     <ChevronRight aria-hidden className="size-4" strokeWidth={2.4} />
