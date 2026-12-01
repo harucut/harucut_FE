@@ -307,6 +307,21 @@ export async function nativeShareImage(url: string, filename: string) {
   return request({ type: "share-image", url, filename }, { timeoutMs: 10 * 60_000 });
 }
 
+/** `share-instagram-story` 를 처리하는 셸의 최소 판 수(native-bridge.ts 의 BRIDGE_VERSION). */
+const INSTAGRAM_STORY_SHELL_VERSION = 6;
+
+/**
+ * 사진을 인스타그램 **스토리 편집 화면**으로 바로 넘긴다 — 공유 창을 거치지 않는다(2026-12-01 「앱에서는 바로 가능하면
+ * meta그거 해도 되니깐」). 메타 공식 방식이라 앱만 된다(iOS 대지·안드로이드 인텐트, apps/mobile/modules/instagram-stories).
+ * 인스타그램이 없거나 메타 앱 ID 가 비어 있으면 셸이 기기 공유 창으로 넘긴다. 이 메시지를 모르는 옛 셸이면 null —
+ * 호출부는 `share-image` 로 간다(lib/share.ts 의 sharePhoto).
+ */
+export async function nativeShareInstagramStory(url: string, filename: string) {
+  const shell = getNativeShell();
+  if (!shell || typeof shell.version !== "number" || shell.version < INSTAGRAM_STORY_SHELL_VERSION) return null;
+  return request({ type: "share-instagram-story", url, filename }, { timeoutMs: 10 * 60_000 });
+}
+
 /** 셔터 같은 순간의 진동. 답을 기다리지 않는다 — 늦게 오면 촬영보다 뒤에 울린다. */
 export function nativeHaptic(style: "light" | "medium" | "heavy" = "medium") {
   if (!isNativeShell()) return;
