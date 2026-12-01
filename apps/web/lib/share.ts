@@ -1,6 +1,13 @@
 "use client";
 
-import { NativeSaveError, isNativeShell, nativeSaveImageUrl, nativeShare, nativeShareImage } from "@/lib/nativeBridge";
+import {
+  NativeSaveError,
+  isNativeShell,
+  nativeSaveImageUrl,
+  nativeShare,
+  nativeShareImage,
+  nativeShareInstagramStory,
+} from "@/lib/nativeBridge";
 import { isAppleTouchDevice } from "@/lib/cameraFacing";
 
 type ShareLinkArgs = {
@@ -157,6 +164,11 @@ type SharePhotoArgs = {
   /** 링크로 갈 때만 싣는다. 파일로 갈 때는 사진만 간다. */
   title: string;
   text?: string;
+  /**
+   * 인스타그램 스토리로 바로 보낸다 — 앱 안에서만(nativeShareInstagramStory). 인스타그램이 없거나 이 메시지를 모르는 옛
+   * 앱이면 기기 공유 창으로 간다. 브라우저는 인스타그램에 사진을 바로 넣을 길이 없어 늘 공유 창이다.
+   */
+  instagramStory?: boolean;
 };
 
 /**
@@ -172,10 +184,19 @@ type SharePhotoArgs = {
  *    (shareOrCopyLink). 보기 링크라 받은 사람이 열면 사진이 화면에 뜬다 — 예전의 내려받기 링크(attachment)는 열면 파일로
  *    받아지고 사진은 보이지 않았다.
  */
-export async function sharePhoto({ file, getUrl, filename, link, title, text }: SharePhotoArgs): Promise<ShareLinkResult> {
+export async function sharePhoto({
+  file,
+  getUrl,
+  filename,
+  link,
+  title,
+  text,
+  instagramStory,
+}: SharePhotoArgs): Promise<ShareLinkResult> {
   if (isNativeShell()) {
     const url = await getUrl();
-    const native = await nativeShareImage(url, filename);
+    const native =
+      (instagramStory ? await nativeShareInstagramStory(url, filename) : null) ?? (await nativeShareImage(url, filename));
     if (!native) return shareOrCopyLink({ title, text, url: link ?? url });
     if (native.ok) return "shared";
     // 사진을 못 받았거나 공유 창을 못 띄웠다. 링크로 돌려도 같은 주소라 열리지 않는다 — 호출부가 실패를 알린다.
@@ -188,6 +209,37 @@ export async function sharePhoto({ file, getUrl, filename, link, title, text }: 
   }
 
   return shareOrCopyLink({ title, text, url: link ?? (await getUrl()) });
+}
+
+/**
+ * 사진을 내려받는다 — PC 처럼 인스타그램에 파일을 넘길 수 없는 곳에서, 인스타그램 웹에 올릴 사진을 손에 쥐여 준다
+ * (2026-12-01 「바로 인스타 페이지로 넘겨주는건? 거기에 로그인 되어있으면 거기서 할수있을거 아냐」).
+ *
+ * 받아 둔 파일이 있으면 누른 그 자리에서 받는다. 없으면 보기 주소에서 받아 오고, 교차 출처 읽기가 막히면 첨부 주소
+ * (Content-Disposition: attachment)로 받는다 — 보기 주소를 그대로 누르면 브라우저가 download 를 무시하고 이 탭을 사진으로
+ * 옮겨 작업 화면을 잃는다(Codex 리뷰 #635). 주소를 받지 못하면 던진다 — 부르는 쪽이 알린다.
+ */
+export async function downloadPhoto({
+  file,
+  getUrl,
+  getAttachmentUrl,
+  filename,
+}: Pick<SharePhotoArgs, "file" | "getUrl" | "filename"> & { getAttachmentUrl: () => Promise<string> }) {
+  let blob: Blob | null = file;
+  if (!blob) {
+    const url = await getUrl();
+    blob = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })
+      .then((response) => (response.ok ? response.blob() : null))
+      .catch(() => null);
+  }
+  if (!blob) {
+    clickDownloadLink(await getAttachmentUrl(), filename);
+    return;
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  clickDownloadLink(objectUrl, filename);
+  // 내려받기가 시작될 시간을 준 뒤 지운다.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
 }
 
 /**

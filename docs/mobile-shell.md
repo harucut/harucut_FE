@@ -61,7 +61,7 @@
 | 기능 | 왜 웹이 못 하나 |
 |---|---|
 | 사진첩 저장 | 웹 표준에 사진첩 쓰기 API 가 없다. WebView 에서는 `<a download>` 도 blob 도 안 먹는다 |
-| 공유 시트 | 안드로이드 WebView 에 `navigator.share` 가 없다. **사진은 링크가 아니라 파일로 넘긴다**(2026-11-15 「카톡으로 바로 보내거나 인스타로 바로 보낼 수 있는, 스토리에 올릴 수도」) — 웹의 공유 창(`components/share/PhotoShareSheet.tsx`)에서 카카오톡·인스타그램을 누르면 셸이 보기 주소에서 캐시로 받아 `expo-sharing` 으로 기기 공유 창에 넘긴다(`shareRemoteImage`). 같은 창의 스레드·X 는 웹이 `window.open` 으로 연 글쓰기 주소를 셸이 `onOpenWindow` → `Linking.openURL` 로 앱(없으면 브라우저)에 넘긴다. RN `Share` 는 안드로이드에서 글자만 넘겨 쓸 수 없다. 받은 파일은 받는 앱이 다 읽도록 바로 지우지 않고, 다음 공유 때 한 시간 지난 것을 걷는다. **새 앱 빌드 필요 · 실기기 미확인** |
+| 공유 시트 | 안드로이드 WebView 에 `navigator.share` 가 없다. **사진은 링크가 아니라 파일로 넘긴다**(2026-11-15 「카톡으로 바로 보내거나 인스타로 바로 보낼 수 있는, 스토리에 올릴 수도」) — 웹의 공유 창(`components/share/PhotoShareSheet.tsx`)에서 카카오톡·인스타그램을 누르면 셸이 보기 주소에서 캐시로 받아 `expo-sharing` 으로 기기 공유 창에 넘긴다(`shareRemoteImage`). 같은 창의 스레드·X 는 웹이 `window.open` 으로 연 글쓰기 주소를 셸이 `onOpenWindow` → `Linking.openURL` 로 앱(없으면 브라우저)에 넘긴다. RN `Share` 는 안드로이드에서 글자만 넘겨 쓸 수 없다. 받은 파일은 받는 앱이 다 읽도록 바로 지우지 않고, 다음 공유 때 한 시간 지난 것을 걷는다. **인스타그램은 스토리 편집 화면으로 바로 넘긴다**(브리지 판 6 `share-instagram-story`, 2026-12-01 「앱에서는 바로 가능하면 meta그거 해도 되니깐」) — 메타 공식 방식이라 네이티브만 된다: iOS 는 대지의 `com.instagram.sharedSticker.backgroundImage` 에 사진을 싣고 `instagram-stories://share` 를, 안드로이드는 `com.instagram.share.ADD_TO_STORY` 인텐트에 content:// 주소를 넘긴다(로컬 모듈 `apps/mobile/modules/instagram-stories`). 메타 앱 ID(`app.json` `extra.metaAppId`, 공개 값)가 비었거나 인스타그램이 없으면 공유 창으로 간다. **새 앱 빌드 필요 · 실기기 미확인** |
 | 햅틱 | `navigator.vibrate` 가 iOS 에서 동작하지 않는다 |
 | **알림** | WebView 안에는 Notification API 가 없다. iOS WKWebView 는 미지원, 안드로이드는 권한 UI 가 없어 조용히 거절된다 |
 | **상태바 색** | 웹은 상태바를 못 만진다. 웹이 자기 테마를 알려 주면 셸이 맞춘다 |
