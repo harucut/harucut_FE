@@ -11,7 +11,7 @@ import { mediaShareUrl } from "@/lib/mediaShareLink";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { loadKakaoSdk, sendLinkToKakao } from "@/lib/kakaoShare";
 import { copyText, downloadPhoto, isCopyFailedError, sharePhoto } from "@/lib/share";
-import { createMediaShareLink } from "@/lib/userMediaApi";
+import { createMediaShareLink, getMediaDownloadUrl } from "@/lib/userMediaApi";
 
 /** 사진마다 링크는 하나다(백엔드가 같은 토큰을 준다). 창을 다시 열 때 다시 묻지 않는다. */
 const linkCache = new Map<number, string>();
@@ -152,10 +152,14 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
   };
 
   // 사진은 받아 둔 파일이 있으면 누른 그 자리에서 받는다. 새 탭도 누른 그 자리에서 연다 — 기다렸다 열면 팝업 차단에 걸린다.
+  // 사진을 못 받았으면 이 창을 남겨 알리고 다시 누르게 한다(Codex 리뷰 #635).
   const openInstagramWeb = () => {
-    void downloadPhoto(photo);
+    setError(null);
+    const download = downloadPhoto({ ...photo, getAttachmentUrl: () => getMediaDownloadUrl(mediaId) });
     window.open(INSTAGRAM_WEB, "_blank", "noopener,noreferrer");
-    onClose();
+    download.then(onClose, (reason: unknown) =>
+      setError(getUserFacingApiErrorMessage(reason, "사진을 내려받지 못했어요. 다시 눌러 주세요.")),
+    );
   };
 
   const openIntent = (base: string) => {

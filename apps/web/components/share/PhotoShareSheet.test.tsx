@@ -13,6 +13,7 @@ import { PhotoShareSheet } from "@/components/share/PhotoShareSheet";
 const mockCreateMediaShareLink = jest.fn();
 jest.mock("@/lib/userMediaApi", () => ({
   createMediaShareLink: (...args: unknown[]) => mockCreateMediaShareLink(...args),
+  getMediaDownloadUrl: jest.fn(),
 }));
 
 const mockSharePhoto = jest.fn();
@@ -103,13 +104,28 @@ it("PC 처럼 사진 파일을 넘길 수 없는 기기에는 카카오톡이 �
 
 it("PC 의 인스타그램은 사진을 내려받고 인스타그램 웹을 새 탭으로 연다 — 거기서 올린다", async () => {
   const open = jest.spyOn(window, "open").mockReturnValue(null);
+  mockDownloadPhoto.mockResolvedValue(undefined);
   const { onClose, sheet } = renderSheet();
 
-  fireEvent.click(within(sheet).getByRole("button", { name: "인스타그램" }));
+  await act(async () => {
+    fireEvent.click(within(sheet).getByRole("button", { name: "인스타그램" }));
+  });
   expect(mockDownloadPhoto).toHaveBeenCalledWith(expect.objectContaining({ filename: "우리 넷.jpg" }));
   expect(open).toHaveBeenCalledWith("https://www.instagram.com/", "_blank", "noopener,noreferrer");
   expect(mockSharePhoto).not.toHaveBeenCalled();
   expect(onClose).toHaveBeenCalled();
+});
+
+it("PC 에서 사진을 못 내려받았으면 창을 남겨 알린다 — 다시 누를 수 있다", async () => {
+  jest.spyOn(window, "open").mockReturnValue(null);
+  mockDownloadPhoto.mockRejectedValue(new Error("network"));
+  const { onClose, sheet } = renderSheet();
+
+  await act(async () => {
+    fireEvent.click(within(sheet).getByRole("button", { name: "인스타그램" }));
+  });
+  expect(within(sheet).getByRole("alert")).toHaveTextContent("사진을 내려받지 못했어요. 다시 눌러 주세요.");
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it("X·스레드는 받는 사람 페이지 링크로 새 글 쓰기를 연다", async () => {

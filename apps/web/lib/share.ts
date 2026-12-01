@@ -215,19 +215,25 @@ export async function sharePhoto({
  * 사진을 내려받는다 — PC 처럼 인스타그램에 파일을 넘길 수 없는 곳에서, 인스타그램 웹에 올릴 사진을 손에 쥐여 준다
  * (2026-12-01 「바로 인스타 페이지로 넘겨주는건? 거기에 로그인 되어있으면 거기서 할수있을거 아냐」).
  *
- * 받아 둔 파일이 있으면 누른 그 자리에서 받는다. 없으면 보기 주소에서 받아 오고, 교차 출처 읽기가 막히면 주소로 받는다.
+ * 받아 둔 파일이 있으면 누른 그 자리에서 받는다. 없으면 보기 주소에서 받아 오고, 교차 출처 읽기가 막히면 첨부 주소
+ * (Content-Disposition: attachment)로 받는다 — 보기 주소를 그대로 누르면 브라우저가 download 를 무시하고 이 탭을 사진으로
+ * 옮겨 작업 화면을 잃는다(Codex 리뷰 #635). 주소를 받지 못하면 던진다 — 부르는 쪽이 알린다.
  */
-export async function downloadPhoto({ file, getUrl, filename }: Pick<SharePhotoArgs, "file" | "getUrl" | "filename">) {
+export async function downloadPhoto({
+  file,
+  getUrl,
+  getAttachmentUrl,
+  filename,
+}: Pick<SharePhotoArgs, "file" | "getUrl" | "filename"> & { getAttachmentUrl: () => Promise<string> }) {
   let blob: Blob | null = file;
-  let url: string | null = null;
   if (!blob) {
-    url = await getUrl();
+    const url = await getUrl();
     blob = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })
       .then((response) => (response.ok ? response.blob() : null))
       .catch(() => null);
   }
   if (!blob) {
-    if (url) clickDownloadLink(url, filename);
+    clickDownloadLink(await getAttachmentUrl(), filename);
     return;
   }
   const objectUrl = URL.createObjectURL(blob);
