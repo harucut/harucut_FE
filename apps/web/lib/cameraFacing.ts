@@ -30,3 +30,9 @@ export function isHandheldCameraDevice(userAgent: string, maxTouchPoints: number
   if (/Android|iPhone|iPad|iPod/i.test(userAgent)) return true;
   return /Macintosh/i.test(userAgent) && maxTouchPoints > 1;
 }
+
+/** iPhone·iPad(iPadOS 사파리 포함). 공유 시트에 「이미지 저장」이 있는 기기 — lib/share.ts shouldSaveViaShareSheet. */
+export function isAppleTouchDevice(userAgent: string, maxTouchPoints: number): boolean {
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return true;
+  return /Macintosh/i.test(userAgent) && maxTouchPoints > 1;
+}

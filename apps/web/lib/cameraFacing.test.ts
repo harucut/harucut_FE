@@ -1,4 +1,4 @@
-import { facingConstraint, facingFromTrack, isHandheldCameraDevice } from "@/lib/cameraFacing";
+import { facingConstraint, facingFromTrack, isAppleTouchDevice, isHandheldCameraDevice } from "@/lib/cameraFacing";
 
 describe("cameraFacing", () => {
   it("켜진 트랙의 방향을 적는다 — 후면을 요청했어도 전면이 켜졌으면 전면", () => {
@@ -24,5 +24,12 @@ describe("cameraFacing", () => {
     expect(isHandheldCameraDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);
     expect(isHandheldCameraDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
     expect(isHandheldCameraDevice("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 0)).toBe(false);
+  });
+
+  it("공유 시트 저장은 iPhone·iPad 만 — Android 는 내려받기가 갤러리로 간다", () => {
+    expect(isAppleTouchDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5)).toBe(true);
+    expect(isAppleTouchDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);
+    expect(isAppleTouchDevice("Mozilla/5.0 (Linux; Android 15; SM-S921N)", 5)).toBe(false);
+    expect(isAppleTouchDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
   });
 });
