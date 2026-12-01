@@ -36,6 +36,7 @@ import { resolveFrameBackgroundColor } from "@/lib/themeBackground";
 import { findMyMedia, getMediaDownloadUrl } from "@/lib/userMediaApi";
 import { usePreparedPhotoFile } from "@/hooks/usePreparedPhotoFile";
 import { PhotoShareSheet } from "@/components/share/PhotoShareSheet";
+import { clickDownloadLink, sharePhotoFile, shouldSaveViaShareSheet } from "@/lib/share";
 import { sharedPhotoTitle } from "@/lib/mediaShareLink";
 import { useRemoteFrameTheme } from "@/hooks/useRemoteFrameTheme";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
@@ -894,6 +895,23 @@ export default function ShootResultPage() {
           if (isNativeShell()) {
             event.preventDefault();
             void handleDownloadImage();
+            return;
+          }
+          // 휴대폰 브라우저는 공유 시트의 「이미지 저장」으로 사진첩에 넣는다(lib/share.ts shouldSaveViaShareSheet).
+          // 시트를 닫으면 저장했다고 말하지 않는다. 시트를 못 띄우면 내려받기 링크로 돌아간다.
+          const filename = buildDownloadFilename(imageResult.displayName, localBlob.type === "image/jpeg" ? "jpg" : "png");
+          const file = new File([localBlob], filename, { type: localBlob.type || "image/jpeg" });
+          if (shouldSaveViaShareSheet(file)) {
+            event.preventDefault();
+            const href = imageResult.downloadUrl ?? imageResult.objectUrl;
+            void sharePhotoFile(file).then((result) => {
+              if (result === "shared") {
+                setSavedResult({ result: imageResult, album: false });
+              } else if (result === null) {
+                clickDownloadLink(href, filename);
+                setSavedResult({ result: imageResult, album: false });
+              }
+            });
             return;
           }
           setSavedResult({ result: imageResult, album: false });

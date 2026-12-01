@@ -20,6 +20,13 @@ jest.mock("@/lib/share", () => ({
   sharePhoto: (...args: unknown[]) => mockSharePhoto(...args),
 }));
 
+const mockLoadKakaoSdk = jest.fn();
+const mockSendLinkToKakao = jest.fn();
+jest.mock("@/lib/kakaoShare", () => ({
+  loadKakaoSdk: (...args: unknown[]) => mockLoadKakaoSdk(...args),
+  sendLinkToKakao: (...args: unknown[]) => mockSendLinkToKakao(...args),
+}));
+
 const TOKEN = "tok_0123456789abcdef";
 const SHARE_URL = `http://localhost/s/${TOKEN}`;
 const PHOTO_URL = "https://cdn.example/media/1.jpg?sig=1";
@@ -57,6 +64,9 @@ beforeEach(() => {
   mockCreateMediaShareLink.mockReset();
   mockCreateMediaShareLink.mockResolvedValue(TOKEN);
   mockSharePhoto.mockReset();
+  mockLoadKakaoSdk.mockReset();
+  mockLoadKakaoSdk.mockResolvedValue(null); // 키가 없는 기본 — 예전 길
+  mockSendLinkToKakao.mockReset();
 });
 
 afterEach(() => {
@@ -208,4 +218,34 @@ it("X 로 닫는다", async () => {
   fireEvent.click(within(sheet).getByRole("button", { name: "닫기" }));
   expect(onClose).toHaveBeenCalled();
   await waitFor(() => expect(mockCreateMediaShareLink).toHaveBeenCalled());
+});
+
+it("카카오 키가 있으면 카카오톡은 받는 사람 링크를 친구 고르기로 바로 보낸다 — 기기 공유 창을 거치지 않는다", async () => {
+  asPhone();
+  mockLoadKakaoSdk.mockResolvedValue({});
+  mockSendLinkToKakao.mockReturnValue(true);
+  const { onClose, sheet } = renderSheet({ file: new File(["x"], "우리 넷.jpg", { type: "image/jpeg" }) });
+  const kakao = within(sheet).getByRole("button", { name: "카카오톡" });
+  await waitFor(() => expect(kakao).toBeEnabled());
+
+  fireEvent.click(kakao);
+
+  expect(mockSendLinkToKakao).toHaveBeenCalledWith(SHARE_URL);
+  expect(mockSharePhoto).not.toHaveBeenCalled();
+  expect(onClose).toHaveBeenCalled();
+});
+
+it("카카오 키가 있으면 PC 에도 카카오톡이 있다 — 인스타그램은 없다", async () => {
+  mockLoadKakaoSdk.mockResolvedValue({});
+  const { sheet } = renderSheet();
+  await waitFor(() => expect(within(sheet).getByRole("button", { name: "카카오톡" })).toBeInTheDocument());
+  expect(within(sheet).queryByRole("button", { name: "인스타그램" })).toBeNull();
+});
+
+it("앱 안에서는 카카오 SDK 를 받지 않는다 — 셸이 사진을 넘긴다", async () => {
+  window.__HARUCUT_NATIVE__ = { platform: "ios", version: 5 } as typeof window.__HARUCUT_NATIVE__;
+  window.ReactNativeWebView = { postMessage: jest.fn() } as typeof window.ReactNativeWebView;
+  renderSheet();
+  await act(async () => {});
+  expect(mockLoadKakaoSdk).not.toHaveBeenCalled();
 });
