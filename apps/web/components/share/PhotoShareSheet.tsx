@@ -9,6 +9,7 @@ import { useModalDialog } from "@/hooks/useModalDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { mediaShareUrl } from "@/lib/mediaShareLink";
 import { isNativeShell } from "@/lib/nativeBridge";
+import { loadKakaoSdk, sendLinkToKakao } from "@/lib/kakaoShare";
 import { copyText, isCopyFailedError, sharePhoto } from "@/lib/share";
 import { createMediaShareLink } from "@/lib/userMediaApi";
 
@@ -41,9 +42,10 @@ function canSendPhotoFile() {
  * 공유 창(2026-11-16 「하단에서 스륵 올라오는 일반적인 거」 + 참고 그림). 휴대폰에서는 아래에서 올라오고, 넓은 화면에서는
  * 가운데에 뜬다. 위에 무엇을 보내는지(사진 카드), 아래에 보낼 곳이 한 줄로 있다.
  *
- * - 카카오톡·인스타그램: 사진 파일을 기기 공유 창에 넘긴다 — 거기서 카카오톡 대화방이나 인스타그램 스토리·피드·DM 을
- *   고른다. 웹은 두 앱에 사진을 바로 넣을 길이 없다(카카오톡은 카카오 앱 키, 인스타그램 스토리는 메타 앱 ID 가 있어야 한다).
- *   PC 처럼 파일을 넘길 수 없는 기기에는 두 단추를 두지 않는다 — 눌러도 할 일이 없다.
+ * - 카카오톡: 카카오 JavaScript 키가 있으면 받는 사람 페이지 링크를 카카오톡 친구 고르기로 바로 보낸다(lib/kakaoShare.ts,
+ *   2026-12-01 「카톡이랑 인스타는 안넘어가고 ios 공유하기가 다시 뜬데」). 키가 없거나 앱 안이면 아래 인스타그램과 같다.
+ * - 인스타그램: 사진 파일을 기기 공유 창에 넘긴다 — 거기서 인스타그램 스토리·피드·DM 을 고른다. 웹은 인스타그램에 사진을
+ *   바로 넣을 길이 없다(스토리 직행은 앱 안에서 메타 앱 ID 로만 된다). PC 처럼 파일을 넘길 수 없는 기기에는 두지 않는다.
  * - 스레드·X: 받는 사람 페이지 링크로 새 글 쓰기를 연다. 미리보기에 사진이 뜬다(app/s/[token]/page.tsx 의 og:image).
  * - 링크 복사: 같은 링크를 복사한다.
  *
@@ -57,6 +59,8 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
   const [copied, setCopied] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 카카오 SDK 가 준비됐는가(lib/kakaoShare.ts). 앱 안에서는 쓰지 않는다 — 셸이 사진을 바로 넘긴다.
+  const [kakaoReady, setKakaoReady] = useState(false);
 
   const cached = linkCache.get(mediaId);
   const link: LinkState = cached ? { status: "ready", url: cached } : (fetched[mediaId] ?? { status: "loading" });
@@ -81,6 +85,17 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
       cancelled = true;
     };
   }, [open, mediaId, attempt]);
+
+  useEffect(() => {
+    if (!open || isNativeShell()) return;
+    let cancelled = false;
+    void loadKakaoSdk().then((sdk) => {
+      if (!cancelled && sdk) setKakaoReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!copied) return;
@@ -111,6 +126,15 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
     } finally {
       setSending(false);
     }
+  };
+
+  // 카카오톡은 받는 사람 페이지 링크를 친구 고르기로 바로 보낸다 — 기기 공유 창을 거치지 않는다.
+  const sendKakao = () => {
+    if (ready && sendLinkToKakao(ready)) {
+      onClose();
+      return;
+    }
+    void sendPhoto();
   };
 
   const openIntent = (base: string) => {
@@ -179,11 +203,17 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
         </div>
 
         <ul className="mt-5 flex justify-center gap-x-2" aria-label="보낼 곳">
+          {kakaoReady ? (
+            <Target label="카카오톡" circle="bg-[#FEE500]" disabled={!ready} onClick={sendKakao}>
+              <KakaoMark size={26} />
+            </Target>
+          ) : fileTargets ? (
+            <Target label="카카오톡" circle="bg-[#FEE500]" disabled={fileDisabled} onClick={() => void sendPhoto()}>
+              <KakaoMark size={26} />
+            </Target>
+          ) : null}
           {fileTargets ? (
             <>
-              <Target label="카카오톡" circle="bg-[#FEE500]" disabled={fileDisabled} onClick={() => void sendPhoto()}>
-                <KakaoMark size={26} />
-              </Target>
               <Target
                 label="인스타그램"
                 circle="bg-[radial-gradient(circle_at_30%_107%,#fdf497_0%,#fdf497_5%,#fd5949_45%,#d6249f_60%,#285aeb_90%)] text-white"

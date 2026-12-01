@@ -423,6 +423,58 @@ describe("ShootResultPage", () => {
     expect(link).toHaveAttribute("download", "우리 첫 네컷.jpg");
   });
 
+  /*
+    휴대폰 브라우저의 비회원 저장(2026-12-01 「저장했어요라고는 뜨는데 저장이 안된데」). 내려받기 링크는 iPhone 사파리에서
+    사진첩이 아니라 「파일」로 가고, 앱 안 브라우저는 아무 일도 없다. 공유 시트(「이미지 저장」)로 넘기고, 닫으면 저장했다고
+    말하지 않는다.
+  */
+  describe("휴대폰 브라우저 저장", () => {
+    const share = jest.fn();
+    beforeEach(() => {
+      jest.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)");
+      Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+      Object.defineProperty(navigator, "share", { value: share, configurable: true });
+      share.mockReset();
+      useGuestTrialStore.setState({ accessMode: "guest" });
+      mockComposeFramePng.mockResolvedValue(new Blob(["jpeg"], { type: "image/jpeg" }));
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "canShare");
+      Reflect.deleteProperty(navigator, "share");
+    });
+
+    it("Android 는 공유 시트 대신 예전 내려받기 링크로 받는다", async () => {
+      jest.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; SM-S921N)");
+      render(<ShootResultPage />);
+      fireEvent.click(await screen.findByRole("link", { name: "사진 저장" }));
+
+      expect(share).not.toHaveBeenCalled();
+      expect(await screen.findByText("사진을 저장했어요")).toBeInTheDocument();
+    });
+
+    it("공유 시트로 사진 파일을 넘기고, 저장했다고 단정하지 않고 사진첩을 보라고 한다", async () => {
+      share.mockResolvedValue(undefined);
+      render(<ShootResultPage />);
+      fireEvent.click(await screen.findByRole("link", { name: "사진 저장" }));
+
+      expect(share).toHaveBeenCalledWith({ files: [expect.any(File)] });
+      // 시트에서 메시지 보내기 등 다른 것을 골라도 share() 는 성공으로 끝난다(Codex 리뷰).
+      expect(await screen.findByText("사진첩에서 확인해 주세요")).toBeInTheDocument();
+      expect(screen.queryByText("사진을 저장했어요")).toBeNull();
+    });
+
+    it("공유 시트를 닫으면 저장했다고 말하지 않는다", async () => {
+      share.mockRejectedValue(Object.assign(new Error("cancel"), { name: "AbortError" }));
+      render(<ShootResultPage />);
+      fireEvent.click(await screen.findByRole("link", { name: "사진 저장" }));
+
+      await waitFor(() => expect(share).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.queryByText("사진을 저장했어요")).toBeNull();
+      expect(screen.queryByText("사진첩에서 확인해 주세요")).toBeNull();
+    });
+  });
+
   it("권한 오류를 로컬 저장 성공으로 바꾸지 않는다", async () => {
     mockSaveFourcutToServer.mockRejectedValueOnce(Object.assign(new Error("forbidden"), { status: 403 }));
     jest.spyOn(console, "error").mockImplementation(() => {});

@@ -1,6 +1,7 @@
 "use client";
 
 import { NativeSaveError, isNativeShell, nativeSaveImageUrl, nativeShare, nativeShareImage } from "@/lib/nativeBridge";
+import { isAppleTouchDevice } from "@/lib/cameraFacing";
 
 type ShareLinkArgs = {
   title: string;
@@ -119,7 +120,7 @@ export async function shareOrCopyLink(args: ShareLinkArgs): Promise<ShareLinkRes
 /** 어떻게 끝났는지. 호출부가 그에 맞는 안내를 고른다(「저장했다」고 단정할 수 없는 경로가 있다). */
 export type SaveImageResult = "saved" | "shared" | "downloaded" | "cancelled";
 
-function clickDownloadLink(href: string, filename: string) {
+export function clickDownloadLink(href: string, filename: string) {
   const link = document.createElement("a");
   link.href = href;
   link.download = filename;
@@ -187,6 +188,21 @@ export async function sharePhoto({ file, getUrl, filename, link, title, text }: 
   }
 
   return shareOrCopyLink({ title, text, url: link ?? (await getUrl()) });
+}
+
+/**
+ * 휴대폰·태블릿 브라우저에서 「사진 저장」을 공유 시트로 할지.
+ *
+ * 2026-12-01 「저장했어요라고는 뜨는데 저장이 안된다」: 내려받기 링크(<a download>)는 iPhone 사파리에서 사진첩이 아니라
+ * 「파일」 앱의 다운로드로 가고, 카카오톡·인스타그램 같은 앱 안 브라우저는 아무 일도 없이 끝난다. 공유 시트의
+ * 「이미지 저장」은 사진첩에 바로 넣는다 — 행사 결과 화면(saveImageFromSignedUrl)과 같은 길이다. iPhone·iPad 만 —
+ * PC·Android 는 내려받기 그대로.
+ */
+export function shouldSaveViaShareSheet(file: File): boolean {
+  if (typeof navigator === "undefined" || isNativeShell()) return false;
+  // Android 공유 시트에는 기본 「이미지 저장」이 없다 — 내려받기가 갤러리에 들어가니 그대로 둔다(Codex 리뷰).
+  if (!isAppleTouchDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0)) return false;
+  return navigator.canShare?.({ files: [file] }) === true;
 }
 
 /** 이미 받아 둔 사진을 공유 시트로 넘긴다. iOS 는 여기서 「이미지 저장」을 골라야 사진첩에 들어간다. */
