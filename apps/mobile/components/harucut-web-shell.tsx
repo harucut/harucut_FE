@@ -290,6 +290,9 @@ export function HarucutWebShell() {
         case 'share-image':
           reply(askerUrl, message.id, await shareRemoteImage(message.url, message.filename));
           return;
+        case 'share-instagram-story':
+          reply(askerUrl, message.id, await shareRemoteImage(message.url, message.filename, 'instagram-story'));
+          return;
         case 'notify-permission':
           reply(askerUrl, message.id, await ensureNotificationPermission());
           return;

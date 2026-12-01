@@ -37,7 +37,10 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "네컷 사진을 찍을 때 카메라를 사용해요."
+        "NSCameraUsageDescription": "네컷 사진을 찍을 때 카메라를 사용해요.",
+        "LSApplicationQueriesSchemes": [
+          "instagram-stories"
+        ]
       }
     },
     "plugins": [
@@ -85,6 +88,7 @@
     "extra": {
       "webOrigin": "https://www.harucut.com",
       "apiOrigin": "https://api.harucut.com",
+      "metaAppId": "",
       "router": {},
       "eas": {
         "projectId": "1ccc6938-4a60-45f0-8a06-4db1a0101b0f"

@@ -222,6 +222,28 @@ describe("사진 공유", () => {
     expect(getUrl).toHaveBeenCalledTimes(1);
   });
 
+  it("인스타그램은 앱(판 6)이 스토리로 바로 넘긴다", async () => {
+    const posted = enterShell(6);
+    const promise = sharePhoto({ ...args(null).value, instagramStory: true });
+    await waitForPosted(posted, "share-instagram-story");
+
+    expect(posted).toEqual([
+      expect.objectContaining({ type: "share-instagram-story", url: PHOTO_URL, filename: "우리 넷.jpg" }),
+    ]);
+    window.__harucutNativeResolve__?.(posted[0].id!, { ok: true });
+    await expect(promise).resolves.toBe("shared");
+  });
+
+  it("스토리 바로 보내기를 모르는 옛 앱(판 5)은 인스타그램도 공유 창으로 넘긴다", async () => {
+    const posted = enterShell(5);
+    const promise = sharePhoto({ ...args(null).value, instagramStory: true });
+    await waitForPosted(posted, "share-image");
+
+    expect(posted).toEqual([expect.objectContaining({ type: "share-image", url: PHOTO_URL })]);
+    window.__harucutNativeResolve__?.(posted[0].id!, { ok: true });
+    await expect(promise).resolves.toBe("shared");
+  });
+
   it("사진 파일 공유를 모르는 옛 앱은 예전처럼 링크를 앱 공유 창에 넘긴다", async () => {
     const posted = enterShell(4);
     const promise = sharePhoto(args(null).value);
