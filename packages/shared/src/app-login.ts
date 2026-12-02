@@ -20,11 +20,13 @@ export const APP_LOGIN_EXCHANGE_PATH = '/oauth2/app-callback';
 
 /**
  * 시스템 브라우저로 보낼 제공자. 카카오·네이버는 WebView 안에서 그대로 되므로(지금도 동작) 바꾸지 않는다.
+ * Apple 도 시스템 브라우저로 연다 — iPhone 에서는 Face ID 한 번으로 끝나고, WebView 에 두면 appleid.apple.com 이
+ * 셸의 허용 도메인 밖이라 Safari 로 밀려나 로그인이 끊긴다(셸 판 7부터).
  */
-export const APP_LOGIN_PROVIDERS = ['google'] as const;
+export const APP_LOGIN_PROVIDERS = ['google', 'apple'] as const;
 
 /**
- * 셸이 가로챌 소셜 로그인 시작인가. 백엔드 오리진의 `/oauth2/authorization/{google}` 이고 아직 앱 표시가
+ * 셸이 가로챌 소셜 로그인 시작인가. 백엔드 오리진의 `/oauth2/authorization/{google,apple}` 이고 아직 앱 표시가
  * 없을 때만 — 이미 `client=app` 이 붙었으면(시스템 브라우저 안의 이동) 다시 가로채지 않는다.
  */
 export function appLoginProviderOf(url: string, apiOrigin: string): string | null {

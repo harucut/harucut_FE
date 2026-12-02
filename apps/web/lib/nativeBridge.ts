@@ -162,10 +162,42 @@ export function isNativeShell() {
  */
 const APP_LOGIN_SHELL_VERSION = 4;
 
-/** 앱 안에서 구글 로그인을 시작해도 되는가. 셸 밖(일반 웹)이면 true — 평범한 OAuth 다. */
+/**
+ * Apple 로그인을 시스템 브라우저로 가로채는 셸의 최소 판 수. 옛 셸에서 누르면 WebView 가 appleid.apple.com 을
+ * 허용 도메인 밖으로 보고 Safari 로 내보내 로그인이 앱으로 돌아오지 않는다.
+ */
+const APPLE_LOGIN_SHELL_VERSION = 7;
+
+function shellVersion(shell: NativeShellInfo) {
+  return typeof shell.version === "number" ? shell.version : 0;
+}
+
+/**
+ * 앱 안에서 구글 로그인을 보일까. 셸 밖(일반 웹·폰 브라우저)이면 늘 보인다.
+ * iPhone 앱에서는 보이지 않는다 — 앱에서는 플랫폼마다 그 회사 로그인 하나만 둔다(iPhone 은 Apple, 안드로이드는 구글).
+ */
 export function supportsGoogleLogin() {
   const shell = getNativeShell();
-  return !shell || (typeof shell.version === "number" && shell.version >= APP_LOGIN_SHELL_VERSION);
+  if (!shell) return true;
+  return shell.platform !== "ios" && shellVersion(shell) >= APP_LOGIN_SHELL_VERSION;
+}
+
+/** 앱 안에서 Apple 로그인을 보일까. 셸 밖이면 늘 보이고, 안드로이드 앱에서는 보이지 않는다. */
+export function supportsAppleLogin() {
+  const shell = getNativeShell();
+  if (!shell) return true;
+  return shell.platform !== "android" && shellVersion(shell) >= APPLE_LOGIN_SHELL_VERSION;
+}
+
+/**
+ * 이 앱에서 보여야 할 소셜 로그인이 셸이 오래돼 빠졌다면 그 제공자. 화면은 「앱을 업데이트하면 쓸 수 있어요」를 띄운다.
+ * iPhone 앱은 Apple(판 7부터), 안드로이드 앱은 구글(판 4부터). 셸 밖이면 null.
+ */
+export function socialLoginNeedingAppUpdate(): "google" | "apple" | null {
+  const shell = getNativeShell();
+  if (!shell) return null;
+  if (shell.platform === "ios") return shellVersion(shell) >= APPLE_LOGIN_SHELL_VERSION ? null : "apple";
+  return shellVersion(shell) >= APP_LOGIN_SHELL_VERSION ? null : "google";
 }
 
 const pending = new Map<string, (result: NativeResult) => void>();

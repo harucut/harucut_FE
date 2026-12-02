@@ -78,6 +78,8 @@
   --hc-social-kakao-text: rgba(0, 0, 0, 0.85);
   --hc-social-naver-bg: #03a94d;
   --hc-social-naver-text: #ffffff;
+  --hc-social-apple-bg: #000000;
+  --hc-social-apple-text: #ffffff;
   --hc-social-shadow: 0 10px 24px rgba(20, 20, 15, 0.08);
   --hc-social-shadow-hover: 0 14px 30px rgba(20, 20, 15, 0.14);
   --hc-frame-picker-preview-outer: #303846;
@@ -173,6 +175,9 @@ body:has(.hc-stage-dark) .hc-modal {
   --hc-social-kakao-text: rgba(0, 0, 0, 0.85);
   --hc-social-naver-bg: #03a94d;
   --hc-social-naver-text: #ffffff;
+  /* Apple 은 어두운 바탕에서 흰 단추를 쓴다(HIG "White style … on dark backgrounds"). */
+  --hc-social-apple-bg: #ffffff;
+  --hc-social-apple-text: #000000;
   --hc-social-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   --hc-social-shadow-hover: 0 14px 34px rgba(0, 0, 0, 0.6);
   --hc-frame-picker-preview-outer: #e7ecf2;
@@ -638,6 +643,11 @@ body {
 .hc-social-naver {
   background: var(--hc-social-naver-bg);
   color: var(--hc-social-naver-text);
+}
+
+.hc-social-apple {
+  background: var(--hc-social-apple-bg);
+  color: var(--hc-social-apple-text);
 }
 
 .hc-button-icon {
