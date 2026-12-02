@@ -2,9 +2,9 @@
 
 import { SOCIAL_LABELS, SOCIAL_PROVIDER_ORDER, type SocialProvider } from "@harucut/shared";
 import { useSyncExternalStore } from "react";
-import { supportsGoogleLogin } from "@/lib/nativeBridge";
+import { supportsAppleLogin, supportsGoogleLogin } from "@/lib/nativeBridge";
 import { startSocialLogin } from "@/lib/authLogin";
-import { GoogleMark, KakaoMark, NaverMark } from "./socialMarks";
+import { AppleMark, GoogleMark, KakaoMark, NaverMark } from "./socialMarks";
 import { Sentences } from "@/components/ui/Sentences";
 
 type Props = {
@@ -16,7 +16,7 @@ const subscribe = () => () => {};
 const serverSnapshot = () => true;
 
 /**
- * 세 버튼은 색만 다르고 나머지는 전부 같다.
+ * 버튼은 색만 다르고 나머지는 전부 같다.
  *
  * 예전에는 구조가 셋 다 달랐다 — 왼쪽 48px 아이콘 레일을 두고, 구글은 거기에 세로 구분선을,
  * 네이버는 더 진한 초록 배경과 흰 구분선을 넣고, 카카오는 레일 배경이 버튼색과 같아 아무것도
@@ -37,6 +37,7 @@ const serverSnapshot = () => true;
 export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
   const dividerLabel = mode === "signup" ? "간편가입" : "또는";
   const googleAvailable = useSyncExternalStore(subscribe, supportsGoogleLogin, serverSnapshot);
+  const appleAvailable = useSyncExternalStore(subscribe, supportsAppleLogin, serverSnapshot);
 
   return (
     <section className="flex flex-col gap-3">
@@ -52,6 +53,9 @@ export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
           // Google OAuth는 제어 가능한 WebView를 허용하지 않는다. 지금 셸은 이 버튼이 여는 주소를 가로채 시스템
           // 브라우저로 인증하고 코드를 WebView 로 돌려받는다(apps/mobile/lib/app-login.ts). 옛 셸에는 그 길이 없다.
           if (!googleAvailable && provider === "google") return null;
+          // Apple 도 셸 판 7부터 시스템 브라우저로 연다. 옛 셸은 appleid.apple.com 을 Safari 로 내보내 로그인이 끊긴다.
+          // 판 4~6 은 구글은 되므로 안내 없이 버튼만 뺀다 — 새 앱으로 바꾸면 나타난다.
+          if (!appleAvailable && provider === "apple") return null;
           const Mark = MARK[provider];
           return (
             <button
@@ -73,7 +77,7 @@ export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
       </div>
       {googleAvailable ? null : (
         <p className="text-[12px] leading-relaxed text-(--hc-muted)">
-          <Sentences text="구글 로그인은 앱을 업데이트하면 쓸 수 있어요. 지금은 카카오·네이버 또는 이메일로 로그인해 주세요." />
+          <Sentences text="구글·Apple 로그인은 앱을 업데이트하면 쓸 수 있어요. 지금은 카카오·네이버 또는 이메일로 로그인해 주세요." />
         </p>
       )}
     </section>
@@ -84,10 +88,12 @@ const TONE_CLASS: Record<SocialProvider, string> = {
   google: "hc-social-google",
   kakao: "hc-social-kakao",
   naver: "hc-social-naver",
+  apple: "hc-social-apple",
 };
 
 const MARK = {
   google: GoogleMark,
   kakao: KakaoMark,
   naver: NaverMark,
+  apple: AppleMark,
 } as const;

@@ -23,6 +23,7 @@ import {
   nativeStoreProducts,
   nativeStorePurchase,
   nativeStoreRestore,
+  supportsAppleLogin,
   supportsGoogleLogin,
   supportsStorePurchase,
   type BridgeFailureCode,
@@ -501,5 +502,16 @@ describe("판 수로 가르는 기능", () => {
     expect(supportsGoogleLogin()).toBe(false);
     plantShell(4);
     expect(supportsGoogleLogin()).toBe(true);
+  });
+
+  it("Apple 로그인은 셸 밖과 판 7 이상에서 연다. 판 6 이하는 Safari 로 밀려나므로 막는다", () => {
+    delete window.__HARUCUT_NATIVE__;
+    expect(supportsAppleLogin()).toBe(true);
+    plantShell(6);
+    expect(supportsAppleLogin()).toBe(false);
+    plantShell(undefined);
+    expect(supportsAppleLogin()).toBe(false);
+    plantShell(7);
+    expect(supportsAppleLogin()).toBe(true);
   });
 });

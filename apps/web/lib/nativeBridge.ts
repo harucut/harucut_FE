@@ -162,10 +162,25 @@ export function isNativeShell() {
  */
 const APP_LOGIN_SHELL_VERSION = 4;
 
+/**
+ * Apple 로그인을 시스템 브라우저로 가로채는 셸의 최소 판 수. 옛 셸에서 누르면 WebView 가 appleid.apple.com 을
+ * 허용 도메인 밖으로 보고 Safari 로 내보내 로그인이 앱으로 돌아오지 않는다.
+ */
+const APPLE_LOGIN_SHELL_VERSION = 7;
+
+function shellAtLeast(version: number) {
+  const shell = getNativeShell();
+  return !shell || (typeof shell.version === "number" && shell.version >= version);
+}
+
 /** 앱 안에서 구글 로그인을 시작해도 되는가. 셸 밖(일반 웹)이면 true — 평범한 OAuth 다. */
 export function supportsGoogleLogin() {
-  const shell = getNativeShell();
-  return !shell || (typeof shell.version === "number" && shell.version >= APP_LOGIN_SHELL_VERSION);
+  return shellAtLeast(APP_LOGIN_SHELL_VERSION);
+}
+
+/** 앱 안에서 Apple 로그인을 시작해도 되는가. 셸 밖(일반 웹)이면 true. */
+export function supportsAppleLogin() {
+  return shellAtLeast(APPLE_LOGIN_SHELL_VERSION);
 }
 
 const pending = new Map<string, (result: NativeResult) => void>();
