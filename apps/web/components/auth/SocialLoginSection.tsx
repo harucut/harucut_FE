@@ -2,7 +2,7 @@
 
 import { SOCIAL_LABELS, SOCIAL_PROVIDER_ORDER, type SocialProvider } from "@harucut/shared";
 import { useSyncExternalStore } from "react";
-import { supportsAppleLogin, supportsGoogleLogin } from "@/lib/nativeBridge";
+import { socialLoginNeedingAppUpdate, supportsAppleLogin, supportsGoogleLogin } from "@/lib/nativeBridge";
 import { startSocialLogin } from "@/lib/authLogin";
 import { AppleMark, GoogleMark, KakaoMark, NaverMark } from "./socialMarks";
 import { Sentences } from "@/components/ui/Sentences";
@@ -14,6 +14,7 @@ type Props = {
 
 const subscribe = () => () => {};
 const serverSnapshot = () => true;
+const serverUpdateSnapshot = () => null;
 
 /**
  * 버튼은 색만 다르고 나머지는 전부 같다.
@@ -38,6 +39,7 @@ export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
   const dividerLabel = mode === "signup" ? "간편가입" : "또는";
   const googleAvailable = useSyncExternalStore(subscribe, supportsGoogleLogin, serverSnapshot);
   const appleAvailable = useSyncExternalStore(subscribe, supportsAppleLogin, serverSnapshot);
+  const needsUpdate = useSyncExternalStore(subscribe, socialLoginNeedingAppUpdate, serverUpdateSnapshot);
 
   return (
     <section className="flex flex-col gap-3">
@@ -50,11 +52,11 @@ export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
       {/* 순서·문구·마크 크기는 모두 shared 에서 온다. 예전에는 웹이 구글부터, 앱이 카카오부터였다. */}
       <div className="flex flex-col gap-2">
         {SOCIAL_PROVIDER_ORDER.map((provider) => {
-          // Google OAuth는 제어 가능한 WebView를 허용하지 않는다. 지금 셸은 이 버튼이 여는 주소를 가로채 시스템
-          // 브라우저로 인증하고 코드를 WebView 로 돌려받는다(apps/mobile/lib/app-login.ts). 옛 셸에는 그 길이 없다.
+          // 앱에서는 플랫폼마다 그 회사 로그인 하나만 둔다 — iPhone 앱은 Apple, 안드로이드 앱은 구글(일반 웹은 둘 다).
+          // 둘 다 셸이 시작 주소를 가로채 시스템 브라우저로 인증하고 코드를 WebView 로 돌려받는다
+          // (apps/mobile/lib/app-login.ts). 그 길이 없는 옛 셸에서도 뺀다 — 구글은 WebView OAuth 를 막고,
+          // appleid.apple.com 은 셸 허용 도메인 밖이라 Safari 로 밀려난다.
           if (!googleAvailable && provider === "google") return null;
-          // Apple 도 셸 판 7부터 시스템 브라우저로 연다. 옛 셸은 appleid.apple.com 을 Safari 로 내보내 로그인이 끊긴다.
-          // 판 4~6 은 구글은 되므로 안내 없이 버튼만 뺀다 — 새 앱으로 바꾸면 나타난다.
           if (!appleAvailable && provider === "apple") return null;
           const Mark = MARK[provider];
           return (
@@ -75,11 +77,11 @@ export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
           );
         })}
       </div>
-      {googleAvailable ? null : (
+      {needsUpdate ? (
         <p className="text-[12px] leading-relaxed text-(--hc-muted)">
-          <Sentences text="구글·Apple 로그인은 앱을 업데이트하면 쓸 수 있어요. 지금은 카카오·네이버 또는 이메일로 로그인해 주세요." />
+          <Sentences text={`${needsUpdate === "apple" ? "Apple" : "구글"} 로그인은 앱을 업데이트하면 쓸 수 있어요. 지금은 카카오·네이버 또는 이메일로 로그인해 주세요.`} />
         </p>
-      )}
+      ) : null}
     </section>
   );
 }

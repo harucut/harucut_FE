@@ -23,6 +23,7 @@ import {
   nativeStoreProducts,
   nativeStorePurchase,
   nativeStoreRestore,
+  socialLoginNeedingAppUpdate,
   supportsAppleLogin,
   supportsGoogleLogin,
   supportsStorePurchase,
@@ -462,8 +463,8 @@ describe("푸시 토큰 브리지", () => {
 });
 
 describe("판 수로 가르는 기능", () => {
-  const plantShell = (version: unknown) => {
-    (window as unknown as { __HARUCUT_NATIVE__: unknown }).__HARUCUT_NATIVE__ = { version, platform: "android" };
+  const plantShell = (version: unknown, platform: "android" | "ios" = "android") => {
+    (window as unknown as { __HARUCUT_NATIVE__: unknown }).__HARUCUT_NATIVE__ = { version, platform };
     window.ReactNativeWebView = { postMessage: jest.fn() };
   };
 
@@ -493,7 +494,7 @@ describe("판 수로 가르는 기능", () => {
     await expect(promise).resolves.toEqual({ ok: true });
   });
 
-  it("구글 로그인은 셸 밖과 판 4 이상에서 연다. 옛 셸과 판 수 없는 셸은 막는다", () => {
+  it("구글 로그인은 셸 밖과 안드로이드 앱 판 4 이상에서 보인다. iPhone 앱에서는 보이지 않는다", () => {
     delete window.__HARUCUT_NATIVE__;
     expect(supportsGoogleLogin()).toBe(true);
     plantShell(3);
@@ -502,16 +503,33 @@ describe("판 수로 가르는 기능", () => {
     expect(supportsGoogleLogin()).toBe(false);
     plantShell(4);
     expect(supportsGoogleLogin()).toBe(true);
+    plantShell(7, "ios");
+    expect(supportsGoogleLogin()).toBe(false);
   });
 
-  it("Apple 로그인은 셸 밖과 판 7 이상에서 연다. 판 6 이하는 Safari 로 밀려나므로 막는다", () => {
+  it("Apple 로그인은 셸 밖과 iPhone 앱 판 7 이상에서 보인다. 안드로이드 앱에서는 보이지 않는다", () => {
     delete window.__HARUCUT_NATIVE__;
     expect(supportsAppleLogin()).toBe(true);
-    plantShell(6);
+    plantShell(6, "ios");
     expect(supportsAppleLogin()).toBe(false);
-    plantShell(undefined);
+    plantShell(undefined, "ios");
     expect(supportsAppleLogin()).toBe(false);
-    plantShell(7);
+    plantShell(7, "ios");
     expect(supportsAppleLogin()).toBe(true);
+    plantShell(7, "android");
+    expect(supportsAppleLogin()).toBe(false);
+  });
+
+  it("앱이 오래돼 빠진 로그인만 업데이트 안내 대상으로 고른다", () => {
+    delete window.__HARUCUT_NATIVE__;
+    expect(socialLoginNeedingAppUpdate()).toBeNull();
+    plantShell(3);
+    expect(socialLoginNeedingAppUpdate()).toBe("google");
+    plantShell(6);
+    expect(socialLoginNeedingAppUpdate()).toBeNull();
+    plantShell(6, "ios");
+    expect(socialLoginNeedingAppUpdate()).toBe("apple");
+    plantShell(7, "ios");
+    expect(socialLoginNeedingAppUpdate()).toBeNull();
   });
 });
