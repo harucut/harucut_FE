@@ -16,8 +16,10 @@ const WEB = "https://www.harucut.com";
   틀리면 조용히 위험하다 — 남의 주소를 시스템 브라우저로 열거나, 남의 스킴을 우리 콜백으로 읽는다.
 */
 describe("앱 로그인 판정", () => {
-  it("백엔드 오리진의 구글 로그인 시작만 가로챈다", () => {
+  it("백엔드 오리진의 구글·Apple 로그인 시작만 가로챈다", () => {
     expect(appLoginProviderOf(`${API}/oauth2/authorization/google`, API)).toBe("google");
+    // Apple 도 시스템 브라우저로 연다(셸 판 7) — WebView 에 두면 appleid.apple.com 이 밖으로 밀려난다.
+    expect(appLoginProviderOf(`${API}/oauth2/authorization/apple`, API)).toBe("apple");
     // 카카오·네이버는 WebView 안에서 그대로 된다.
     expect(appLoginProviderOf(`${API}/oauth2/authorization/kakao`, API)).toBeNull();
     // 오리진이 다르면(접두사 속임 포함) 아니다.

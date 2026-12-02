@@ -5,7 +5,7 @@ const SOCIAL_LOGIN_REDIRECT_KEY = "social-login-redirect";
 const SOCIAL_LOGIN_PROVIDER_KEY = "social-login-provider";
 const SOCIAL_LOGIN_REACTIVATED_KEY = "social-login-reactivated";
 
-const SOCIAL_PROVIDERS = new Set<SocialProvider>(["google", "kakao", "naver"]);
+const SOCIAL_PROVIDERS = new Set<SocialProvider>(["google", "kakao", "naver", "apple"]);
 
 export function persistSocialLoginRedirect(candidate?: string | null) {
   if (typeof window === "undefined") return;

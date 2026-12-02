@@ -49,8 +49,10 @@ import { PermissionsAndroid, Platform, Share } from 'react-native';
  * - 5 — 사진 파일 공유 `share-image` 추가(2026-11-15, expo-sharing). 옛 셸에서 웹은 예전처럼 링크를 공유한다.
  * - 6 — 인스타그램 스토리 바로 보내기 `share-instagram-story` 추가(2026-12-01, modules/instagram-stories). 옛 셸에서 웹은
  *   `share-image` 로 공유 창을 띄운다.
+ * - 7 — Apple 로그인도 시스템 브라우저로 가로챈다(2026-12-02, @harucut/shared APP_LOGIN_PROVIDERS). 메시지는 그대로지만
+ *   웹은 이 판부터 Apple 버튼을 보인다 — 옛 셸은 appleid.apple.com 을 Safari 로 내보내 로그인이 끊긴다.
  */
-export const BRIDGE_VERSION = 6;
+export const BRIDGE_VERSION = 7;
 
 export type BridgeMessage =
   | { type: 'save-url'; id: string; url: string; filename: string }
