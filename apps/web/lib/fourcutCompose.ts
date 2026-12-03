@@ -13,6 +13,7 @@ import {
   getUserFacingApiErrorMessage,
 } from "@/lib/apiError";
 import {
+  type ComposeJob,
   ComposeFailedError,
   ComposeTimeoutError,
   newIdempotencyKey,
@@ -313,7 +314,7 @@ export async function resolveComposeFrame(
   return { frameId: system.frameId, cellCutouts: readCellCutouts(system) };
 }
 
-export type ComposedFourcut = {
+export type ComposedFourcut = Pick<ComposeJob, "viewUrl" | "displayName"> & {
   mediaId: number;
 };
 
@@ -667,10 +668,10 @@ export async function composeFourcutOnServer(args: {
 
   const job = await submitCompose(base, wantedBackgroundColor);
 
-  const done = await waitForCompose(job.jobId, { signal });
+  const done = job.status === "DONE" ? job : await waitForCompose(job.jobId, { signal });
   if (done.mediaId == null) {
     throw new Error("compose finished without a mediaId");
   }
 
-  return { mediaId: done.mediaId };
+  return { mediaId: done.mediaId, viewUrl: done.viewUrl, displayName: done.displayName };
 }

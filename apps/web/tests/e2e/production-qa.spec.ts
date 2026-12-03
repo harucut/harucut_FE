@@ -15,10 +15,9 @@ const envelope = (data: unknown) => ({ code: "GEN-000", status: 200, data });
 test("회원 업로드부터 서버가 만든 사진을 꾸미기 이름으로 받기까지", async ({ page, baseURL }, info) => {
   await stubAuthenticatedApi(page);
   await page.context().addCookies([{ name: "accessToken", value: "qa-member", url: baseURL! }]);
-  // 막 만든 기록은 서버가 붙인 날짜 이름이다 — 그래야 꾸미기 이름으로 바꾼다(이미 바꾼 기록은 건드리지 않는다).
-  await page.route(
-    (url) => url.pathname === "/api/client/user/media",
-    (route) => route.fulfill({ json: envelope([{ mediaId: 9100, s3Key: "uploads/users/a11y/result.webp", displayName: "harucut_20261115_143000", createdAt: "2026-11-15T14:30:00.000000" }]) }),
+  const viewUrl = "/demo/cut-1.webp?from=compose-done";
+  await page.route("**/api/client/user/media/compose/51", (route) =>
+    route.fulfill({ json: envelope({ jobId: 51, status: "DONE", mediaId: 9100, displayName: "harucut_20261115_143000", viewUrl }) }),
   );
   const renamed: string[] = [];
   await page.route("**/api/client/user/media/9100/display-name", (route) => {
@@ -29,8 +28,11 @@ test("회원 업로드부터 서버가 만든 사진을 꾸미기 이름으로 �
   // 공유 창이 열릴 때 받는 사람 페이지 링크를 받아 둔다(2026-11-16).
   await page.route("**/api/client/user/media/9100/share-link", (route) => route.fulfill({ json: envelope({ token: "tok_qa_0123456789abcdef" }) }));
   const composed: string[] = [];
+  const resultLookups: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/client/user/media/compose") composed.push(request.url());
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && path === "/api/client/user/media/compose") composed.push(request.url());
+    if (composed.length && (path === "/api/client/user/media" || path.endsWith("/download-url"))) resultLookups.push(path);
   });
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/create?source=upload");
@@ -56,6 +58,10 @@ test("회원 업로드부터 서버가 만든 사진을 꾸미기 이름으로 �
   await page.getByRole("button", { name: "하루컷 생성하기", exact: true }).click();
   const save = page.getByRole("button", { name: "사진 저장", exact: true });
   await expect(save).toBeVisible();
+  const image = page.getByRole("img", { name: "완성된 네컷 결과" });
+  await expect(image).toHaveAttribute("src", viewUrl);
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  expect(resultLookups).toEqual([]);
   expect(composed).toHaveLength(1);
   expect(renamed).toEqual(["POC-회원"]);
   await expect(page.getByText(/기록에 보관되지 않아요/)).toHaveCount(0);

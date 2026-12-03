@@ -16,7 +16,7 @@ import { requireData } from "@/lib/apiEnvelope";
  *
  *   POST /api/auth/user/media/compose      → 202 { jobId, status: "PENDING" }
  *        { frameId, sourceKeys[4], idempotencyKey, backgroundColor? }
- *   GET  /api/auth/user/media/compose/{id} → 200 { jobId, status, mediaId?, failureReason? }
+ *   GET  /api/auth/user/media/compose/{id} → 200 { jobId, status, mediaId?, viewUrl?, displayName?, failureReason?, failureCode? }
  *
  * `status` 는 PENDING · DONE · FAILED 셋뿐이다. RUNNING 이 없는 것은 의도된 설계다 —
  * 재실행 판정을 "오래된 PENDING"으로 하기 때문에 몇 초짜리 실행 상태를 따로 두지 않는다.
@@ -39,6 +39,9 @@ export type ComposeJob = {
   status: ComposeStatus;
   /** DONE 일 때만 있다. */
   mediaId?: number | null;
+  /** 열람 가능한 개인 합성 결과에만 포함된다. */
+  viewUrl?: string | null;
+  displayName?: string | null;
   /** FAILED 일 때만 있다. */
   failureReason?: string | null;
   /** FAILED 일 때만. 화면 문구는 이 값으로 고른다(lib/composeFailure.ts). */
