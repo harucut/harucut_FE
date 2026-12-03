@@ -14,7 +14,7 @@ export { DEFAULT_FOURCUT_FILTER };
 
   예전에는 미리보기는 CSS filter, 크롬 저장은 `ctx.filter`, 아이폰 저장은 같은 단계를 픽셀에 따로 굽는 세 갈래였다.
   CSS 로 못 하는 색(혈색·필름 톤처럼 채널끼리 섞이는 것)은 넣을 수가 없었고, 갈래가 셋이라 기기마다 색이 갈릴 틈도
-  셋이었다. 이제 보정마다 "이 색은 이 색으로" 를 적은 33×33×33 표를 만들고, 미리보기·서버로 올리는 칸·비회원 합성이
+  셋이었다. 이제 보정마다 "이 색은 이 색으로" 를 적은 17×17×17 표를 만들고, 미리보기·서버로 올리는 칸·비회원 합성이
   모두 그 표를 같은 보간(삼선형)으로 입힌다 — GPU(lib/lutGpu.ts)가 되면 GPU, 안 되면 CPU 로. 둘은 ±2 안에서 같다.
 
   표는 아래 색 함수로 만든다. 남의 LUT 파일을 싣지 않는다 — 라이선스·용량(.cube 한 장 약 1MB) 걱정이 없고,
@@ -105,10 +105,16 @@ export function filterColor(filterId: FourcutFilterId, rgb: Rgb): Rgb {
   return FILTER_STEPS[filterId].reduce<Rgb>((color, step) => settle(step(color)), rgb);
 }
 
-const LUT_SIZE = 33;
+/*
+  격자 17. 처음엔 33 이었는데 실제 폰(갤럭시 A32, 2026-12-03)에서 표 7개를 만드는 데 0.8~1.3초가 걸려, 꾸미기에 들어가며
+  보정 견본 8개를 그릴 때 화면이 1.1초 멎었다(긴 작업 1130ms 실측). 17 이면 계산이 약 7분의 1이다.
+  보간 오차(색 전체를 5단계 간격으로 대조): 33 은 최대 3/255·평균 0.3, 17 은 최대 5/255·평균 0.5 — 사진에서 구분되지
+  않는다. 미리보기와 저장본은 같은 표를 쓰므로 둘 사이 차이는 그대로 없다.
+*/
+const LUT_SIZE = 17;
 const luts = new Map<FourcutFilterId, Lut>();
 
-/** 보정의 색 표. NONE 은 null. 한 번 만들면 기억한다(33³ 표 하나 140KB, 만드는 데 수 ms). */
+/** 보정의 색 표. NONE 은 null. 한 번 만들면 기억한다(17³ 표 하나 약 20KB). */
 export function getFourcutLut(filterId: FourcutFilterId): Lut | null {
   if (FILTER_STEPS[filterId].length === 0) return null;
   const cached = luts.get(filterId);
