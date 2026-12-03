@@ -6,7 +6,7 @@ import { isNativeShell } from "@/lib/nativeBridge";
 import { useDarkStage } from "@/hooks/useDarkStage";
 import { useRotatableScreen } from "@/hooks/useRotatableScreen";
 import { useStageFit } from "@/hooks/useStageFit";
-import type { CaptureSlot, ShootingCamera } from "@/components/capture/useShootingCamera";
+import { MANUAL_TIMER, type CaptureSlot, type ShootingCamera } from "@/components/capture/useShootingCamera";
 
 const subscribeNever = () => () => undefined;
 
@@ -80,6 +80,7 @@ export function CaptureScreen({
     TIMER_OPTIONS,
   } = flow;
   const booth = size === "booth";
+  const manual = timerSeconds === MANUAL_TIMER;
 
   // 앱 셸 안인지는 클라이언트에서만 알 수 있다. 서버 스냅샷은 false 로 두어 하이드레이션이 어긋나지 않게 한다.
   const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
@@ -290,7 +291,7 @@ export function CaptureScreen({
         </div>
 
         {/*
-          간격 칩(3·5·8초)은 찍기 전에만 보인다(2026-11-15 「찍는 와중에는 시간 고르는 거 안 보이게 하라고」). 찍는 동안은
+          간격 칩(3·5·8초·제한 없음)은 찍기 전에만 보인다(2026-11-15 「찍는 와중에는 시간 고르는 거 안 보이게 하라고」). 찍는 동안은
           자리를 그대로 둔 채 숨긴다(invisible) — 칸이 사라지면 프리뷰가 커졌다 작아졌다 한다. 옆 배치에서는 오른쪽 줄
           맨 아래라 폭이 좁아 시계 아이콘을 뺀다.
         */}
@@ -300,13 +301,14 @@ export function CaptureScreen({
         >
           {TIMER_OPTIONS.map((seconds) => {
             const active = timerSeconds === seconds;
+            const isManual = seconds === MANUAL_TIMER;
             return (
               <button
                 key={seconds}
                 type="button"
                 onClick={() => setTimerSeconds(seconds)}
                 aria-pressed={active}
-                aria-label={`${seconds}초 간격`}
+                aria-label={isManual ? "타이머 없이 셔터로 찍기" : `${seconds}초 간격`}
                 className={`inline-flex items-center justify-center gap-1 rounded-full font-semibold tabular-nums transition ${
                   booth ? "h-16 min-w-16 px-6 text-[18px] touch-landscape:px-4" : "h-11 min-w-11 px-4 text-[13px] touch-landscape:px-3"
                 } ${
@@ -315,8 +317,14 @@ export function CaptureScreen({
                     : "bg-transparent text-(--hc-text) ring-1 ring-(--hc-stage-line)"
                 }`}
               >
-                <Timer aria-hidden className={`touch-landscape:hidden ${booth ? "size-5" : "h-3.5 w-3.5"}`} />
-                {seconds}s
+                {isManual ? (
+                  "제한 없음"
+                ) : (
+                  <>
+                    <Timer aria-hidden className={`touch-landscape:hidden ${booth ? "size-5" : "h-3.5 w-3.5"}`} />
+                    {seconds}s
+                  </>
+                )}
               </button>
             );
           })}
@@ -327,7 +335,11 @@ export function CaptureScreen({
           3초 간격에서 "일" 이 셔터 뒤에 읽힌다 — 도움이 아니라 방해다.
         */}
         <p aria-live="polite" className="sr-only">
-          {isShooting ? `${shotCount + 1}번째 컷, ${timerSeconds}초 뒤 촬영` : ""}
+          {isShooting
+            ? manual
+              ? `${shotCount + 1}번째 컷, 셔터를 눌러 찍어요`
+              : `${shotCount + 1}번째 컷, ${timerSeconds}초 뒤 촬영`
+            : ""}
         </p>
 
         {/*
@@ -359,7 +371,7 @@ export function CaptureScreen({
               type="button"
               onClick={isShooting ? handleShootNow : startShooting}
               // 모양은 하나지만 하는 일은 상황마다 다르다. 화면에 글자가 없으니 보조기술에는 그 일을 말한다.
-              aria-label={isShooting ? "바로 찍기" : "찍기 시작"}
+              aria-label={manual ? "찍기" : isShooting ? "바로 찍기" : "찍기 시작"}
               // 셔터는 손가락이 닿는 순간 눌려야 한다(apple-design §1). 눌림은 물리 피드백이라 살짝 줄어든다.
               className={`grid place-items-center rounded-full border-(--hc-text) transition active:scale-[0.96] ${
                 booth ? "h-28 w-28 border-6" : "h-18 w-18 border-4 [@media(max-height:700px)]:h-15 [@media(max-height:700px)]:w-15"

@@ -194,6 +194,28 @@ it("찍는 도중에 화면을 떠나면 촬영을 멈추고 찍은 사진을 �
   expect(mockShots).toEqual([]);
 });
 
+/*
+  타이머 「제한 없음」(2026-12-03): 세지 않고 셔터를 누를 때마다 한 장. 첫 셔터가 곧 첫 장이다.
+*/
+it("제한 없음이면 첫 셔터가 바로 찍고, 다음 장은 세지 않고 셔터를 기다린다", async () => {
+  installCamera(1920, 1080);
+  const { result } = renderHook(() => useCaptureFlow());
+  const { canvas } = createFakeCanvas();
+  result.current.videoRef.current = createFakeVideo(1920, 1080) as unknown as HTMLVideoElement;
+  result.current.canvasRef.current = canvas as unknown as HTMLCanvasElement;
+  await act(async () => { await result.current.startCamera(); });
+  act(() => { result.current.setTimerSeconds(0); });
+
+  act(() => { result.current.startShooting(); });
+  await waitFor(() => expect(mockShots).toHaveLength(1));
+  expect(result.current.isShooting).toBe(true);
+  expect(result.current.countdown).toBeNull();
+
+  act(() => { result.current.handleShootNow(); });
+  await waitFor(() => expect(mockShots).toHaveLength(2));
+  expect(result.current.countdown).toBeNull();
+});
+
 it("찍기 시작은 늘 처음부터다 — 이어서 찍는 길이 없다", () => {
   const { result } = renderHook(() => useCaptureFlow());
   expect("resumeShooting" in result.current).toBe(false);
