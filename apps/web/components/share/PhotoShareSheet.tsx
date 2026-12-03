@@ -9,8 +9,9 @@ import { useModalDialog } from "@/hooks/useModalDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { mediaShareUrl } from "@/lib/mediaShareLink";
 import { isNativeShell } from "@/lib/nativeBridge";
-import { copyText, isCopyFailedError, sharePhoto } from "@/lib/share";
-import { createMediaShareLink } from "@/lib/userMediaApi";
+import { loadKakaoSdk, sendLinkToKakao } from "@/lib/kakaoShare";
+import { copyText, downloadPhoto, isCopyFailedError, sharePhoto } from "@/lib/share";
+import { createMediaShareLink, getMediaDownloadUrl } from "@/lib/userMediaApi";
 
 /** 사진마다 링크는 하나다(백엔드가 같은 토큰을 준다). 창을 다시 열 때 다시 묻지 않는다. */
 const linkCache = new Map<number, string>();
@@ -30,6 +31,7 @@ type Props = {
 
 const X_INTENT = "https://x.com/intent/tweet";
 const THREADS_INTENT = "https://www.threads.com/intent/post";
+const INSTAGRAM_WEB = "https://www.instagram.com/";
 
 /** 이 기기에서 사진 파일을 앱으로 넘길 수 있는가 — 앱이거나, 파일 공유가 되는 터치 기기(휴대폰·태블릿) 브라우저. */
 function canSendPhotoFile() {
@@ -41,9 +43,14 @@ function canSendPhotoFile() {
  * 공유 창(2026-11-16 「하단에서 스륵 올라오는 일반적인 거」 + 참고 그림). 휴대폰에서는 아래에서 올라오고, 넓은 화면에서는
  * 가운데에 뜬다. 위에 무엇을 보내는지(사진 카드), 아래에 보낼 곳이 한 줄로 있다.
  *
- * - 카카오톡·인스타그램: 사진 파일을 기기 공유 창에 넘긴다 — 거기서 카카오톡 대화방이나 인스타그램 스토리·피드·DM 을
- *   고른다. 웹은 두 앱에 사진을 바로 넣을 길이 없다(카카오톡은 카카오 앱 키, 인스타그램 스토리는 메타 앱 ID 가 있어야 한다).
- *   PC 처럼 파일을 넘길 수 없는 기기에는 두 단추를 두지 않는다 — 눌러도 할 일이 없다.
+ * - 카카오톡: 카카오 JavaScript 키가 있으면 받는 사람 페이지 링크를 카카오톡 친구 고르기로 바로 보낸다(lib/kakaoShare.ts,
+ *   2026-12-01 「카톡이랑 인스타는 안넘어가고 ios 공유하기가 다시 뜬데」). 키가 없거나 앱 안이면 아래 인스타그램과 같다.
+ * - 인스타그램(2026-12-01 「그렇게 진행해 / 앱에서는 바로 가능하면 meta그거 해도 되니깐」): 웹은 인스타그램에 사진을 바로
+ *   넣을 길이 없다 — 인스타그램에는 스레드·X 같은 글쓰기 주소가 없고, 메타의 스토리 직행은 앱만 쓸 수 있다.
+ *   - 앱: 스토리 편집 화면으로 바로 넘긴다(nativeShareInstagramStory). 인스타그램이 없으면 기기 공유 창.
+ *   - 휴대폰 브라우저: 기기 공유 창. 이 창은 숨기고 위에 「Instagram 을 골라 주세요」만 남긴다 — 창이 두 겹으로 떠
+ *     「안 넘어간다」고 보였다(「인스타는 안넘어가고 ios 공유하기가 다시 뜬데」).
+ *   - PC·공유 창이 없는 앱 안 브라우저: 사진을 내려받고 인스타그램 웹을 새 탭으로 연다. 거기서 ＋ 로 올린다.
  * - 스레드·X: 받는 사람 페이지 링크로 새 글 쓰기를 연다. 미리보기에 사진이 뜬다(app/s/[token]/page.tsx 의 og:image).
  * - 링크 복사: 같은 링크를 복사한다.
  *
@@ -57,6 +64,10 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
   const [copied, setCopied] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 카카오 SDK 가 준비됐는가(lib/kakaoShare.ts). 앱 안에서는 쓰지 않는다 — 셸이 사진을 바로 넘긴다.
+  const [kakaoReady, setKakaoReady] = useState(false);
+  // 휴대폰 브라우저에서 인스타그램으로 기기 공유 창을 띄운 동안. 이 창은 숨기고 고를 곳만 알려 준다.
+  const [handoff, setHandoff] = useState(false);
 
   const cached = linkCache.get(mediaId);
   const link: LinkState = cached ? { status: "ready", url: cached } : (fetched[mediaId] ?? { status: "loading" });
@@ -83,6 +94,17 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
   }, [open, mediaId, attempt]);
 
   useEffect(() => {
+    if (!open || isNativeShell()) return;
+    let cancelled = false;
+    void loadKakaoSdk().then((sdk) => {
+      if (!cancelled && sdk) setKakaoReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 2000);
     return () => window.clearTimeout(timer);
@@ -95,11 +117,11 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
   // 브라우저는 받아 둔 파일이 있어야 바로 넘긴다. 앱은 네이티브가 그 자리에서 받는다.
   const fileDisabled = sending || (!isNativeShell() && !photo.file);
 
-  const sendPhoto = async () => {
+  const sendPhoto = async ({ instagramStory = false }: { instagramStory?: boolean } = {}) => {
     setError(null);
     setSending(true);
     try {
-      const result = await sharePhoto({ ...photo, link: ready ?? undefined, title: `${title} | 하루컷` });
+      const result = await sharePhoto({ ...photo, link: ready ?? undefined, title: `${title} | 하루컷`, instagramStory });
       if (result === "shared") onClose();
       if (result === "copied") setCopied(true);
     } catch (reason) {
@@ -111,6 +133,33 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
     } finally {
       setSending(false);
     }
+  };
+
+  // 카카오톡은 받는 사람 페이지 링크를 친구 고르기로 바로 보낸다 — 기기 공유 창을 거치지 않는다.
+  const sendKakao = () => {
+    if (ready && sendLinkToKakao(ready)) {
+      onClose();
+      return;
+    }
+    void sendPhoto();
+  };
+
+  const sendInstagram = async () => {
+    if (isNativeShell()) return sendPhoto({ instagramStory: true });
+    setHandoff(true);
+    await sendPhoto();
+    setHandoff(false);
+  };
+
+  // 사진은 받아 둔 파일이 있으면 누른 그 자리에서 받는다. 새 탭도 누른 그 자리에서 연다 — 기다렸다 열면 팝업 차단에 걸린다.
+  // 사진을 못 받았으면 이 창을 남겨 알리고 다시 누르게 한다(Codex 리뷰 #635).
+  const openInstagramWeb = () => {
+    setError(null);
+    const download = downloadPhoto({ ...photo, getAttachmentUrl: () => getMediaDownloadUrl(mediaId) });
+    window.open(INSTAGRAM_WEB, "_blank", "noopener,noreferrer");
+    download.then(onClose, (reason: unknown) =>
+      setError(getUserFacingApiErrorMessage(reason, "사진을 내려받지 못했어요. 다시 눌러 주세요.")),
+    );
   };
 
   const openIntent = (base: string) => {
@@ -143,7 +192,8 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="hc-sheet hc-surface-card relative w-full rounded-t-[28px] border-x-0 border-b-0 border-t px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 shadow-(--hc-card-shadow) sm:max-w-md sm:rounded-3xl sm:border sm:pb-6"
+        data-handoff={handoff}
+        className="hc-sheet hc-surface-card relative w-full data-[handoff=true]:invisible rounded-t-[28px] border-x-0 border-b-0 border-t px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 shadow-(--hc-card-shadow) sm:max-w-md sm:rounded-3xl sm:border sm:pb-6"
       >
         <div className="flex items-center justify-between">
           <h2 id={titleId} className="text-[18px] font-extrabold">
@@ -179,21 +229,23 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
         </div>
 
         <ul className="mt-5 flex justify-center gap-x-2" aria-label="보낼 곳">
-          {fileTargets ? (
-            <>
-              <Target label="카카오톡" circle="bg-[#FEE500]" disabled={fileDisabled} onClick={() => void sendPhoto()}>
-                <KakaoMark size={26} />
-              </Target>
-              <Target
-                label="인스타그램"
-                circle="bg-[radial-gradient(circle_at_30%_107%,#fdf497_0%,#fdf497_5%,#fd5949_45%,#d6249f_60%,#285aeb_90%)] text-white"
-                disabled={fileDisabled}
-                onClick={() => void sendPhoto()}
-              >
-                <InstagramMark className="size-6" />
-              </Target>
-            </>
+          {kakaoReady ? (
+            <Target label="카카오톡" circle="bg-[#FEE500]" disabled={!ready} onClick={sendKakao}>
+              <KakaoMark size={26} />
+            </Target>
+          ) : fileTargets ? (
+            <Target label="카카오톡" circle="bg-[#FEE500]" disabled={fileDisabled} onClick={() => void sendPhoto()}>
+              <KakaoMark size={26} />
+            </Target>
           ) : null}
+          <Target
+            label="인스타그램"
+            circle="bg-[radial-gradient(circle_at_30%_107%,#fdf497_0%,#fdf497_5%,#fd5949_45%,#d6249f_60%,#285aeb_90%)] text-white"
+            disabled={fileTargets ? fileDisabled : false}
+            onClick={fileTargets ? () => void sendInstagram() : openInstagramWeb}
+          >
+            <InstagramMark className="size-6" />
+          </Target>
           <Target label="스레드" circle="bg-black text-white" disabled={!ready} onClick={() => openIntent(THREADS_INTENT)}>
             <ThreadsMark className="size-6" />
           </Target>
@@ -233,6 +285,14 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
           </div>
         ) : null}
       </div>
+      {handoff ? (
+        <p
+          role="status"
+          className="hc-surface-card fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] mx-auto w-fit rounded-full border px-4 py-2 text-[14px] font-bold shadow-(--hc-card-shadow)"
+        >
+          공유 창에서 Instagram 을 골라 주세요
+        </p>
+      ) : null}
     </div>
   );
 }

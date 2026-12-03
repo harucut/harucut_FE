@@ -1,5 +1,5 @@
 /**
- * 소셜 로그인 심볼 — 구글 G, 카카오 말풍선, 네이버 N.
+ * 소셜 로그인 심볼 — 구글 G, 카카오 말풍선, 네이버 N, Apple 사과.
  *
  * 경로·크기·색은 전부 `@harucut/shared` 의 social-marks 에서 읽는다. 예전에는 웹과 앱이
  * 각자 값을 들고 있어 로고가 웹 18/20/22px, 앱 20/26/30px 로 갈라졌다. 지금은 앱이 이 웹을
@@ -70,4 +70,9 @@ export function KakaoMark(props: MarkProps) {
  */
 export function NaverMark(props: MarkProps) {
   return <Mark provider="naver" {...props} />;
+}
+
+/** Apple 사과 — `currentColor` 라 단추 글자색(밝은 테마 흰색, 어두운 테마 검은색)을 따른다. */
+export function AppleMark(props: MarkProps) {
+  return <Mark provider="apple" {...props} />;
 }

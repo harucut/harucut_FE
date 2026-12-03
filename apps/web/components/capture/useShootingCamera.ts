@@ -5,11 +5,12 @@ import type { GuestNoticeState } from "@/lib/guestTrialStore";
 import { nativeHaptic } from "@/lib/nativeBridge";
 import { centerCrop, cropPhotoToPreviewThenSlot } from "@/lib/canvas/captureCrop";
 import { prepareStillCapture, takeStillBitmap } from "@/lib/canvas/stillCapture";
+import { facingConstraint, facingFromTrack, isHandheldCameraDevice, type CameraFacingMode } from "@/lib/cameraFacing";
 
 // 촬영 총 장수. 개인 촬영과 행사·부스 촬영이 같다 — 8장을 찍고 4장을 고른다(2026-11-30 「둘을 완벽하게 동일한걸로 해」).
 export const MAX_SHOTS = 8;
 const subscribeNever = () => () => undefined;
-const isMobileCamera = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const isHandheld = () => isHandheldCameraDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0);
 /**
  * 같은 컷을 다시 거는 최대 횟수. 이걸 넘기면 촬영을 멈추고 사람에게 알린다.
  *
@@ -35,7 +36,6 @@ type ShootingState = {
   cycle: number;
 };
 
-type CameraFacingMode = "user" | "environment";
 
 /** 촬영 칸의 치수. 한 레이아웃의 칸은 모두 치수가 같아 첫 칸 하나로 정한다. */
 export type CaptureSlot = { width: number; height: number };
@@ -137,7 +137,10 @@ export function useShootingCamera(options: ShootingCameraOptions) {
    */
   const captureFailuresRef = useRef(0);
 
-  const canFlipCamera = useSyncExternalStore(subscribeNever, isMobileCamera, () => false);
+  const handheld = useSyncExternalStore(subscribeNever, isHandheld, () => false);
+  /** 이 기기에 카메라가 둘 이상인가. 켠 뒤에야 셀 수 있어(권한 전에는 장치가 가려진다) 그전에는 있다고 본다. */
+  const [hasSecondCamera, setHasSecondCamera] = useState(true);
+  const canFlipCamera = handheld && hasSecondCamera;
 
   // 부르는 쪽이 렌더마다 새 객체를 넘겨도 촬영 함수가 바뀌지 않게 치수로 묶는다 — 바뀌면 카운트다운의 1초가 다시 시작한다.
   const slotWidth = slot?.width ?? null;
@@ -194,6 +197,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
       }
 
       const facingMode = nextFacingMode ?? cameraFacingMode;
+      // 전환(방향을 넘겨받음)은 그 방향을 꼭 달라고 한다 — lib/cameraFacing.ts 주석.
+      const exactFacing = nextFacingMode != null;
 
       /*
         해상도는 **슬롯이 요구하는 만큼** 달라고 한다.
@@ -217,14 +222,23 @@ export function useShootingCamera(options: ShootingCameraOptions) {
       const longEdge = 3840;
       const shortEdge = 2160;
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode,
-          width: { ideal: wantsPortraitCapture ? shortEdge : longEdge },
-          height: { ideal: wantsPortraitCapture ? longEdge : shortEdge },
-        },
-        audio: false,
-      });
+      const requestStream = (exact: boolean) =>
+        navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: facingConstraint(facingMode, exact),
+            width: { ideal: wantsPortraitCapture ? shortEdge : longEdge },
+            height: { ideal: wantsPortraitCapture ? longEdge : shortEdge },
+          },
+          audio: false,
+        });
+      let stream: MediaStream;
+      try {
+        stream = await requestStream(exactFacing);
+      } catch (error) {
+        // 그 방향 카메라가 없다고 하면(OverconstrainedError) 바람으로 한 번 더 — 아무 카메라라도 켜 둔다.
+        if (!exactFacing || (error as { name?: string } | null)?.name !== "OverconstrainedError") throw error;
+        stream = await requestStream(false);
+      }
 
       if (cameraGeneration !== cameraGenerationRef.current) {
         stream.getTracks().forEach((track) => track.stop());
@@ -255,7 +269,15 @@ export function useShootingCamera(options: ShootingCameraOptions) {
 
       if (cameraGeneration !== cameraGenerationRef.current) return;
       setIsCameraReady(true);
-      setCameraFacingMode(facingMode);
+      // 요청한 방향이 아니라 실제로 켜진 카메라의 방향을 적는다 — 다음 전환과 좌우반전이 이걸 본다.
+      setCameraFacingMode(facingFromTrack(track, facingMode));
+      void navigator.mediaDevices
+        .enumerateDevices?.()
+        .then((devices) => {
+          if (cameraGeneration !== cameraGenerationRef.current) return;
+          setHasSecondCamera(devices.filter((device) => device.kind === "videoinput").length > 1);
+        })
+        .catch(() => {});
     } catch (err) {
       if (cameraGeneration !== cameraGenerationRef.current) return;
       stopStream();
