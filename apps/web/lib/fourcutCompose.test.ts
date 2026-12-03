@@ -296,6 +296,18 @@ describe("resolveComposeFrame", () => {
 });
 
 describe("composeFourcutOnServer", () => {
+  it.each(["poll", "replay"])("완료 응답의 주소와 이름을 전달한다 (%s)", async (path) => {
+    const completed = { jobId: 7, status: "DONE", mediaId: 42, viewUrl: "https://storage/result.jpg", displayName: "사진.jpg" };
+    if (path === "replay") mockRequestCompose.mockResolvedValueOnce(completed);
+    else mockWaitForCompose.mockResolvedValueOnce(completed);
+
+    const result = await composeFourcutOnServer({
+      sources: SOURCES, layout, outputFilter: "NONE", frameId: "classic-4", remoteFrameId: 99,
+    });
+    expect(result).toEqual({ mediaId: 42, viewUrl: completed.viewUrl, displayName: completed.displayName });
+    expect(mockWaitForCompose).toHaveBeenCalledTimes(path === "replay" ? 0 : 1);
+  });
+
   it("원본 4장을 FOURCUT_SOURCE 로 올리고 그 key 로 합성을 건다", async () => {
     mockListAllFrames.mockResolvedValue([
       { frameId: 6, frameType: "CLASSIC", isSystem: true },
