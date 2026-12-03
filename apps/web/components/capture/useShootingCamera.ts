@@ -147,6 +147,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
    * 보되, MAX_CAPTURE_RETRIES 를 넘기면 멈추고 알린다.
    */
   const captureFailuresRef = useRef(0);
+  /** 제한 없음으로 시작했고 첫 장을 아직 안 찍었다(startShooting 아래 effect 가 찍는다). */
+  const manualFirstShotRef = useRef(false);
 
   const handheld = useSyncExternalStore(subscribeNever, isHandheld, () => false);
   /** 이 기기에 카메라가 둘 이상인가. 켠 뒤에야 셀 수 있어(권한 전에는 장치가 가려진다) 그전에는 있다고 본다. */
@@ -567,8 +569,16 @@ export function useShootingCamera(options: ShootingCameraOptions) {
 
     // 선택한 간격으로 카운트다운을 돌려 8장을 자동 연속 촬영. 제한 없음이면 이 셔터가 곧 첫 장이다.
     setShooting((s) => ({ isShooting: true, countdown: countdownFor(timerSeconds), cycle: s.cycle + 1 }));
-    if (timerSeconds === MANUAL_TIMER) void finishSingleShot();
-  }, [isCameraReady, resetShots, setNotice, timerSeconds, finishSingleShot]);
+    // 제한 없음이면 이 셔터가 곧 첫 장이다. 여기서 바로 찍지 않고 비운 장수(0)가 반영된 다음 렌더에서 찍는다 —
+    // 이 클로저의 finishSingleShot 은 지난 촬영의 장수를 들고 있어, 다시 시작할 때 그 장수로 선점해 셔터가 막혔다.
+    if (timerSeconds === MANUAL_TIMER) manualFirstShotRef.current = true;
+  }, [isCameraReady, resetShots, setNotice, timerSeconds]);
+
+  useEffect(() => {
+    if (!manualFirstShotRef.current || !shooting.isShooting || shotCount !== 0) return;
+    manualFirstShotRef.current = false;
+    void finishSingleShot();
+  }, [shooting.isShooting, shotCount, finishSingleShot]);
 
   /*
     찍는 도중에 화면을 떠나면(앱 전환·화면 잠금·카메라가 끊김) 촬영을 멈추고 찍은 사진을 비운다 — 돌아오면 0/8 부터 다시

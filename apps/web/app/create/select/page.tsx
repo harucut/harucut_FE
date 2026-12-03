@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { openDecorateFromSelect } from "@/lib/decorateHistory";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { FrameSelectPanel } from "@/components/frame/FrameSelectPanel";
@@ -104,9 +105,9 @@ export default function ShootSelectPage() {
   const effectiveBorderColor = resolveFrameBackgroundColor(themeData, borderColor);
 
   // 다 고르면 꾸미기로 간다(2026-12-03). 꾸미기에서 뒤로가면 여기로 돌아와 다시 고른다 — 그래서 push 다.
-  // 완성 화면으로 넘어갈 때 기록을 바꿔 끼우는 일은 꾸미기 화면이 한다.
+  // 완성 화면으로 넘어갈 때 이 화면을 기록에서 빼는 일은 꾸미기가 한다(lib/decorateHistory.ts).
   const handleNext = () => {
-    router.push("/create/decorate");
+    openDecorateFromSelect(router);
   };
 
   return (

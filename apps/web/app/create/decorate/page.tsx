@@ -12,6 +12,7 @@ import { DEFAULT_FOURCUT_FILTER } from "@/lib/frameFilters";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
 import { useShootSession } from "@/lib/shootSessionStore";
 import { resolveFrameBackgroundColor } from "@/lib/themeBackground";
+import { backToSelect, openResultFromDecorate } from "@/lib/decorateHistory";
 
 /**
  * 꾸미기 — 사진을 다 고른 뒤 한 단계(2026-12-03 「꾸미기 페이지도 아예 하나 더 추가해서 넣어줘 지금처럼 고르게 하는 게 아니라」).
@@ -73,9 +74,9 @@ export default function ShootDecoratePage() {
   const samplePhoto = slotMedia[0]?.src ?? null;
   const effectiveBorderColor = resolveFrameBackgroundColor(themeData, borderColor);
 
-  // 꾸미기 기록을 완성 화면으로 바꿔 낀다 — 완성된 뒤에는 다시 고르거나 꾸미지 않는다(ShootSessionBoundary).
+  // 완성 화면으로 — 고르기·꾸미기를 기록에 남기지 않는다. 완성된 뒤에는 다시 고르거나 꾸미지 않는다(lib/decorateHistory.ts).
   const handleCreate = () => {
-    router.replace("/create/result");
+    openResultFromDecorate(router);
   };
 
   if (!frameId || !complete) return null;
@@ -83,7 +84,16 @@ export default function ShootDecoratePage() {
   return (
     <main className="hc-page-app min-h-dvh px-4 py-6 text-(--hc-text)">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-        <PageHeader title="꾸미기" backHref="/create/select" backLabel="사진 다시 고르기" />
+        <PageHeader
+          title="꾸미기"
+          backHref="/create/select"
+          backLabel="사진 다시 고르기"
+          // 고르기에서 왔으면 기록을 쌓지 않고 되돌아간다 — 쌓이면 완성 뒤 뒤로가기가 꾸미기·고르기를 다시 지난다.
+          onBackClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (backToSelect(router)) event.preventDefault();
+          }}
+        />
 
         {themeError ? (
           <div

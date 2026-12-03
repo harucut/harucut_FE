@@ -434,6 +434,37 @@ describe("useCaptureFlow 촬영 실패", () => {
     expect(mockSetNotice).toHaveBeenCalledTimes(1);
   });
 
+  // 제한 없음으로 몇 장 찍다 실패가 이어져 멈춘 뒤 다시 시작하면, 첫 셔터는 지난 장수가 아니라 0번째 컷으로 찍혀야 한다.
+  // 지난 장수(2)로 선점하면 새 목록은 1장이라 이후 셔터가 모두 막혔다(2026-12-03 Codex 리뷰).
+  it("제한 없음으로 멈췄다 다시 시작해도 셔터가 막히지 않는다", async () => {
+    let failing = false;
+    const canvas = createFlakyCanvas();
+    const okBlob = canvas.toBlob;
+    canvas.toBlob = (callback) => (failing ? callback(null) : okBlob(callback));
+    installCamera(2160, 3840);
+    const { result } = renderHook(() => useCaptureFlow());
+    result.current.videoRef.current = createFakeVideo(2160, 3840) as unknown as HTMLVideoElement;
+    result.current.canvasRef.current = canvas as unknown as HTMLCanvasElement;
+    await act(async () => { await result.current.startCamera(); });
+    act(() => { result.current.setTimerSeconds(0); });
+
+    await act(async () => { result.current.startShooting(); await flushMicrotasks(); });
+    await act(async () => { result.current.handleShootNow(); await flushMicrotasks(); });
+    expect(mockShots).toHaveLength(2);
+
+    failing = true;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await act(async () => { result.current.handleShootNow(); await flushMicrotasks(); });
+    }
+    expect(result.current.isShooting).toBe(false);
+
+    failing = false;
+    await act(async () => { result.current.startShooting(); await flushMicrotasks(); });
+    expect(mockShots).toHaveLength(1);
+    await act(async () => { result.current.handleShootNow(); await flushMicrotasks(); });
+    expect(mockShots).toHaveLength(2);
+  });
+
   it("그리기가 던져도 셔터가 죽지 않는다", async () => {
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     const result = await startAutoShooting(
