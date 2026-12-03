@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { ChevronLeft, SwitchCamera, Timer } from "lucide-react";
+import { ChevronLeft, Sparkles, SwitchCamera, Timer } from "lucide-react";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { useDarkStage } from "@/hooks/useDarkStage";
 import { useRotatableScreen } from "@/hooks/useRotatableScreen";
 import { useStageFit } from "@/hooks/useStageFit";
 import { MANUAL_TIMER, type CaptureSlot, type ShootingCamera } from "@/components/capture/useShootingCamera";
+import { BeautyPreview } from "@/components/capture/BeautyPreview";
+import { setCaptureBeauty, useCaptureBeauty } from "@/lib/captureBeauty";
 
 const subscribeNever = () => () => undefined;
 
@@ -81,6 +83,8 @@ export function CaptureScreen({
   } = flow;
   const booth = size === "booth";
   const manual = timerSeconds === MANUAL_TIMER;
+  // 기본 보정(2026-12-03). 켜져 있으면 미리보기가 보정한 화면이고 셔터도 같은 보정으로 담는다(lib/beautyGpu.ts).
+  const beauty = useCaptureBeauty();
 
   // 앱 셸 안인지는 클라이언트에서만 알 수 있다. 서버 스냅샷은 false 로 두어 하이드레이션이 어긋나지 않게 한다.
   const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
@@ -224,14 +228,25 @@ export function CaptureScreen({
               ) : (
                 /* 라이브 카메라 — 촬영 결과물과 같은 center-crop(object-cover)으로 슬롯 비율을 채운다.
                    전면(user) 카메라만 좌우반전(셀피 감각), 후면은 그대로. */
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  className={`absolute inset-0 h-full w-full object-cover ${
-                    cameraFacingMode === "user" ? "scale-x-[-1]" : ""
-                  }`}
-                />
+                <>
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    className={`absolute inset-0 h-full w-full object-cover ${
+                      cameraFacingMode === "user" ? "scale-x-[-1]" : ""
+                    }`}
+                  />
+                  {/* 보정을 켜면 같은 자리·같은 자르기·같은 반전으로 보정한 화면을 덮는다. 영상은 그 아래에서 계속 돈다. */}
+                  {beauty.on ? (
+                    <BeautyPreview
+                      videoRef={videoRef}
+                      className={`absolute inset-0 h-full w-full object-cover ${
+                        cameraFacingMode === "user" ? "scale-x-[-1]" : ""
+                      }`}
+                    />
+                  ) : null}
+                </>
               )}
 
               {/*
@@ -363,6 +378,25 @@ export function CaptureScreen({
               className="hc-button-icon absolute left-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border touch-landscape:left-1/2 touch-landscape:top-full touch-landscape:mt-4 touch-landscape:-translate-x-1/2 touch-landscape:translate-y-0"
             >
               <SwitchCamera className="h-5 w-5" />
+            </button>
+          ) : null}
+
+          {/*
+            기본 보정 켬/끔. 카메라 전환의 맞은편(세로 배치는 셔터 오른쪽, 옆 배치는 셔터 위)이고, 전환처럼 찍기 전에만 둔다 —
+            한 번의 촬영 안에서 보정이 섞이지 않게. 이 기기가 보정을 못 그리면 단추도 없다.
+          */}
+          {beauty.supported && !stillSrc && !isShooting && shotCount === 0 ? (
+            <button
+              type="button"
+              onClick={() => setCaptureBeauty(!beauty.on)}
+              aria-pressed={beauty.on}
+              aria-label="기본 보정"
+              title={beauty.on ? "기본 보정 켜짐" : "기본 보정 꺼짐"}
+              className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border touch-landscape:left-1/2 touch-landscape:right-auto touch-landscape:top-auto touch-landscape:bottom-full touch-landscape:mb-4 touch-landscape:-translate-x-1/2 touch-landscape:translate-y-0 ${
+                beauty.on ? "border-(--hc-text) bg-(--hc-text) text-(--background)" : "hc-button-icon"
+              }`}
+            >
+              <Sparkles className="h-5 w-5" />
             </button>
           ) : null}
 

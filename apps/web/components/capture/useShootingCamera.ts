@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GuestNoticeState } from "@/lib/guestTrialStore";
 import { nativeHaptic } from "@/lib/nativeBridge";
+import { applyBeautyToCanvas } from "@/lib/beautyGpu";
+import { isCaptureBeautyOn } from "@/lib/captureBeauty";
 import { centerCrop, cropPhotoToPreviewThenSlot } from "@/lib/canvas/captureCrop";
 import { prepareStillCapture, takeStillBitmap } from "@/lib/canvas/stillCapture";
 import { facingConstraint, facingFromTrack, isHandheldCameraDevice, type CameraFacingMode } from "@/lib/cameraFacing";
@@ -442,6 +444,9 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     }
     ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     ctx.restore();
+
+    // 기본 보정(켜져 있으면). 화면 미리보기와 같은 셰이더다(lib/beautyGpu.ts). 못 그리면 원본 그대로 담는다.
+    if (isCaptureBeautyOn()) applyBeautyToCanvas(canvas);
 
     // 비트맵은 GPU 메모리를 잡는다. 8 연사면 금세 쌓이므로 그린 뒤 바로 놓아준다.
     if (source !== video && "close" in source) source.close();
