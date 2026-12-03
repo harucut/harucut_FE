@@ -161,12 +161,15 @@ function run(r: Renderer, image: ImageData, lut: Lut): boolean {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
   gl.viewport(0, 0, width, height);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  // preserveDrawingBuffer:false 라도 그린 같은 작업 안에서 읽으면 남아 있다.
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength));
+  // preserveDrawingBuffer:false 라도 그린 같은 작업 안에서 읽으면 남아 있다. 따로 읽어 두고 오류가 없을 때만 옮긴다 —
+  // 실패하면 부른 쪽이 **원본** 픽셀에 CPU 로 다시 입힌다(2026-12-03 릴리스 #642 Codex 리뷰).
+  const out = new Uint8Array(image.data.byteLength);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, out);
   if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) {
     r.currentLut = null;
     return false;
   }
+  image.data.set(out);
   return true;
 }
 
@@ -177,7 +180,7 @@ const PROBE = [
 ];
 
 /**
- * `image` 의 픽셀을 그 자리에서 바꾼다. GPU 로 했으면 true, 못 했으면 false(픽셀은 그대로).
+ * `image` 의 픽셀을 그 자리에서 바꾼다. GPU 로 했으면 true, 못 했으면 false(픽셀은 그대로 — 원본이 남는다).
  * `cpuApply` 는 처음 한 번 GPU 결과를 대조할 CPU 구현이다.
  */
 export function applyLutGpu(

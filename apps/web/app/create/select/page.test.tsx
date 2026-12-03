@@ -123,7 +123,7 @@ test("다 고르면 꾸미기 화면으로 간다 — 꾸미기는 이 화면에
   render(<ShootSelectPage />);
   expect(screen.queryByRole("group", { name: "보정" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "다음" }));
-  expect(mockPush).toHaveBeenCalledWith("/create/decorate");
+  expect(mockPush).toHaveBeenCalledWith("/create/decorate?from=select");
 });
 
 /*
