@@ -26,8 +26,15 @@ function decode(src: string) {
   return pending;
 }
 
+/** 다음 작업(task)까지 미룬다. */
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 async function render(src: string, filterId: FourcutFilterId, maxSide: number) {
   const image = await decode(src);
+  // 같은 사진의 보정 견본 여러 장이 한 디코딩을 기다렸다가 한꺼번에 깨어나면, 그 계산이 한 덩어리로 돌아 화면이 멎는다
+  // (갤럭시 A32 실측 2026-12-03: 꾸미기에 들어가며 견본 8장이 한 작업으로 0.6초). 한 장씩 다음 작업으로 넘겨
+  // 사이사이 화면을 그리고 터치를 받게 한다.
+  await nextTask();
   const naturalWidth = image.naturalWidth || image.width || 1;
   const naturalHeight = image.naturalHeight || image.height || 1;
   const scale = Math.min(1, maxSide / Math.max(naturalWidth, naturalHeight));
