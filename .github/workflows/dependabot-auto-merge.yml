@@ -1,7 +1,12 @@
 name: dependabot-auto-merge
 
+# pull_request_target 가 아니라 pull_request 다(2026-12-03). GitHub 이 공개 저장소의 pull_request_target 을 기본으로
+# 막아 이 워크플로가 PR 마다 startup_failure 로 떴다(「GitHub restricts `pull_request_target` on public repositories by
+# default」). 저장소 정책을 풀어 되살리지 않는다 — 그 트리거는 PR 코드를 쓰기 권한으로 돌릴 수 있는 길이라 막힌 것이다.
+# Dependabot 이 연 PR 의 pull_request 실행은 아래 permissions 로 쓰기 토큰을 받는다(GitHub 공식 auto-merge 예시와 같다).
+# 이 잡은 PR 코드를 체크아웃하지 않고 gh 로 auto-merge 만 켠다.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited

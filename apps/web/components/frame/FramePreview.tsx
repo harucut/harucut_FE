@@ -3,10 +3,8 @@ import { ThemeOverlaySvg } from "@/components/theme/editor/ThemeOverlaySvg";
 import type { FrameId } from "@/constants/frames";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { SLOT_COLORS } from "@/constants/colors";
-import {
-  getFourcutFilterCssValue,
-  type FourcutFilterId,
-} from "@/lib/frameFilters";
+import type { FourcutFilterId } from "@/lib/frameFilters";
+import { FilteredSlotImage as SlotImage } from "@/components/frame/FilteredSlotImage";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 export type FrameMedia = {
@@ -50,7 +48,6 @@ export function FramePreview({
   // 자유 사진 칸(P5)이면 그 칸을, 아니면 고정 레이아웃 칸을 그린다. 칸마다 넣을 사진은 shotIndex 번째다.
   const freeCells = theme && theme.frameId === frameId && theme.cells?.length === 4 ? theme.cells : null;
   const slots = freeCells ?? layout.slots.map((slot, shotIndex) => ({ ...slot, rotation: 0, shotIndex, shape: null }));
-  const previewFilter = getFourcutFilterCssValue(outputFilter);
 
   const outer = [
     "rounded-lg border bg-zinc-900/80 p-2",
@@ -107,10 +104,7 @@ export function FramePreview({
             : {}),
         };
 
-        const mediaStyle: CSSProperties = {
-          ...baseStyle,
-          filter: previewFilter,
-        };
+        const mediaStyle: CSSProperties = baseStyle;
 
         const shot = slot.shotIndex;
         const mediaItem: FrameMedia | null =
@@ -122,8 +116,8 @@ export function FramePreview({
         if (mediaItem) {
           return (
             <Fragment key={idx}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <SlotImage
+                filterId={outputFilter}
                 loading={imageLoading}
                 decoding="async"
                 // 치수는 슬롯 비율의 힌트다(CLS 방지). 실제 크기는 CSS 가 정한다.

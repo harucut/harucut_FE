@@ -130,6 +130,7 @@ for (const route of guestBlockedRoutes) {
 
 const lateStepRoutes = [
   { route: "/create/select", expected: "/create" },
+  { route: "/create/decorate", expected: "/create" },
   { route: "/create/result", expected: "/create" },
   { route: "/theme/sticker", expected: "/theme" },
 ] as const;

@@ -242,10 +242,10 @@ BASIC 계정 실측 — ⚠️ **8-20 값이고 지금 서버와 다르다.** 8-
 
 ## 합성 실패 사유(`failureReason`)는 화면에 그대로 쓸 수 없다 (2026-09-07 `/v3/api-docs` 재확인)
 
-폴링 응답(`GET /api/auth/user/media/compose/{jobId}` → `ComposeJobResponse`)은 필드가 넷이다 —
-`jobId`·`status`·`mediaId`·`failureReason`. `status` 는 `PENDING`·`DONE`·`FAILED` 셋뿐이고
-(진행률도 `RUNNING` 도 없다), `mediaId` 는 `DONE` 일 때만·`failureReason` 은 `FAILED` 일 때만
-**키 자체가 붙는다**(null 체크가 아니라 필드 존재 체크로 다루라고 스웨거가 적어 뒀다).
+개인 합성 폴링 응답(`GET /api/auth/user/media/compose/{jobId}`)에는 `jobId`와 `status`가 있다.
+`DONE`에는 `mediaId`가 붙는다. 로컬 변경에서는 소유자가 현재 열람할 수 있는 결과에 한해
+`viewUrl`과 보관함의 현재 `displayName`도 내려준다. 웹은 이 URL로 결과를 표시한다.
+구버전 서버가 URL을 생략하면 기존 보관함 조회 경로를 사용한다. `FAILED`에는 실패 사유와, 기록된 경우 `failureCode`가 붙는다.
 
 그 `failureReason` 설명에 스웨거가 이렇게 못박아 뒀다:
 

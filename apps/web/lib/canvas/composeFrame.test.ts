@@ -19,13 +19,6 @@ jest.mock("@/lib/canvas/loaders", () => ({
   })),
 }));
 
-// jsdom 에는 잴 캔버스가 없다. `ctx.filter` 지원 여부는 시험이 정하고, 굽는 함수는 진짜를 쓴다.
-let mockCanvasFilterSupported = true;
-jest.mock("@/lib/frameFilters", () => ({
-  ...jest.requireActual("@/lib/frameFilters"),
-  canvasFilterSupported: () => mockCanvasFilterSupported,
-}));
-
 type PaintLog = {
   /** fillStyle·strokeStyle 에 대입된 값 전부. 초록 링이 살아 있으면 여기 남는다. */
   styles: unknown[];
@@ -210,10 +203,10 @@ describe("composeFrame validations", () => {
 });
 
 /*
-  비회원 저장본은 브라우저가 그린 이 그림이 전부다. 아이폰(WebKit)은 `ctx.filter` 를 받기만
-  하고 무시해서, 미리보기(CSS)에 보이던 흑백·밝게·뽀샤시가 저장본에서만 빠졌다.
+  비회원 저장본은 브라우저가 그린 이 그림이 전부다. 보정은 미리보기와 같은 색 표로 그린 칸 픽셀에 굽는다(2026-12-03).
+  예전에는 크롬은 `ctx.filter`, 아이폰은 픽셀 굽기로 갈렸다 — 아이폰은 `ctx.filter` 를 받기만 하고 무시했다.
 */
-describe("composeFrame 필터 — ctx.filter 를 무시하는 브라우저", () => {
+describe("composeFrame 보정 — 그린 칸 픽셀에 굽는다", () => {
   const layout = {
     totalWidth: 100,
     totalHeight: 100,
@@ -232,12 +225,7 @@ describe("composeFrame 필터 — ctx.filter 를 무시하는 브라우저", () 
   ];
   const bakes = (log: PaintLog) => log.ops.filter((op) => op.startsWith("bake:"));
 
-  afterEach(() => {
-    mockCanvasFilterSupported = true;
-  });
-
   it("사진을 그린 칸마다 픽셀에 굽고, 스티커는 그 뒤에 얹어 물들지 않는다", async () => {
-    mockCanvasFilterSupported = false;
     const log = stubCanvas();
 
     await composeFrameImage({
@@ -276,23 +264,21 @@ describe("composeFrame 필터 — ctx.filter 를 무시하는 브라우저", () 
       "bake:50,50,50,50",
       "draw:/stickers/heart.png",
     ]);
-    // 무시될 값을 걸어 두지 않는다 — 언젠가 반쯤 먹으면 두 번 입혀진다.
-    expect(log.filters).not.toContain("grayscale(1)");
+    // `ctx.filter` 는 쓰지 않는다 — 크롬에서만 먹어 기기마다 두 번 입혀지거나 빠진다.
+    expect(log.filters).toEqual([]);
   });
 
-  it("ctx.filter 가 먹는 브라우저(크롬)는 예전처럼 ctx.filter 로 그리고 픽셀을 읽지 않는다", async () => {
+  it("기본(NONE)은 픽셀을 읽지 않는다", async () => {
     const log = stubCanvas();
 
-    await composeFrameImage({ layout, borderColor: "#000000", sources, outputFilter: "B&W" });
+    await composeFrameImage({ layout, borderColor: "#000000", sources, outputFilter: "NONE" });
 
-    expect(log.filters).toEqual(Array(4).fill("grayscale(1)"));
     expect(bakes(log)).toEqual([]);
   });
 
   // 변이 6000 을 넘는 레이아웃은 ctx.scale(0.5)로 줄여 그린다(canvasBudget). 레이아웃 좌표를
   // 그대로 읽으면 엉뚱한 칸을 굽고, 캔버스를 통째로 읽으면 칸마다 16MP 를 훑는다.
   it("예산 배율이 걸려도 장치 픽셀로 옮긴 그 칸만 읽는다", async () => {
-    mockCanvasFilterSupported = false;
     const log = stubCanvas();
 
     await composeFrameImage({

@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { ChevronLeft, SwitchCamera, Timer } from "lucide-react";
+import { ChevronLeft, Sparkles, SwitchCamera, Timer } from "lucide-react";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { useDarkStage } from "@/hooks/useDarkStage";
 import { useRotatableScreen } from "@/hooks/useRotatableScreen";
 import { useStageFit } from "@/hooks/useStageFit";
-import type { CaptureSlot, ShootingCamera } from "@/components/capture/useShootingCamera";
+import { MANUAL_TIMER, type CaptureSlot, type ShootingCamera } from "@/components/capture/useShootingCamera";
+import { BeautyPreview } from "@/components/capture/BeautyPreview";
+import { setCaptureBeauty, useCaptureBeauty } from "@/lib/captureBeauty";
 
 const subscribeNever = () => () => undefined;
 
@@ -80,6 +82,9 @@ export function CaptureScreen({
     TIMER_OPTIONS,
   } = flow;
   const booth = size === "booth";
+  const manual = timerSeconds === MANUAL_TIMER;
+  // 기본 보정(2026-12-03). 켜져 있으면 미리보기가 보정한 화면이고 셔터도 같은 보정으로 담는다(lib/beautyGpu.ts).
+  const beauty = useCaptureBeauty();
 
   // 앱 셸 안인지는 클라이언트에서만 알 수 있다. 서버 스냅샷은 false 로 두어 하이드레이션이 어긋나지 않게 한다.
   const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
@@ -223,14 +228,25 @@ export function CaptureScreen({
               ) : (
                 /* 라이브 카메라 — 촬영 결과물과 같은 center-crop(object-cover)으로 슬롯 비율을 채운다.
                    전면(user) 카메라만 좌우반전(셀피 감각), 후면은 그대로. */
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  className={`absolute inset-0 h-full w-full object-cover ${
-                    cameraFacingMode === "user" ? "scale-x-[-1]" : ""
-                  }`}
-                />
+                <>
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    className={`absolute inset-0 h-full w-full object-cover ${
+                      cameraFacingMode === "user" ? "scale-x-[-1]" : ""
+                    }`}
+                  />
+                  {/* 보정을 켜면 같은 자리·같은 자르기·같은 반전으로 보정한 화면을 덮는다. 영상은 그 아래에서 계속 돈다. */}
+                  {beauty.on ? (
+                    <BeautyPreview
+                      videoRef={videoRef}
+                      className={`absolute inset-0 h-full w-full object-cover ${
+                        cameraFacingMode === "user" ? "scale-x-[-1]" : ""
+                      }`}
+                    />
+                  ) : null}
+                </>
               )}
 
               {/*
@@ -290,7 +306,7 @@ export function CaptureScreen({
         </div>
 
         {/*
-          간격 칩(3·5·8초)은 찍기 전에만 보인다(2026-11-15 「찍는 와중에는 시간 고르는 거 안 보이게 하라고」). 찍는 동안은
+          간격 칩(3·5·8초·제한 없음)은 찍기 전에만 보인다(2026-11-15 「찍는 와중에는 시간 고르는 거 안 보이게 하라고」). 찍는 동안은
           자리를 그대로 둔 채 숨긴다(invisible) — 칸이 사라지면 프리뷰가 커졌다 작아졌다 한다. 옆 배치에서는 오른쪽 줄
           맨 아래라 폭이 좁아 시계 아이콘을 뺀다.
         */}
@@ -300,13 +316,14 @@ export function CaptureScreen({
         >
           {TIMER_OPTIONS.map((seconds) => {
             const active = timerSeconds === seconds;
+            const isManual = seconds === MANUAL_TIMER;
             return (
               <button
                 key={seconds}
                 type="button"
                 onClick={() => setTimerSeconds(seconds)}
                 aria-pressed={active}
-                aria-label={`${seconds}초 간격`}
+                aria-label={isManual ? "타이머 없이 셔터로 찍기" : `${seconds}초 간격`}
                 className={`inline-flex items-center justify-center gap-1 rounded-full font-semibold tabular-nums transition ${
                   booth ? "h-16 min-w-16 px-6 text-[18px] touch-landscape:px-4" : "h-11 min-w-11 px-4 text-[13px] touch-landscape:px-3"
                 } ${
@@ -315,8 +332,14 @@ export function CaptureScreen({
                     : "bg-transparent text-(--hc-text) ring-1 ring-(--hc-stage-line)"
                 }`}
               >
-                <Timer aria-hidden className={`touch-landscape:hidden ${booth ? "size-5" : "h-3.5 w-3.5"}`} />
-                {seconds}s
+                {isManual ? (
+                  "제한 없음"
+                ) : (
+                  <>
+                    <Timer aria-hidden className={`touch-landscape:hidden ${booth ? "size-5" : "h-3.5 w-3.5"}`} />
+                    {seconds}s
+                  </>
+                )}
               </button>
             );
           })}
@@ -327,7 +350,11 @@ export function CaptureScreen({
           3초 간격에서 "일" 이 셔터 뒤에 읽힌다 — 도움이 아니라 방해다.
         */}
         <p aria-live="polite" className="sr-only">
-          {isShooting ? `${shotCount + 1}번째 컷, ${timerSeconds}초 뒤 촬영` : ""}
+          {isShooting
+            ? manual
+              ? `${shotCount + 1}번째 컷, 셔터를 눌러 찍어요`
+              : `${shotCount + 1}번째 컷, ${timerSeconds}초 뒤 촬영`
+            : ""}
         </p>
 
         {/*
@@ -354,12 +381,31 @@ export function CaptureScreen({
             </button>
           ) : null}
 
+          {/*
+            기본 보정 켬/끔. 카메라 전환의 맞은편(세로 배치는 셔터 오른쪽, 옆 배치는 셔터 위)이고, 전환처럼 찍기 전에만 둔다 —
+            한 번의 촬영 안에서 보정이 섞이지 않게. 이 기기가 보정을 못 그리면 단추도 없다.
+          */}
+          {beauty.supported && !stillSrc && !isShooting && shotCount === 0 ? (
+            <button
+              type="button"
+              onClick={() => setCaptureBeauty(!beauty.on)}
+              aria-pressed={beauty.on}
+              aria-label="기본 보정"
+              title={beauty.on ? "기본 보정 켜짐" : "기본 보정 꺼짐"}
+              className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border touch-landscape:left-1/2 touch-landscape:right-auto touch-landscape:top-auto touch-landscape:bottom-full touch-landscape:mb-4 touch-landscape:-translate-x-1/2 touch-landscape:translate-y-0 ${
+                beauty.on ? "border-(--hc-text) bg-(--hc-text) text-(--background)" : "hc-button-icon"
+              }`}
+            >
+              <Sparkles className="h-5 w-5" />
+            </button>
+          ) : null}
+
           {isShooting || isCameraReady ? (
             <button
               type="button"
               onClick={isShooting ? handleShootNow : startShooting}
               // 모양은 하나지만 하는 일은 상황마다 다르다. 화면에 글자가 없으니 보조기술에는 그 일을 말한다.
-              aria-label={isShooting ? "바로 찍기" : "찍기 시작"}
+              aria-label={manual ? "찍기" : isShooting ? "바로 찍기" : "찍기 시작"}
               // 셔터는 손가락이 닿는 순간 눌려야 한다(apple-design §1). 눌림은 물리 피드백이라 살짝 줄어든다.
               className={`grid place-items-center rounded-full border-(--hc-text) transition active:scale-[0.96] ${
                 booth ? "h-28 w-28 border-6" : "h-18 w-18 border-4 [@media(max-height:700px)]:h-15 [@media(max-height:700px)]:w-15"

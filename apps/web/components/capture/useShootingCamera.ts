@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GuestNoticeState } from "@/lib/guestTrialStore";
 import { nativeHaptic } from "@/lib/nativeBridge";
+import { applyBeautyToCanvas } from "@/lib/beautyGpu";
+import { isCaptureBeautyOn } from "@/lib/captureBeauty";
 import { centerCrop, cropPhotoToPreviewThenSlot } from "@/lib/canvas/captureCrop";
 import { prepareStillCapture, takeStillBitmap } from "@/lib/canvas/stillCapture";
 import { facingConstraint, facingFromTrack, isHandheldCameraDevice, type CameraFacingMode } from "@/lib/cameraFacing";
@@ -18,9 +20,18 @@ const isHandheld = () => isHandheldCameraDevice(navigator.userAgent, navigator.m
  * 아무 설명 없이 간격마다 소리만 나는 화면이 된다.
  */
 const MAX_CAPTURE_RETRIES = 2;
-// 선택 가능한 타이머 간격(초)
-export const TIMER_OPTIONS = [3, 5, 8] as const;
+/**
+ * 선택 가능한 타이머 간격(초). 0 은 「제한 없음」 — 타이머 없이 셔터를 누를 때마다 한 장씩 찍는다
+ * (2026-12-03 「타이머 시간 제한 없이 찍을 수 있는 것도 버튼 넣어줘」). 첫 셔터가 곧 첫 장이다.
+ */
+export const MANUAL_TIMER = 0;
+export const TIMER_OPTIONS = [3, 5, 8, MANUAL_TIMER] as const;
 export type TimerSeconds = (typeof TIMER_OPTIONS)[number];
+
+/** 다음 컷까지 셀 초. 제한 없음이면 세지 않는다(null) — 셔터를 기다린다. */
+function countdownFor(timerSeconds: TimerSeconds): number | null {
+  return timerSeconds === MANUAL_TIMER ? null : timerSeconds;
+}
 
 type ShootingState = {
   isShooting: boolean;
@@ -136,6 +147,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
    * 보되, MAX_CAPTURE_RETRIES 를 넘기면 멈추고 알린다.
    */
   const captureFailuresRef = useRef(0);
+  /** 제한 없음으로 시작했고 첫 장을 아직 안 찍었다(startShooting 아래 effect 가 찍는다). */
+  const manualFirstShotRef = useRef(false);
 
   const handheld = useSyncExternalStore(subscribeNever, isHandheld, () => false);
   /** 이 기기에 카메라가 둘 이상인가. 켠 뒤에야 셀 수 있어(권한 전에는 장치가 가려진다) 그전에는 있다고 본다. */
@@ -434,6 +447,9 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     ctx.restore();
 
+    // 기본 보정(켜져 있으면). 화면 미리보기와 같은 셰이더다(lib/beautyGpu.ts). 못 그리면 원본 그대로 담는다.
+    if (isCaptureBeautyOn()) applyBeautyToCanvas(canvas);
+
     // 비트맵은 GPU 메모리를 잡는다. 8 연사면 금세 쌓이므로 그린 뒤 바로 놓아준다.
     if (source !== video && "close" in source) source.close();
 
@@ -502,7 +518,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
       // **타이머를 다시 건다.** 되돌리기만 하면 바뀌는 상태가 없어서 카운트다운 effect 가
       // 다시 돌지 않는다(그 effect 는 countdown 이 1 이하면 값을 내리지 않는다).
       // 화면은 "1" 에서 멎고 장수도 그대로라, 사람은 무엇이 잘못됐는지 알 수 없다.
-      setShooting((s) => ({ ...s, countdown: timerSeconds, cycle: s.cycle + 1 }));
+      // 제한 없음이면 다시 셀 것이 없다 — 장수가 그대로니 셔터를 다시 누르면 된다.
+      setShooting((s) => ({ ...s, countdown: countdownFor(timerSeconds), cycle: s.cycle + 1 }));
       return;
     }
 
@@ -513,7 +530,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
 
     if (next < MAX_SHOTS) {
       // 다음 컷까지 선택한 간격으로 자동 카운트다운. cycle 을 올려 타이머를 처음부터 다시 돌린다.
-      setShooting((s) => ({ ...s, countdown: timerSeconds, cycle: s.cycle + 1 }));
+      // 제한 없음이면 세지 않고 다음 셔터를 기다린다.
+      setShooting((s) => ({ ...s, countdown: countdownFor(timerSeconds), cycle: s.cycle + 1 }));
       return;
     }
 
@@ -549,9 +567,18 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     isShootingRef.current = true;
     shootGenerationRef.current += 1;
 
-    // 선택한 간격으로 카운트다운을 돌려 8장을 자동 연속 촬영.
-    setShooting((s) => ({ isShooting: true, countdown: timerSeconds, cycle: s.cycle + 1 }));
+    // 선택한 간격으로 카운트다운을 돌려 8장을 자동 연속 촬영. 제한 없음이면 이 셔터가 곧 첫 장이다.
+    setShooting((s) => ({ isShooting: true, countdown: countdownFor(timerSeconds), cycle: s.cycle + 1 }));
+    // 제한 없음이면 이 셔터가 곧 첫 장이다. 여기서 바로 찍지 않고 비운 장수(0)가 반영된 다음 렌더에서 찍는다 —
+    // 이 클로저의 finishSingleShot 은 지난 촬영의 장수를 들고 있어, 다시 시작할 때 그 장수로 선점해 셔터가 막혔다.
+    if (timerSeconds === MANUAL_TIMER) manualFirstShotRef.current = true;
   }, [isCameraReady, resetShots, setNotice, timerSeconds]);
+
+  useEffect(() => {
+    if (!manualFirstShotRef.current || !shooting.isShooting || shotCount !== 0) return;
+    manualFirstShotRef.current = false;
+    void finishSingleShot();
+  }, [shooting.isShooting, shotCount, finishSingleShot]);
 
   /*
     찍는 도중에 화면을 떠나면(앱 전환·화면 잠금·카메라가 끊김) 촬영을 멈추고 찍은 사진을 비운다 — 돌아오면 0/8 부터 다시

@@ -5,6 +5,7 @@ import { DISPLAY_NAME_MAX_LENGTH } from "@/lib/fourcutOutput";
 import { FOURCUT_FILTERS, type FourcutFilterId } from "@/lib/frameFilters";
 import { normalizeHexColor } from "@/lib/themeBackground";
 import { ColorSwatches, SWATCH_SELECTED_RING } from "@/components/ui/ColorSwatches";
+import { useFilteredPhoto } from "@/hooks/useFilteredPhoto";
 
 type FrameOutputOptionsPanelProps = {
   borderColor: string;
@@ -89,15 +90,7 @@ export function FrameOutputOptionsPanel({
                     selected ? SWATCH_SELECTED_RING : ""
                   }`}
                 >
-                  {samplePhoto ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={samplePhoto}
-                      alt=""
-                      className="size-full object-cover"
-                      style={{ filter: filter.cssFilter }}
-                    />
-                  ) : null}
+                  {samplePhoto ? <FilterSample src={samplePhoto} filterId={filter.id} /> : null}
                 </span>
                 <span
                   className={`text-[12px] ${
@@ -130,4 +123,11 @@ export function FrameOutputOptionsPanel({
       ) : null}
     </div>
   );
+}
+
+/** 견본 한 칸(64px). 저장본과 같은 색 표를 입힌 작은 사진이다 — 견본이 고른 결과와 다르게 보이지 않게. */
+function FilterSample({ src, filterId }: { src: string; filterId: FourcutFilterId }) {
+  const shown = useFilteredPhoto(src, filterId, 240) ?? src;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={shown} alt="" data-filter={filterId} className="size-full object-cover" />;
 }

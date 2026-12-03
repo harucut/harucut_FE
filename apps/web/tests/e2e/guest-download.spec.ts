@@ -37,7 +37,8 @@ test("비회원은 API 없이 결과를 만들고 같은 JPEG를 반복 다운�
   for (let index = 1; index <= 4; index++) {
     await page.getByRole("button", { name: `${index}번 사진 선택`, exact: true }).click();
   }
-  await page.getByRole("button", { name: "다음 단계로", exact: true }).click();
+  await page.getByRole("button", { name: "꾸미러 가기", exact: true }).click();
+  await page.getByRole("button", { name: "하루컷 생성하기", exact: true }).click();
   await page.waitForURL(/\/create\/result$/);
 
   const save = page.getByRole("link", { name: "사진 저장", exact: true });

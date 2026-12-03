@@ -15,6 +15,14 @@ beforeEach(() => {
   jest.mocked(composeFourcutOnServer).mockResolvedValue({ mediaId: 1 });
   jest.mocked(findMyMedia).mockResolvedValue(stored);
 });
+it("DONE의 표시 URL과 저장된 이름으로 결과를 열고 보관함을 조회하지 않는다", async () => {
+  jest.mocked(composeFourcutOnServer).mockResolvedValueOnce(stored);
+  expect(await saveFourcutToServer(args)).toMatchObject({
+    mediaId: 1, objectUrl: stored.viewUrl, displayName: stored.displayName, extension: "jpg",
+  });
+  expect(findMyMedia).not.toHaveBeenCalled();
+  expect(getMediaDownloadUrl).not.toHaveBeenCalled();
+});
 it("같은 합성 재조회는 저장된 이름을 보존하고 이름 PATCH를 보내지 않는다", async () => {
   const first = await saveFourcutToServer(args);
   const replay = await saveFourcutToServer({ ...args, displayName: "harucut_20261018_235000" });
@@ -23,11 +31,13 @@ it("같은 합성 재조회는 저장된 이름을 보존하고 이름 PATCH를 
   expect(updateMediaDisplayName).not.toHaveBeenCalled();
 });
 it("게스트 이름은 서버 기본 이름일 때만 처음 반영한다", async () => {
-  jest.mocked(findMyMedia).mockResolvedValueOnce({ ...stored, displayName: "harucut_20261018_232459.jpg" });
+  jest.mocked(composeFourcutOnServer).mockResolvedValueOnce({ ...stored, displayName: "harucut_20261018_232459.jpg" });
   jest.mocked(updateMediaDisplayName).mockResolvedValueOnce({ ...stored, displayName: "체험 사진.jpg" });
   expect(await saveFourcutToServer({ ...args, initialDisplayName: "체험 사진" })).toMatchObject({ displayName: "체험 사진.jpg" });
   expect(updateMediaDisplayName).toHaveBeenCalledWith(1, "체험 사진");
+  expect(findMyMedia).not.toHaveBeenCalled();
   jest.mocked(updateMediaDisplayName).mockClear();
+  jest.mocked(composeFourcutOnServer).mockResolvedValueOnce(stored);
   await saveFourcutToServer({ ...args, initialDisplayName: "체험 사진" });
   expect(updateMediaDisplayName).not.toHaveBeenCalled();
 });

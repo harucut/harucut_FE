@@ -1,6 +1,7 @@
 "use client";
 
 import type { FrameId } from "@/constants/frames";
+import type { UserMedia } from "@/lib/api-types";
 import type { FrameLayout } from "@/lib/canvas/composeFrame";
 import { composeFourcutOnServer } from "@/lib/fourcutCompose";
 import type { GeneratedFourcutAsset } from "@/lib/fourcutOutput";
@@ -34,7 +35,7 @@ export async function saveFourcutToServer(args: {
   backgroundColor?: string;
   signal?: AbortSignal;
 }): Promise<GeneratedFourcutAsset> {
-  const { mediaId } = await composeFourcutOnServer({
+  const result = await composeFourcutOnServer({
     sources: args.sources,
     layout: args.layout,
     outputFilter: args.outputFilter,
@@ -45,9 +46,11 @@ export async function saveFourcutToServer(args: {
     signal: args.signal,
   });
 
-  // 보여줄 URL 을 찾는다. 목록의 viewUrl 이 <img> 에 바로 쓰기 좋고(다운로드 강제가 없다),
-  // 못 찾으면 download-url 로 폴백한다.
-  let media = await findMyMedia(mediaId).catch(() => null);
+  const { mediaId } = result;
+  // 이전 서버가 viewUrl 없이 DONE을 보내는 경우에만 보관함에서 찾는다.
+  let media: Partial<UserMedia> | null = result.viewUrl?.trim()
+    ? result
+    : await findMyMedia(mediaId).catch(() => null);
   // 같은 멱등키는 이미 이름을 바꾼 기록을 돌려줄 수 있다. 일반 결과 조회에서는
   // PATCH하지 않는다. 게스트 인계도 이름을 못 읽었거나 사용자가 이미 고친 경우 보존한다.
   if (args.initialDisplayName && media?.displayName && /^harucut_\d{8}_\d{6}(?:\.(?:png|jpe?g))?$/i.test(media.displayName)) {
