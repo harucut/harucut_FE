@@ -10,12 +10,16 @@
  *  - 카카오 https://developers.kakao.com/docs/ko/kakaologin/design-guide
  *  - 네이버 https://developers.naver.com/docs/login/bi/bi.md
  *  - 구글   https://developers.google.com/identity/branding-guidelines
+ *  - Apple  https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple
  */
 
-export type SocialProvider = 'kakao' | 'naver' | 'google';
+export type SocialProvider = 'kakao' | 'naver' | 'google' | 'apple';
 
-/** 화면에 그릴 순서. 웹·앱이 같다(예전에는 웹이 구글부터, 앱이 카카오부터였다). */
-export const SOCIAL_PROVIDER_ORDER: SocialProvider[] = ['kakao', 'naver', 'google'];
+/**
+ * 화면에 그릴 순서. 웹·앱이 같다(예전에는 웹이 구글부터, 앱이 카카오부터였다).
+ * Apple 은 맨 뒤다 — 앱 심사 4.8 은 "다른 소셜 로그인과 동등한 선택지"를 요구할 뿐 순서는 정하지 않는다.
+ */
+export const SOCIAL_PROVIDER_ORDER: SocialProvider[] = ['kakao', 'naver', 'google', 'apple'];
 
 /**
  * 마크 한 변의 px.
@@ -35,6 +39,8 @@ export const SOCIAL_MARK_SIZE: Record<SocialProvider, number> = {
   google: 20,
   kakao: 18,
   naver: 16,
+  // 셋처럼 블러 지름을 재지는 않았다. 사과는 카카오 말풍선과 높이가 비슷해 보이는 18px 로 맞췄다.
+  apple: 18,
 };
 
 export type MarkPath = { d: string; fill: string };
@@ -49,7 +55,10 @@ export type MarkGeometry = {
  * 마스크와 픽셀로 대조해 형태 일치도(IoU)를 확인했다 — 구글 94.1%, 카카오 94.9%, 네이버 98.5%.
  * (남는 차이는 안티에일리어싱 가장자리다.)
  *
- * `fill: 'currentColor'` 는 네이버뿐이다. 네이버 N 은 초록 배경 위에서 흰색, 흰 배경 위에서
+ * Apple 사과는 Simple Icons(CC0)의 경로다. Apple 은 로그인 단추에 쓰는 사과를 흰색·검은색 두 가지로만 허락하고
+ * 단추 글자색과 같게 둔다 — 그래서 `currentColor` 다.
+ *
+ * `fill: 'currentColor'` 는 네이버와 Apple 뿐이다. 네이버 N 은 초록 배경 위에서 흰색, 흰 배경 위에서
  * 초록인 두 조합이 모두 공식 규격이라 색을 바깥에서 정한다. 구글·카카오는 색 변경이 금지라 박아 둔다.
  */
 export const SOCIAL_MARK_GEOMETRY: Record<SocialProvider, MarkGeometry> = {
@@ -92,6 +101,15 @@ export const SOCIAL_MARK_GEOMETRY: Record<SocialProvider, MarkGeometry> = {
       },
     ],
   },
+  apple: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        fill: 'currentColor',
+        d: 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701',
+      },
+    ],
+  },
 };
 
 /**
@@ -104,6 +122,7 @@ export const SOCIAL_MARK_GEOMETRY: Record<SocialProvider, MarkGeometry> = {
  *   두 테마 모두 #03A94D 를 쓴다(같은 지정색이다).
  * 구글: Light #FFFFFF / stroke #747775 / text #1F1F1F, Dark #131314 / #8E918F / #E3E3E3.
  *   구글만 공식 다크 렌디션이 있다.
+ * Apple: 밝은 바탕엔 검은 단추(흰 글자), 어두운 바탕엔 흰 단추(검은 글자). HIG 가 허락하는 색은 흰·검정·흰+테두리뿐이다.
  */
 export const SOCIAL_BRAND_COLORS = {
   kakao: {
@@ -118,6 +137,10 @@ export const SOCIAL_BRAND_COLORS = {
     light: { bg: '#FFFFFF', label: '#1F1F1F', line: '#747775' },
     dark: { bg: '#131314', label: '#E3E3E3', line: '#8E918F' },
   },
+  apple: {
+    light: { bg: '#000000', label: '#FFFFFF', line: null },
+    dark: { bg: '#FFFFFF', label: '#000000', line: null },
+  },
 } as const;
 
 /**
@@ -130,11 +153,13 @@ export const SOCIAL_BRAND_COLORS = {
  *
  * 네이버는 "로그인 목적에 부합하면" 자유롭고, 구글은 Sign in / Sign up / Continue with Google
  * 세 갈래의 현지화를 권장한다. 그래서 셋을 "OO 로그인" 으로 나란히 맞출 수 있었다.
+ * Apple 은 정해 둔 한국어 문구 "Apple로 로그인"(Sign in with Apple)을 쓴다 — 단추 문구는 Apple 이 준 것만 쓸 수 있다.
  */
 export const SOCIAL_LABELS: Record<SocialProvider, string> = {
   kakao: '카카오 로그인',
   naver: '네이버 로그인',
   google: 'Google 로그인',
+  apple: 'Apple로 로그인',
 };
 
 /**

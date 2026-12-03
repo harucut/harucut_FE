@@ -76,13 +76,26 @@ describe("소셜 로그인 규정", () => {
     });
   });
 
+  describe("Apple", () => {
+    it("Apple 이 정한 한국어 문구를 쓴다", () => {
+      // HIG: 단추 문구는 Apple 이 준 현지화 문구(로그인·계속하기·가입)만 쓴다.
+      expect(["Apple로 로그인", "Apple로 계속하기", "Apple로 등록"]).toContain(SOCIAL_LABELS.apple);
+    });
+
+    it("흑백 두 가지만 쓰고, 사과는 글자색을 따른다", () => {
+      expect(SOCIAL_BRAND_COLORS.apple.light).toMatchObject({ bg: "#000000", label: "#FFFFFF" });
+      expect(SOCIAL_BRAND_COLORS.apple.dark).toMatchObject({ bg: "#FFFFFF", label: "#000000" });
+      expect(socialMarkToSvg("apple", "#FFFFFF")).toContain('fill="#FFFFFF"');
+    });
+  });
+
   describe("마크 광학 크기", () => {
     it("세 마크가 시각 무게를 맞춘 값을 쓴다", () => {
       // 카카오싱크 "심볼은 타사의 심볼과 동등한 시각적 비중을 가져야 합니다",
       // 네이버 "타사 로그인 버튼과 같이 사용될 때 크기를 줄이는 것을 지양합니다",
       // 구글 "다른 서드파티 로그인 옵션과 최소한 동등하게 눈에 띄어야 한다".
       // 블러 유효지름이 같아지는 값 — 자세한 근거는 packages/shared/src/social-marks.ts 주석.
-      expect(SOCIAL_MARK_SIZE).toEqual({ google: 20, kakao: 18, naver: 16 });
+      expect(SOCIAL_MARK_SIZE).toEqual({ google: 20, kakao: 18, naver: 16, apple: 18 });
     });
   });
 
@@ -97,6 +110,8 @@ describe("소셜 로그인 규정", () => {
       ["--hc-social-google-bg", "google", "bg"],
       ["--hc-social-google-text", "google", "label"],
       ["--hc-social-google-line", "google", "line"],
+      ["--hc-social-apple-bg", "apple", "bg"],
+      ["--hc-social-apple-text", "apple", "label"],
     ] as const;
 
     for (const theme of ["light", "dark"] as const) {
@@ -111,6 +126,6 @@ describe("소셜 로그인 규정", () => {
   });
 
   it("웹과 앱이 같은 순서로 그린다", () => {
-    expect(SOCIAL_PROVIDER_ORDER).toEqual(["kakao", "naver", "google"]);
+    expect(SOCIAL_PROVIDER_ORDER).toEqual(["kakao", "naver", "google", "apple"]);
   });
 });
