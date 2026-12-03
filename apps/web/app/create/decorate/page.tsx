@@ -12,7 +12,7 @@ import { DEFAULT_FOURCUT_FILTER } from "@/lib/frameFilters";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
 import { useShootSession } from "@/lib/shootSessionStore";
 import { resolveFrameBackgroundColor } from "@/lib/themeBackground";
-import { backToSelect, openResultFromDecorate } from "@/lib/decorateHistory";
+import { backToSelect, markDecorateEntry, openResultFromDecorate } from "@/lib/decorateHistory";
 
 /**
  * 꾸미기 — 사진을 다 고른 뒤 한 단계(2026-12-03 「꾸미기 페이지도 아예 하나 더 추가해서 넣어줘 지금처럼 고르게 하는 게 아니라」).
@@ -64,6 +64,8 @@ export default function ShootDecoratePage() {
   }, [complete, frameId, router]);
 
   useEffect(() => { router.prefetch("/create/result"); }, [router]);
+  // 고르기에서 막 왔으면 이 방문 기록에 표식을 단다 — 「사진 다시 고르기」·완성이 기록을 어떻게 다룰지 정한다.
+  useEffect(() => { markDecorateEntry(); }, []);
 
   /*
     테두리 색은 기본 프레임에서만 고른다 — 저장한(꾸민) 프레임이면 색 고르기가 없다(2026-11-15). 잠금은 내용이 아니라
