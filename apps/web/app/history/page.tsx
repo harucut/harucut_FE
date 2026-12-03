@@ -64,10 +64,25 @@ type Notice = HistoryNoticeValue;
  */
 const PHOTO_PARAM = "photo";
 
+/**
+ * 달력에서 연 보기는 그날 사진만 넘겨 본다(2026-12-03 「달력에서 누르면 그 날만 보이게」) — `&day=YYYY-MM-DD`.
+ * 주소에 두는 까닭은 PHOTO_PARAM 과 같다. 뒤로·앞으로 가도 같은 날 안에서 열린다.
+ */
+const DAY_PARAM = "day";
+
 function readPhotoParam(): number | null {
   const raw = new URLSearchParams(window.location.search).get(PHOTO_PARAM);
   const id = raw ? Number(raw) : Number.NaN;
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function readDayParam(): string | null {
+  const raw = new URLSearchParams(window.location.search).get(DAY_PARAM);
+  return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+
+function photoSearch(mediaId: number, day: string | null) {
+  return `?${PHOTO_PARAM}=${mediaId}${day ? `&${DAY_PARAM}=${day}` : ""}`;
 }
 
 /**
@@ -138,6 +153,13 @@ function monthLabel(key: string) {
   const thisYear = new Date().getFullYear();
   const prefix = year === thisYear ? "" : `${year}년 `;
   return `${prefix}${MONTH_KO[(month ?? 1) - 1]}`;
+}
+
+/** YYYY-MM-DD 키 (createdAt 의 현지 날짜). 날짜 정보가 없으면 null. */
+function dayKey(item: UserMedia) {
+  const date = parseServerDateTime(item.createdAt);
+  if (!date || Number.isNaN(date.getTime())) return null;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 /** 사진 아래의 날짜 — "11.02". 값이라 모노로 세운다. */
@@ -226,10 +248,17 @@ export default function HistoryPage() {
   const [photoId, setPhotoId] = useState<number | null>(() =>
     typeof window === "undefined" ? null : readPhotoParam(),
   );
+  // 달력에서 열었으면 그날(DAY_PARAM). 그리드에서 열었으면 null — 모든 기록을 넘겨 본다.
+  const [photoDay, setPhotoDay] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : readDayParam(),
+  );
 
   // 뒤로·앞으로 가면 주소를 다시 읽는다.
   useEffect(() => {
-    const onPopState = () => setPhotoId(readPhotoParam());
+    const onPopState = () => {
+      setPhotoId(readPhotoParam());
+      setPhotoDay(readDayParam());
+    };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -324,46 +353,55 @@ export default function HistoryPage() {
     return calendarMonths[0] ?? null;
   }, [monthCursor, calendarMonths]);
 
+  /*
+    크게 볼 때 넘겨 보는 목록. 찍은 순서대로 — 최근 것이 뒷번호다(2026-12-03 「최근에 찍은게 뒷번호여야」).
+    목록 화면은 최신이 앞이지만, 보기 화면의 「3 / 10」은 몇 번째로 남긴 기록인지로 읽힌다.
+    달력에서 열었으면 그날 사진만 넘긴다.
+  */
+  const viewerItems = useMemo(() => {
+    const scoped = photoDay ? items.filter((item) => dayKey(item) === photoDay) : items;
+    return [...scoped].reverse();
+  }, [items, photoDay]);
+
   // 없는 사진(지워졌거나 아직 목록이 안 왔다)을 가리키면 보기 화면을 그리지 않는다.
   const photoIndex =
-    photoId === null ? -1 : items.findIndex((item) => item.mediaId === photoId);
+    photoId === null ? -1 : viewerItems.findIndex((item) => item.mediaId === photoId);
   const viewing = photoIndex >= 0;
 
   // 보고 있는 사진을 공유할 파일로 미리 받아 둔다(hooks/usePreparedPhotoFile.ts). 옆 사진으로 넘기면 그 사진을 받는다.
-  const viewingItem = viewing ? items[photoIndex] : null;
+  const viewingItem = viewing ? viewerItems[photoIndex] : null;
   const viewingFilename = viewingItem
     ? buildDownloadFilename(getUserMediaTitle(viewingItem), getMediaExtension(viewingItem))
     : "";
   const viewingFile = usePreparedPhotoFile(viewingItem?.viewUrl?.trim() || null, viewingFilename);
 
-  const openPhoto = useCallback((item: UserMedia) => {
+  /** `day` 를 주면 그날 사진만 넘겨 본다(달력). */
+  const openPhoto = useCallback((item: UserMedia, day: string | null = null) => {
     // 목록에서 남은 지난 결과를 사진 위로 끌고 가지 않는다.
     setFeedback(null);
     setPhotoId(item.mediaId);
-    window.history.pushState(
-      { historyPhoto: true },
-      "",
-      `?${PHOTO_PARAM}=${item.mediaId}`,
-    );
+    setPhotoDay(day);
+    window.history.pushState({ historyPhoto: true }, "", photoSearch(item.mediaId, day));
   }, []);
 
   const showPhotoAt = useCallback(
     (index: number) => {
-      const item = items[index];
+      const item = viewerItems[index];
       if (!item) return;
       setPhotoId(item.mediaId);
       // 이 화면에서 쌓은 기록인지는 그대로 들고 간다 — 닫을 때 되돌릴지 고르는 표시다.
       window.history.replaceState(
         { historyPhoto: window.history.state?.historyPhoto === true },
         "",
-        `?${PHOTO_PARAM}=${item.mediaId}`,
+        photoSearch(item.mediaId, photoDay),
       );
     },
-    [items],
+    [viewerItems, photoDay],
   );
 
   const closePhoto = useCallback(() => {
     setPhotoId(null);
+    setPhotoDay(null);
     // 이 화면에서 연 것이면 쌓은 기록을 되돌린다 — 닫기와 뒤로가기가 같은 자리에 닿게.
     // `?photo=` 주소로 바로 들어왔으면 되돌릴 기록이 이 화면 것이 아니니 주소만 지운다.
     if (window.history.state?.historyPhoto === true) window.history.back();
@@ -648,7 +686,7 @@ export default function HistoryPage() {
           키보드 임자를 가르는 useModalDialog 는 z-index 가 같으면 문서 순서로 본다. */}
       {viewing ? (
         <HistoryPhotoViewer
-          items={items}
+          items={viewerItems}
           index={photoIndex}
           notice={feedback}
           downloading={downloadingId === photoId}
@@ -715,7 +753,7 @@ export default function HistoryPage() {
  * 기록이 있는 날은 그날 사진이 칸을 채우고, 빈 날은 숫자만 둔다. 예전에는 빈 날까지 35칸이
  * 모두 테두리 상자라 무거웠고, 기록은 손톱만 한 썸네일이라 무슨 사진인지 보이지 않았다.
  * 기록 있는 날의 숫자는 흰 바탕 위 라임색이라 잘 읽히지도 않았다 — 지금은 사진 위 어두운
- * 그러데이션에 흰 숫자다. 칸을 누르면 그날 첫 사진을 크게 보고, 하루 여러 장이면 「+N」을 붙인다.
+ * 그러데이션에 흰 숫자다. 칸을 누르면 그날 사진만 크게 보고(첫 장부터, 2026-12-03), 하루 여러 장이면 「+N」을 붙인다.
  */
 function CalendarView({
   items,
@@ -728,7 +766,7 @@ function CalendarView({
   months: string[];
   activeMonth: string | null;
   onChangeMonth: (key: string) => void;
-  onOpenPhoto: (item: UserMedia) => void;
+  onOpenPhoto: (item: UserMedia, day: string) => void;
 }) {
   if (!activeMonth) {
     return (
@@ -841,12 +879,15 @@ function CalendarView({
             );
           }
 
-          const cover = getUserMediaPreviewUrl(list[0]);
+          // 목록은 최신이 앞이다. 칸에는 그날 첫 장을 깔고, 누르면 그 장(1번)부터 그날 사진만 넘겨 본다.
+          const first = list[list.length - 1];
+          const cover = getUserMediaPreviewUrl(first);
+          const dayParam = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           return (
             <button
               key={index}
               type="button"
-              onClick={() => onOpenPhoto(list[0])}
+              onClick={() => onOpenPhoto(first, dayParam)}
               aria-label={`${month}월 ${day}일 기록 ${list.length}컷`}
               aria-current={isToday ? "date" : undefined}
               className={`relative aspect-3/4 overflow-hidden rounded-xl bg-(--hc-surface-muted) ${

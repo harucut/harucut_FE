@@ -60,8 +60,10 @@ export function useCaptureFlow() {
     if (shots.length > 0 && shots.length < MAX_SHOTS) resetShots();
   }, [shots.length, resetShots]);
 
+  // 찍는 동안 통신이 끊겨도(여행 중) 고르기·꾸미기·완성까지 갈 수 있게 다음 화면들을 미리 받아 둔다.
   useEffect(() => {
     router.prefetch("/create/select");
+    router.prefetch("/create/decorate");
     router.prefetch("/create/result");
   }, [router]);
 

@@ -67,7 +67,8 @@ describe("FrameOutputOptionsPanel", () => {
     const blackAndWhite = screen.getByRole("button", { name: "흑백" });
     expect(blackAndWhite).toHaveAttribute("aria-pressed", "true");
     expect(blackAndWhite.querySelector("img")).toHaveAttribute("src", "/shot-1.png");
-    expect(blackAndWhite.querySelector("img")?.style.filter).toContain("grayscale");
+    // 견본은 CSS filter 가 아니라 저장본과 같은 색 표를 입힌 사진이다(만드는 동안은 원본).
+    expect(blackAndWhite.querySelector("img")).toHaveAttribute("data-filter", "B&W");
     expect(screen.queryByText("차분한 필름 톤")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "뽀샤시" }));

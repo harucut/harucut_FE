@@ -86,7 +86,7 @@ function ViewerPhoto({ item, title }: { item: UserMedia; title: string }) {
 }
 
 type Props = {
-  /** 목록과 같은 순서(최신 먼저). 옆으로 넘기면 이 순서를 따른다. */
+  /** 찍은 순서(오래된 것 먼저 — 최근 것이 뒷번호). 달력에서 열었으면 그날 사진만. 옆으로 넘기면 이 순서를 따른다. */
   items: UserMedia[];
   index: number;
   notice: HistoryNoticeValue | null;
@@ -108,8 +108,8 @@ type Props = {
  * 버튼은 여기로 모았다 — 사진첩 앱처럼 고르고, 크게 보고, 저장한다. 가장 하고 싶은 일(저장)이
  * 라임 주버튼이고, 되돌릴 수 없는 지우기는 이름 바꾸기와 함께 ⋯ 안에 둔다.
  *
- * 옆 사진으로는 밀어서(터치), 화살표 키로, 넓은 화면에서는 좌우 버튼으로 넘긴다. 달력에서 하루에
- * 여러 장인 날을 열어도 같은 날 사진이 목록 순서상 이웃이라 그대로 넘겨 본다.
+ * 옆 사진으로는 밀어서(터치), 화살표 키로, 넓은 화면에서는 좌우 버튼으로 넘긴다. 달력에서 연 날은
+ * 그날 사진만 넘겨 본다(목록은 app/history/page.tsx 가 고른다).
  */
 export function HistoryPhotoViewer({
   items,

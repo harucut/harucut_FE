@@ -10,12 +10,7 @@ import {
   nativeSaveImageBlob,
   nativeSaveImageUrl,
 } from "@/lib/nativeBridge";
-import {
-  applyFilterPixels,
-  canvasFilterSupported,
-  getFourcutFilterCanvasValue,
-  type FourcutFilterId,
-} from "@/lib/frameFilters";
+import { applyFilterPixels, type FourcutFilterId } from "@/lib/frameFilters";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import { buildDownloadFilename, getImageExtension } from "@/lib/fourcutOutput";
 
@@ -210,10 +205,8 @@ function drawFrameOnce(
   backgroundImage: HTMLImageElement | null,
 ) {
   const { totalWidth, totalHeight, slots } = layout;
-  const slotFilter = getFourcutFilterCanvasValue(outputFilter);
-  // `ctx.filter` 를 무시하는 브라우저(아이폰)면 사진을 그린 뒤 그 칸 픽셀만 굽는다.
-  // 꾸밈(스티커·글자)은 그다음에 얹혀서 필터를 안 탄다 — `ctx.filter` 경로와 같다.
-  const bakeFilter = outputFilter !== "NONE" && !canvasFilterSupported();
+  // 보정은 사진을 그린 뒤 그 칸 픽셀에만 굽는다(미리보기와 같은 색 표, lib/frameFilters.ts).
+  // 꾸밈(스티커·글자)은 그다음에 얹혀서 보정을 안 탄다.
 
   ctx.fillStyle = borderColor;
   ctx.fillRect(0, 0, totalWidth, totalHeight);
@@ -239,13 +232,11 @@ function drawFrameOnce(
     if (!drawable) return;
 
     ctx.save();
-    if (!bakeFilter) ctx.filter = slotFilter;
-
     const imageWidth = drawable.el.naturalWidth || drawable.el.width || 1;
     const imageHeight = drawable.el.naturalHeight || drawable.el.height || 1;
     drawCover(ctx, drawable.el, imageWidth, imageHeight, slot);
     ctx.restore();
-    if (bakeFilter) applyFilterPixels(ctx, slot, outputFilter);
+    applyFilterPixels(ctx, slot, outputFilter);
   });
 
   drawThemeOverlay(ctx, theme, overlayImages);

@@ -90,7 +90,8 @@ test("비회원이 찍은 컷은 이 기기에 남지 않고, 통신이 끊겨�
   for (let index = 1; index <= 4; index++) {
     await page.getByRole("button", { name: `${index}번 사진 선택`, exact: true }).click();
   }
-  await page.getByRole("button", { name: "다음 단계로", exact: true }).click();
+  await page.getByRole("button", { name: "꾸미러 가기", exact: true }).click();
+  await page.getByRole("button", { name: "하루컷 생성하기", exact: true }).click();
   const downloadButton = page.getByRole("link", { name: "사진 저장", exact: true });
   await expect(downloadButton).toBeVisible({ timeout: 15_000 });
   const completed = page.waitForEvent("download");

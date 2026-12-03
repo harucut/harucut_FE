@@ -23,12 +23,7 @@ import {
 import { frameTypeFromFrameId } from "@/lib/frameApi";
 import { FREE_CELL_COUNT, type FreeCell } from "@/lib/frameCells";
 import { isAssetFrame } from "@/lib/serverAssets";
-import {
-  applyFilterPixels,
-  canvasFilterSupported,
-  getFourcutFilterCanvasValue,
-  type FourcutFilterId,
-} from "@/lib/frameFilters";
+import { applyFilterPixels, type FourcutFilterId } from "@/lib/frameFilters";
 import {
   PRESIGNED_UPLOAD_TYPES,
   uploadToS3WithPresigned,
@@ -52,10 +47,9 @@ import type { FrameLayout } from "@/lib/canvas/composeFrame";
  *
  * ## 필터는 여기서 굽는다
  *
- * 서버는 필터(뽀샤시·밝게·흑백)를 모른다. 그래서 **사용자가 고른 효과를 각 사진 픽셀에
- * 새겨서** 올린다. 서버는 효과가 이미 입혀진 사진을 받아 배치만 한다.
- * 아이폰(WebKit)에는 `ctx.filter` 가 없어서, 거기서는 그린 뒤 픽셀을 직접 고친다
- * (`lib/frameFilters.ts` 의 `applyFilterPixels`).
+ * 서버는 보정(뽀샤시·필름·흑백…)을 모른다. 그래서 **사용자가 고른 보정을 각 사진 픽셀에
+ * 새겨서** 올린다. 서버는 보정이 이미 입혀진 사진을 받아 배치만 한다. 보정은 미리보기와 같은
+ * 색 표(3D LUT)로 그린 뒤 픽셀에 입힌다(`lib/frameFilters.ts` 의 `applyFilterPixels`).
  *
  * ## 누끼도 여기서 굽는다
  *
@@ -134,10 +128,7 @@ async function renderSourceForSlot(
 
   // 캔버스 전체가 슬롯이므로 원점 기준 사각형에 그린다.
   const target: Rect = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-  // `ctx.filter` 를 무시하는 브라우저(아이폰)면 그린 뒤 픽셀에 굽는다. 안 그러면 미리보기에만
-  // 효과가 있고 올라가는 원본은 손대지 않은 톤이다.
-  const bakeFilter = outputFilter !== "NONE" && !canvasFilterSupported();
-  if (!bakeFilter) ctx.filter = getFourcutFilterCanvasValue(outputFilter);
+  // 그린 뒤 미리보기와 같은 색 표로 픽셀에 굽는다(`ctx.filter` 는 아이폰에 없고 표 보정을 못 한다).
   drawCover(
     ctx,
     image,
@@ -145,7 +136,7 @@ async function renderSourceForSlot(
     image.naturalHeight || image.height || 1,
     target,
   );
-  if (bakeFilter) applyFilterPixels(ctx, target, outputFilter);
+  applyFilterPixels(ctx, target, outputFilter);
 
   return canvasToBlob(canvas, SOURCE_MIME, SOURCE_QUALITY);
 }

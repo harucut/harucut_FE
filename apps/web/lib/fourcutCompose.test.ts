@@ -51,13 +51,6 @@ jest.mock("@/lib/canvas/loaders", () => ({
   loadImage: (...args: unknown[]) => mockLoadImage(...args),
 }));
 
-// jsdom 에는 잴 캔버스가 없다. `ctx.filter` 지원 여부는 시험이 정하고, 굽는 함수는 진짜를 쓴다.
-let mockCanvasFilterSupported = true;
-jest.mock("@/lib/frameFilters", () => ({
-  ...jest.requireActual("@/lib/frameFilters"),
-  canvasFilterSupported: () => mockCanvasFilterSupported,
-}));
-
 // 모델은 못 돌리므로 계약만 흉내낸다: 성공하면 Blob, 실패하면 `reason` 을 단 에러.
 jest.mock("@/lib/canvas/personCutout", () => ({
   cutoutPersonOnBlack: (...args: unknown[]) => mockCutout(...args),
@@ -127,7 +120,7 @@ beforeEach(() => {
       rect: jest.fn(),
       clip: jest.fn(),
       drawImage: jest.fn(),
-      // 아래는 필터를 픽셀에 굽는 길(아이폰)에서만 쓴다. 칸을 빨간 점 하나로 흉내낸다.
+      // 아래는 보정을 픽셀에 굽는 데 쓴다. 칸을 빨간 점 하나로 흉내낸다.
       getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
       getImageData: jest.fn(() => ({ data: Uint8ClampedArray.of(255, 0, 0, 255) })),
       putImageData: jest.fn(),
@@ -361,8 +354,8 @@ describe("composeFourcutOnServer", () => {
 });
 
 /**
- * 서버는 필터를 모른다 — 올리는 원본에 이미 입혀져 있어야 한다. 그런데 아이폰(WebKit)은
- * `ctx.filter` 를 받기만 하고 무시해서, 미리보기(CSS)에는 흑백이 보였는데 저장본은 컬러였다.
+ * 서버는 보정을 모른다 — 올리는 원본에 이미 입혀져 있어야 한다. 미리보기와 같은 색 표로 굽는다(2026-12-03).
+ * 예전 아이폰(WebKit)은 `ctx.filter` 를 받기만 하고 무시해서, 미리보기에는 흑백이 보였는데 저장본은 컬러였다.
  */
 describe("composeFourcutOnServer — 필터를 원본 픽셀에 굽는다", () => {
   const compose = () =>
@@ -380,18 +373,12 @@ describe("composeFourcutOnServer — 필터를 원본 픽셀에 굽는다", () =
     ]);
   });
 
-  afterEach(() => {
-    mockCanvasFilterSupported = true;
-  });
-
-  it("ctx.filter 를 무시하는 브라우저면 그린 칸을 픽셀로 구워 올린다", async () => {
-    mockCanvasFilterSupported = false;
-
+  it("그린 칸을 픽셀로 구워 올린다", async () => {
     await compose();
 
     expect(bakeContexts).toHaveLength(4);
     for (const ctx of bakeContexts) {
-      // 무시될 값을 걸어 두지 않는다 — 언젠가 반쯤 먹으면 두 번 입혀진다.
+      // `ctx.filter` 는 쓰지 않는다 — 크롬에서만 먹어 두 번 입혀지거나 기기마다 갈린다.
       expect(ctx.filter).toBe("none");
       // 굽기 캔버스가 곧 슬롯이라 칸 전체를 읽는다. 사진을 그린 **뒤에** 읽어야 한다.
       expect(ctx.getImageData).toHaveBeenCalledWith(0, 0, 1700, 1200);
@@ -406,16 +393,6 @@ describe("composeFourcutOnServer — 필터를 원본 픽셀에 굽는다", () =
       );
     }
     expect(mockUpload).toHaveBeenCalledTimes(4);
-  });
-
-  it("ctx.filter 가 먹는 브라우저(크롬)는 예전처럼 ctx.filter 로 굽는다", async () => {
-    await compose();
-
-    expect(bakeContexts).toHaveLength(4);
-    for (const ctx of bakeContexts) {
-      expect(ctx.filter).toBe("grayscale(1)");
-      expect(ctx.getImageData).not.toHaveBeenCalled();
-    }
   });
 });
 
