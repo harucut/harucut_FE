@@ -12,6 +12,8 @@
  * 미리보기와 저장본이 기기에 따라 갈리는 것보다 느린 편이 낫다.
  */
 
+import { isSoftwareGl } from "@/lib/softwareGl";
+
 export type Lut = {
   /** 한 변의 격자 수. */
   size: number;
@@ -88,8 +90,14 @@ function create(): Renderer | null {
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false,
+      // 소프트웨어 WebGL 이면 CPU 경로가 오히려 낫다(같은 계산을 두 번 흉내 낼 이유가 없다).
+      failIfMajorPerformanceCaveat: true,
     });
     if (!gl) return null;
+    if (isSoftwareGl(gl)) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return null;
+    }
 
     const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
     const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);

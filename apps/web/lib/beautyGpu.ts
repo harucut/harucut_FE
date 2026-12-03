@@ -11,6 +11,8 @@
  * WebGL2 가 없거나 실패하면 보정을 끈다 — 미리보기와 저장을 함께. 「화면은 보정, 결과는 원본」이 되지 않게.
  */
 
+import { isSoftwareGl } from "@/lib/softwareGl";
+
 const VERTEX = `#version 300 es
 out vec2 uv;
 void main() {
@@ -74,8 +76,15 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false,
+      // GPU 없이 소프트웨어로 그리는 WebGL(SwiftShader 등)이면 만들지 않는다 — 매 프레임 25탭 셰이더를 CPU 가 돌려
+      // 미리보기와 셔터가 멎는다(2026-12-03 CI 크롬에서 한 컷이 5초 넘게 안 찍혔다). 그런 기기는 보정 없이 찍는다.
+      failIfMajorPerformanceCaveat: true,
     });
     if (!gl) return null;
+    if (isSoftwareGl(gl)) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return null;
+    }
     const shaders = [
       [gl.VERTEX_SHADER, VERTEX],
       [gl.FRAGMENT_SHADER, FRAGMENT],
