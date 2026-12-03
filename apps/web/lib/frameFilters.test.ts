@@ -1,7 +1,6 @@
 /**
- * 아이폰(WebKit)에는 `ctx.filter` 가 없어서, 고른 필터를 픽셀에 직접 굽는 길이 따로 있다.
- * 그 결과는 크롬의 `ctx.filter` 와 같아야 한다 — 같은 사진을 같은 필터로 저장했는데 기기마다
- * 색이 다르면 안 된다.
+ * 보정은 색 표(3D LUT) 하나로 미리보기·저장 모두에 입힌다(2026-12-03). 예전 세 보정(흑백·밝게·뽀샤시)은
+ * 표로 바뀐 뒤에도 예전 크롬 `ctx.filter` 결과와 같은 색이어야 한다 — 이미 저장한 사진과 새 사진의 톤이 갈리면 안 된다.
  *
  * 기대값은 손으로 계산한 것이 아니라 **크롬 151 의 `ctx.filter` 를 실측한 값**이다
  * (2026-10-05 Playwright, 9×9 단색 칸의 가운데 픽셀). W3C filter-effects 행렬로 계산한 값과도
@@ -10,7 +9,10 @@
  */
 import {
   applyFilterPixels,
+  applyLutCpu,
+  filterColor,
   FOURCUT_FILTERS,
+  getFourcutLut,
   type FourcutFilterId,
 } from "@/lib/frameFilters";
 
@@ -80,7 +82,7 @@ const COLORS: Rgb[] = [
   [0, 0, 0],
 ];
 
-const CHROMIUM: Record<Exclude<FourcutFilterId, "NONE">, Rgb[]> = {
+const CHROMIUM: Partial<Record<FourcutFilterId, Rgb[]>> = {
   "B&W": [
     [54, 54, 54],
     [182, 182, 182],
@@ -107,24 +109,34 @@ const CHROMIUM: Record<Exclude<FourcutFilterId, "NONE">, Rgb[]> = {
   ],
 };
 
-describe("필터 문자열", () => {
-  // 크롬은 지금처럼 `ctx.filter` 로 굽는다. 이 문자열이 바뀌면 크롬 저장본 색도 바뀐다.
-  it("미리보기와 ctx.filter 문자열이 그대로다", () => {
-    expect(
-      Object.fromEntries(
-        FOURCUT_FILTERS.map((filter) => [filter.id, filter.cssFilter]),
-      ),
-    ).toEqual({
-      NONE: "none",
-      "B&W": "grayscale(1)",
-      BRIGHT: "brightness(1.14) saturate(1.04) contrast(1.02)",
-      SOFT: "brightness(1.08) contrast(0.94) saturate(0.92) blur(0.45px)",
-    });
+describe("보정 목록", () => {
+  it("기본·밝게·뽀샤시·피치·맑게·필름·빈티지·흑백 순서다", () => {
+    expect(FOURCUT_FILTERS.map((filter) => filter.label)).toEqual([
+      "기본", "밝게", "뽀샤시", "피치", "맑게", "필름", "빈티지", "흑백",
+    ]);
+  });
 
-    for (const filter of FOURCUT_FILTERS) {
-      expect(filter.canvasFilter).toBe(filter.cssFilter);
+  it("기본은 표가 없고, 나머지는 모두 피부색을 바꾼다", () => {
+    expect(getFourcutLut("NONE")).toBeNull();
+    for (const { id } of FOURCUT_FILTERS.filter((filter) => filter.id !== "NONE")) {
+      expect(filterColor(id, [224, 172, 140])).not.toEqual([224, 172, 140]);
     }
   });
+
+  // GPU 셰이더와 CPU 가 같은 표를 같은 격자 해석으로 읽는다. 격자점에서는 색 함수 그대로여야 한다.
+  it.each(FOURCUT_FILTERS.filter((filter) => filter.id !== "NONE").map((filter) => filter.id))(
+    "%s 표를 보간하면 색 함수와 ±2 안에서 같다",
+    (id) => {
+      const lut = getFourcutLut(id)!;
+      const samples: Rgb[] = [[0, 0, 0], [255, 255, 255], [224, 172, 140], [30, 90, 200], [128, 128, 128], [250, 20, 120]];
+      const pixels = new Uint8ClampedArray(samples.flatMap((rgb) => [...rgb, 255]));
+      applyLutCpu(pixels, lut);
+      samples.forEach((rgb, index) => {
+        const want = filterColor(id, rgb);
+        expect(within2(rgbAt(pixels, index), want)).toEqual(want);
+      });
+    },
+  );
 });
 
 describe("applyFilterPixels", () => {
@@ -188,90 +200,5 @@ describe("applyFilterPixels", () => {
     applyFilterPixels(ctx, { x: 0, y: 0, width: 2, height: 2 }, "NONE");
 
     expect(reads).toEqual([]);
-  });
-});
-
-/*
-  결과는 모듈에 한 번 기억된다. 시험마다 등록부를 비우고 새로 불러와야 앞 시험의 답이
-  남지 않는다.
-*/
-describe("canvasFilterSupported", () => {
-  type GetContext = typeof HTMLCanvasElement.prototype.getContext;
-
-  async function loadCanvasFilterSupported() {
-    jest.resetModules();
-    return (await import("@/lib/frameFilters")).canvasFilterSupported;
-  }
-
-  /** 빨간 점을 `grayscale(1)` 로 찍고 읽었을 때 돌아올 값을 정한다. */
-  function fakeContext(readback: () => number[]) {
-    return {
-      filter: "none",
-      fillStyle: "",
-      fillRect() {},
-      getImageData: () => ({ data: Uint8ClampedArray.from(readback()) }),
-    };
-  }
-
-  function stubReadback(readback: () => number[]) {
-    return jest
-      .spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockImplementation((() => fakeContext(readback)) as unknown as GetContext);
-  }
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  // 두 번째 값은 사파리 사생활 보호처럼 읽기에 잡음이 섞인 경우다.
-  it.each([[[255, 0, 0, 255]], [[252, 3, 1, 255]]])(
-    "필터가 무시돼 빨강이 남으면(WebKit) 미지원이다 — %j",
-    async (readback) => {
-      stubReadback(() => readback);
-      const canvasFilterSupported = await loadCanvasFilterSupported();
-
-      expect(canvasFilterSupported()).toBe(false);
-    },
-  );
-
-  it("빨강이 회색으로 바뀌면(크롬) 지원이다", async () => {
-    stubReadback(() => [54, 54, 54, 255]);
-    const canvasFilterSupported = await loadCanvasFilterSupported();
-
-    expect(canvasFilterSupported()).toBe(true);
-  });
-
-  // 지원으로 보면 예전 경로(ctx.filter)라 잃을 것이 없다. 미지원으로 잘못 보면 읽지 못한
-  // 픽셀을 사진 위에 덮어쓴다.
-  it("읽기가 막혀 잴 수 없으면 지원으로 본다", async () => {
-    stubReadback(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-
-    expect((await loadCanvasFilterSupported())()).toBe(true);
-  });
-
-  // 아이폰은 캔버스 메모리가 차면 컨텍스트를 안 준다. 그 한 번을 기억하면 세션 내내 필터가 빠진다.
-  it("컨텍스트를 못 받은 답은 기억하지 않고 다음에 다시 잰다", async () => {
-    const getContext = jest
-      .spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockImplementation((() => null) as unknown as GetContext);
-    const canvasFilterSupported = await loadCanvasFilterSupported();
-
-    expect(canvasFilterSupported()).toBe(true);
-
-    const webkit = () => fakeContext(() => [255, 0, 0, 255]);
-    getContext.mockImplementation(webkit as unknown as GetContext);
-    expect(canvasFilterSupported()).toBe(false);
-  });
-
-  it("한 번 재고 기억한다", async () => {
-    const getContext = stubReadback(() => [255, 0, 0, 255]);
-    const canvasFilterSupported = await loadCanvasFilterSupported();
-
-    canvasFilterSupported();
-    canvasFilterSupported();
-
-    expect(getContext).toHaveBeenCalledTimes(1);
   });
 });

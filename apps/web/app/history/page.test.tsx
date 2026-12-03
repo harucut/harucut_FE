@@ -453,23 +453,24 @@ describe("기록을 크게 보는 화면", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("옆 사진으로 넘기면 주소를 바꿔 끼운다 — 뒤로 한 번이면 목록이다", async () => {
+  it("옆 사진으로 넘기면 주소를 바꿔 끼운다 — 뒤로 한 번이면 목록이다. 최근 것이 뒷번호다", async () => {
     mockListMyMedia.mockResolvedValue([ITEM, OLDER]);
     await renderHistory();
     fireEvent.click(screen.getByRole("button", { name: CARD }));
     const pushedLength = window.history.length;
 
+    // 목록은 최신이 앞이지만, 보기 화면은 찍은 순서다 — 가장 최근 기록이 마지막 번호.
     let viewer = screen.getByRole("dialog", { name: "바다에서" });
-    expect(within(viewer).getByText("1 / 2")).toBeInTheDocument();
-    expect(within(viewer).getByRole("button", { name: "이전 사진" })).toBeDisabled();
-
-    fireEvent.keyDown(document, { key: "ArrowRight" });
-    viewer = screen.getByRole("dialog", { name: "산에서" });
     expect(within(viewer).getByText("2 / 2")).toBeInTheDocument();
+    expect(within(viewer).getByRole("button", { name: "다음 사진" })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    viewer = screen.getByRole("dialog", { name: "산에서" });
+    expect(within(viewer).getByText("1 / 2")).toBeInTheDocument();
     expect(window.location.search).toBe("?photo=6");
     expect(window.history.length).toBe(pushedLength);
 
-    fireEvent.click(within(viewer).getByRole("button", { name: "이전 사진" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "다음 사진" }));
     expect(screen.getByRole("dialog", { name: "바다에서" })).toBeInTheDocument();
   });
 
@@ -497,12 +498,24 @@ describe("기록을 크게 보는 화면", () => {
     expect(screen.getByRole("dialog", { name: "바다에서" })).toBeInTheDocument();
   });
 
-  it("달력에서 기록 있는 날을 누르면 그날 사진을 크게 본다", async () => {
+  it("달력에서 기록 있는 날을 누르면 그날 사진만, 첫 장부터 크게 본다", async () => {
+    const SAME_DAY_LATER = { ...ITEM, mediaId: 8, displayName: "저녁에", createdAt: "2026-08-14T20:00:00" };
+    mockListMyMedia.mockResolvedValue([SAME_DAY_LATER, ITEM, OLDER]);
     await renderHistory();
     fireEvent.click(screen.getByRole("button", { name: "달력" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "8월 15일 기록 1컷" }));
+    fireEvent.click(screen.getByRole("button", { name: "8월 15일 기록 2컷" }));
 
-    expect(screen.getByRole("dialog", { name: "바다에서" })).toBeInTheDocument();
+    // 다른 날(산에서)은 넘겨 볼 목록에 없다.
+    let viewer = screen.getByRole("dialog", { name: "바다에서" });
+    expect(within(viewer).getByText("1 / 2")).toBeInTheDocument();
+    expect(window.location.search).toBe("?photo=7&day=2026-08-15");
+
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    viewer = screen.getByRole("dialog", { name: "저녁에" });
+    expect(within(viewer).getByText("2 / 2")).toBeInTheDocument();
+    expect(within(viewer).getByRole("button", { name: "다음 사진" })).toBeDisabled();
+    expect(window.location.search).toBe("?photo=8&day=2026-08-15");
   });
+
 });

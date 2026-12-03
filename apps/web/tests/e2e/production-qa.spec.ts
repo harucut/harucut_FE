@@ -48,11 +48,12 @@ test("회원 업로드부터 서버가 만든 사진을 꾸미기 이름으로 �
   }
   await expect(page.getByRole("button", { name: "5번 사진 선택 해제 (현재 4번째로 선택됨)", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "3번 사진 — 4장을 다 골라 더 선택할 수 없어요", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "꾸미기", exact: true }).click();
+  // 꾸미기는 다 고른 뒤 따로 한 화면이다(2026-12-03).
+  await page.getByRole("button", { name: "꾸미러 가기", exact: true }).click();
   // 기본 프레임은 테두리 색을 고른다 — 고르지 않는 것은 저장한 프레임일 때뿐이다(2026-11-15).
   await expect(page.getByRole("group", { name: "테두리 색" })).toBeVisible();
   await page.getByLabel("사진 이름", { exact: true }).fill("POC-회원");
-  await page.getByRole("button", { name: "다음 단계로", exact: true }).click();
+  await page.getByRole("button", { name: "하루컷 생성하기", exact: true }).click();
   const save = page.getByRole("button", { name: "사진 저장", exact: true });
   await expect(save).toBeVisible();
   expect(composed).toHaveLength(1);

@@ -1,30 +1,16 @@
 /**
- * 테두리 색은 기본 프레임에서만 고른다 — 저장한(꾸민) 프레임을 골랐으면 꾸미기에 색 고르기가 없다(2026-11-15
- * 「저장된 프레임 골랐을 때만 색 고르는 걸 없애라는 거였지」. 같은 날 한때 모든 프레임에서 걷었다가 되살렸다).
- *
- * 이 화면에서 났던 회귀 하나를 못박는다 — 꾸민 프레임의 내용을 못 읽으면 잠겨야 할
- * 배경색 고르기가 열렸다. 서버 합성은 remoteFrameId 만 보고 프레임에 저장된 배경을 쓰므로
- * (lib/fourcutCompose.ts 의 usesStoredBackground) 그때 고른 색은 저장되면서 버려진다.
- * 사용자에게는 "골랐는데 안 먹었다"로만 보이는 실패다.
- *
- * 그래서 잠금은 내용이 아니라 remoteFrameId 로 가른다. 조회 중에도 열지 않는다 —
- * 판정이 뒤집히는 순간 이미 고른 값이 사라진다.
+ * 사진 고르기 화면. 꾸미기(테두리·보정·이름)는 2026-12-03 별도 화면으로 옮겼다 — 그 규칙의 시험은
+ * app/create/decorate/page.test.tsx 에 있다. 여기 남은 것은 다시 찍기·불러오기·꾸미기로 넘어가는 길이다.
  */
 import type { MouseEvent, ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ShootSelectPage from "@/app/create/select/page";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
 import type { RemoteFrameThemeState } from "@/hooks/useRemoteFrameTheme";
-import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 const mockReload = jest.fn();
 const noop = jest.fn();
 
-const theme: ThemeExportJson = {
-  frameId: "grid-4",
-  background: { type: "COLOR", value: "#112233" },
-  components: [],
-};
 
 const mockThemeState: RemoteFrameThemeState = {
   data: null,
@@ -49,8 +35,9 @@ const mockShootSession = {
 };
 
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace, push: jest.fn(), prefetch: jest.fn() }),
+  useRouter: () => ({ replace: mockReplace, push: mockPush, prefetch: jest.fn() }),
 }));
 
 jest.mock("@/components/layout/PageHeader", () => ({
@@ -75,20 +62,23 @@ jest.mock("@/components/layout/PageHeader", () => ({
   ),
 }));
 
-// 사진 고르기 판은 대역으로 두되 **꾸미기 쪽은 진짜를 그린다** — 잠기는지 아닌지가 전부다.
+// 사진 고르기 판은 대역이다. 꾸미기 쪽을 넘기면 그대로 그려 「없다」를 확인한다.
 jest.mock("@/components/frame/FrameSelectPanel", () => ({
   FrameSelectPanel: ({
     renderExtraControls,
     onAddPhotos,
+    onNext,
     photosNotice,
   }: {
     renderExtraControls?: () => ReactNode;
     onAddPhotos?: () => void;
+    onNext: () => void;
     photosNotice?: string | null;
   }) => (
     <div data-testid="frame-select-panel">
       {photosNotice ? <p data-testid="photos-notice">{photosNotice}</p> : null}
       {onAddPhotos ? <button type="button" onClick={onAddPhotos}>사진 불러오기</button> : null}
+      <button type="button" onClick={onNext}>다음</button>
       {renderExtraControls?.()}
     </div>
   ),
@@ -102,78 +92,11 @@ jest.mock("@/lib/shootSessionStore", () => ({
   useShootSession: () => mockShootSession,
 }));
 
-/** 테두리 색 견본 묶음. 꾸민 프레임이면 통째로 없다. */
-const colorPicker = () => screen.queryByRole("group", { name: "테두리 색" });
-
 beforeEach(() => {
   jest.clearAllMocks();
   Object.assign(mockThemeState, { data: null, error: null, isLoading: false });
   Object.assign(mockShootSession, { frameId: "grid-4", remoteFrameId: null, source: "capture", outputFilter: "NONE", shots: ["/shot-1.png"] });
-  // 기본은 쿠키를 읽은 회원이다. 비회원 시험은 따로 바꾼다.
   useGuestTrialStore.setState({ accessMode: "member", hydrated: true });
-});
-
-test("꾸민 프레임의 조회가 실패해도 테두리 색 고르기는 잠긴 채다", () => {
-  mockShootSession.remoteFrameId = 7;
-  Object.assign(mockThemeState, { error: new Error("boom") });
-
-  render(<ShootSelectPage />);
-
-  expect(colorPicker()).toBeNull();
-  // 못 바꾸는 까닭은 화면 위 배너 하나가 사실대로 말한다(다음 시험). 꾸미기 안에서 다시 말하지 않는다.
-  expect(screen.getAllByRole("status")).toHaveLength(1);
-});
-
-test("조회에 실패하면 사실대로 말하고 다시 부를 길을 준다", () => {
-  mockShootSession.remoteFrameId = 7;
-  Object.assign(mockThemeState, { error: new Error("boom") });
-
-  render(<ShootSelectPage />);
-
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "프레임을 불러오지 못해 배경색을 바꿀 수 없어요.",
-  );
-
-  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-  expect(mockReload).toHaveBeenCalledTimes(1);
-});
-
-test("조회 중에는 열어 두지 않는다 — 곧 뒤집힐 판정이다", () => {
-  mockShootSession.remoteFrameId = 7;
-  Object.assign(mockThemeState, { isLoading: true });
-
-  render(<ShootSelectPage />);
-
-  expect(colorPicker()).toBeNull();
-  // 아직 실패가 아니라 조회 중이다. 실패 배너를 미리 띄우지 않는다.
-  expect(screen.queryByRole("status")).toBeNull();
-  // 보정은 꾸민 프레임에서도 고른다.
-  expect(screen.getByRole("group", { name: "보정" })).toBeInTheDocument();
-});
-
-test("꾸민 프레임을 읽어 왔으면 테두리는 프레임이 정한다 — 고르기를 두지 않는다", () => {
-  mockShootSession.remoteFrameId = 7;
-  Object.assign(mockThemeState, { data: theme });
-
-  render(<ShootSelectPage />);
-
-  expect(colorPicker()).toBeNull();
-  expect(screen.queryByRole("status")).toBeNull();
-  expect(screen.getByRole("group", { name: "보정" })).toBeInTheDocument();
-});
-
-test("꾸민 프레임을 안 쓰면 테두리 색을 고를 수 있다", () => {
-  render(<ShootSelectPage />);
-
-  expect(colorPicker()).not.toBeNull();
-  expect(screen.queryByRole("status")).toBeNull();
-});
-
-test("견본을 누르면 세션에 '#rrggbb' 로 넣는다", () => {
-  render(<ShootSelectPage />);
-
-  fireEvent.click(screen.getByRole("button", { name: "블러시 핑크" }));
-  expect(mockShootSession.setBorderColor).toHaveBeenCalledWith("#f4c6d0");
 });
 
 /*
@@ -196,24 +119,11 @@ test.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1
   },
 );
 
-// 「비회원이면 보정은 선택 못하도록 해」(2026-11-15). 견본은 잠긴 채 보이고, 남아 있던 보정은 기본으로 되돌린다.
-test("비회원은 보정을 고를 수 없고, 고른 보정이 남아 있으면 기본으로 되돌린다", () => {
-  useGuestTrialStore.setState({ accessMode: "guest", hydrated: true });
-  mockShootSession.outputFilter = "B&W";
+test("다 고르면 꾸미기 화면으로 간다 — 꾸미기는 이 화면에 없다", () => {
   render(<ShootSelectPage />);
-
-  expect(screen.getByText("회원 전용")).toBeInTheDocument();
-  expect(mockShootSession.setOutputFilter).toHaveBeenCalledWith("NONE");
-  // 테두리 색은 비회원도 고른다.
-  expect(colorPicker()).not.toBeNull();
-});
-
-test("회원은 보정을 그대로 고른다", () => {
-  mockShootSession.outputFilter = "B&W";
-  render(<ShootSelectPage />);
-
-  expect(screen.queryByText("회원 전용")).toBeNull();
-  expect(mockShootSession.setOutputFilter).not.toHaveBeenCalled();
+  expect(screen.queryByRole("group", { name: "보정" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  expect(mockPush).toHaveBeenCalledWith("/create/decorate");
 });
 
 /*
