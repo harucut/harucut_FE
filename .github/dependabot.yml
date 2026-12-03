@@ -115,6 +115,13 @@ updates:
           - "version-update:semver-major"
           - "version-update:semver-minor"
           - "version-update:semver-patch"
+      # @react-native/*(metro-config·babel-preset 등)는 react-native 와 같은 버전이어야 한다 — SDK 57 은 0.86.3.
+      # 0.88.1 이 열렸다가 닫힘(#633, 2026-12-03). RN 과 함께 SDK 업그레이드 때 올린다.
+      - dependency-name: "@react-native/*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
       # expo-* 메이저는 Expo SDK와 함께 올린다. 네이티브 모듈 하나만 올리면
       # expo-modules-core에 없는 심볼을 참조해 타입 검사를 통과하고도 앱에서 실패한다.
       # 회귀 사례: expo-camera 56이 SDK 55 네이티브 빌드 파손(#328),
