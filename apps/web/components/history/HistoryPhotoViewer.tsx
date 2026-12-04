@@ -91,6 +91,11 @@ type Props = {
   index: number;
   /** 전체 장수. 아직 안 받은 오래된 사진이 있으면 items 보다 많다. 없으면 items 길이를 쓴다. */
   total?: number;
+  /**
+   * 앞(더 오래된) 사진을 받다가 실패했다. 그리드 끝의 「다시 불러오기」는 이 화면에 가려 보이지 않으니 여기서도
+   * 다시 부를 수 있게 한다(Codex CLI 리뷰 #650). 없으면 그리지 않는다.
+   */
+  onRetryOlder?: () => void;
   notice: HistoryNoticeValue | null;
   downloading: boolean;
   /** 이름 바꾸기·지우기·공유 창이 위에 떠 있다. 그동안 화살표 키로 사진을 넘기지 않는다(입력칸의 커서 이동이다). */
@@ -117,6 +122,7 @@ export function HistoryPhotoViewer({
   items,
   index,
   total,
+  onRetryOlder,
   notice,
   downloading,
   covered,
@@ -254,6 +260,14 @@ export function HistoryPhotoViewer({
         <footer className="flex flex-col gap-3 px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-5">
           {/* 결과는 여기서 말한다. 목록 위 띠는 이 화면에 가려 보이지 않는다. */}
           {notice ? <HistoryNotice notice={notice} /> : null}
+          {onRetryOlder ? (
+            <p role="alert" className="flex items-center justify-between gap-3 text-[13px] text-(--hc-danger)">
+              앞 사진을 불러오지 못했어요.
+              <button type="button" onClick={onRetryOlder} className="h-11 shrink-0 font-semibold underline underline-offset-4">
+                다시 불러오기
+              </button>
+            </p>
+          ) : null}
           <div className="flex gap-2.5">
             <button
               type="button"

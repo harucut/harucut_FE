@@ -489,16 +489,14 @@ export default function HistoryPage() {
     달력은 보는 달만 받는다(BE month 필터). `?photo=&day=` 로 들어오면 그날의 달을 받는다.
     한 번 받은 달은 다시 받지 않는다 — 다시 불러오기를 누르거나 화면을 새로 열 때만.
   */
+  // 보는 달과 열어 둔 사진의 달은 따로 받는다 — 주소에 남은 지난 사진의 달이 달력을 붙잡지 않게(Codex CLI 리뷰 #650).
   const calendarMonth = view === "calendar" ? activeMonthFor(monthCursor, items) : null;
-  const neededMonth = photoDay ? photoDay.slice(0, 7) : calendarMonth;
+  const photoMonth = photoDay ? photoDay.slice(0, 7) : null;
   // 같은 달을 두 번 부르지 않는다(개발 모드의 이펙트 두 번 실행 포함). 다시 불러오기는 지우고 부른다.
   const monthRequestsRef = useRef(new Set<string>());
-  useEffect(() => {
-    if (!neededMonth || loading || error || monthMedia[neededMonth] !== undefined) return;
-    if (monthRequestsRef.current.has(neededMonth)) return;
-    monthRequestsRef.current.add(neededMonth);
-    const month = neededMonth;
-    void (async () => {
+  const loadMonth = useCallback(
+    async (month: string) => {
+      // 이펙트 안에서 곧바로 setState 하지 않도록 한 틈 넘긴다(react-hooks/set-state-in-effect).
       await Promise.resolve();
       setMonthMedia((current) => ({ ...current, [month]: "loading" }));
       try {
@@ -509,8 +507,17 @@ export default function HistoryPage() {
         monthRequestsRef.current.delete(month);
         setMonthMedia((current) => ({ ...current, [month]: "error" }));
       }
-    })();
-  }, [neededMonth, loading, error, monthMedia, reconcile]);
+    },
+    [reconcile],
+  );
+  useEffect(() => {
+    if (loading || error) return;
+    for (const month of new Set([calendarMonth, photoMonth])) {
+      if (!month || monthMedia[month] !== undefined || monthRequestsRef.current.has(month)) continue;
+      monthRequestsRef.current.add(month);
+      void loadMonth(month);
+    }
+  }, [calendarMonth, photoMonth, loading, error, monthMedia, loadMonth]);
 
   const groups = useMemo(() => groupByMonth(items), [items]);
 
@@ -892,6 +899,14 @@ export default function HistoryPage() {
           index={photoIndex}
           // 그리드에서 열었으면 아직 안 받은 오래된 사진까지 센다 — 「3 / 10」이 몇 번째로 남긴 기록인지 맞게.
           total={photoDay === null ? Math.max(total, viewerItems.length) : undefined}
+          onRetryOlder={
+            photoDay === null && moreError && photoIndex === 0
+              ? () => {
+                  setMoreError(false);
+                  void loadMore();
+                }
+              : undefined
+          }
           notice={feedback}
           downloading={downloadingId === photoId}
           covered={Boolean(renameTarget || deleteTarget || shareTarget)}

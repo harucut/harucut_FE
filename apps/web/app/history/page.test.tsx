@@ -612,6 +612,39 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
   });
 
+  it("크게 보다 앞 사진을 못 받으면 보기 화면 안에서 다시 부른다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    mockListMyMedia.mockRejectedValueOnce(new Error("network"));
+    // 받은 것 중 가장 오래된 사진(기록29)을 열면 앞 사진을 미리 받는다 — 그게 실패한다.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^기록29 / }));
+    });
+    await act(async () => {});
+    const viewer = screen.getByRole("dialog", { name: "기록29" });
+    expect(within(viewer).getByText("앞 사진을 불러오지 못했어요.")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(viewer).getByRole("button", { name: "다시 불러오기" }));
+    });
+    await act(async () => {});
+    expect(within(screen.getByRole("dialog", { name: "기록29" })).getByText("2 / 31")).toBeInTheDocument();
+    expect(screen.queryByText("앞 사진을 불러오지 못했어요.")).not.toBeInTheDocument();
+  });
+
+  it("주소에 남은 지난 사진의 달이 달력을 붙잡지 않는다", async () => {
+    window.history.replaceState(null, "", "/history?photo=999&day=2026-07-14");
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledWith("2026-07");
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledWith("2026-08");
+    expect(screen.getByText(/이번 달 \d+컷/)).toBeInTheDocument();
+  });
+
   it("다음 페이지가 실패하면 저절로 다시 부르지 않고 「다시 불러오기」를 둔다", async () => {
     render(<HistoryPage />);
     await act(async () => {});
