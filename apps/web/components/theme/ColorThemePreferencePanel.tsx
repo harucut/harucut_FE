@@ -70,8 +70,9 @@ export function ColorThemePreferencePanel() {
   };
 
   return (
-    <section className="rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-4">
-      <h2 className="text-sm font-semibold">화면 모드</h2>
+    // 마이페이지 「설정」 카드 안에 바로 놓인다 — 테두리 상자를 한 겹 더 두르지 않는다(2026-12-04).
+    <section>
+      <h3 className="text-sm font-semibold">화면 모드</h3>
 
       <div className="mt-3 grid gap-2">
         {COLOR_THEME_PREFERENCES.map((item) => {
