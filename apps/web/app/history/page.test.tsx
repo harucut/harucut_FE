@@ -704,6 +704,22 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.queryByText("앞 사진을 불러오지 못했어요.")).not.toBeInTheDocument();
   });
 
+  it("날짜가 붙은 사진 주소로 들어와 그 달을 못 받으면 그리드에서도 말하고 다시 부른다", async () => {
+    window.history.replaceState(null, "", "/history?photo=100&day=2026-08-31");
+    mockListMyMediaOfMonth.mockRejectedValueOnce(new Error("network"));
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.getByText("사진을 불러오지 못했어요.")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("dialog", { name: "기록0" })).toBeInTheDocument();
+  });
+
   it("주소에 남은 지난 사진의 달이 달력을 붙잡지 않는다", async () => {
     window.history.replaceState(null, "", "/history?photo=999&day=2026-07-14");
     render(<HistoryPage />);

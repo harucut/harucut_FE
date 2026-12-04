@@ -523,6 +523,14 @@ export default function HistoryPage() {
     },
     [reconcile],
   );
+  /** 못 받은 달을 비워 다시 부르게 한다(위 이펙트가 받는다). */
+  const retryMonth = useCallback((month: string) => {
+    setMonthMedia((current) => {
+      const next = { ...current };
+      delete next[month];
+      return next;
+    });
+  }, []);
   useEffect(() => {
     if (loading || error) return;
     for (const month of new Set([calendarMonth, photoMonth])) {
@@ -794,6 +802,20 @@ export default function HistoryPage() {
           </div>
         ) : null}
 
+        {/* 날짜가 붙은 사진 주소(?photo=&day=)로 들어왔는데 그 달을 못 받았다. 그리드에서도 말하고 다시 부른다(Codex CLI 리뷰 #650). */}
+        {photoMonth && photoMonth !== calendarMonth && monthMedia[photoMonth] === "error" ? (
+          <p role="alert" className="flex items-center justify-between gap-3 text-[13px] text-(--hc-danger)">
+            사진을 불러오지 못했어요.
+            <button
+              type="button"
+              onClick={() => retryMonth(photoMonth)}
+              className="h-11 shrink-0 font-semibold underline underline-offset-4"
+            >
+              다시 불러오기
+            </button>
+          </p>
+        ) : null}
+
         {loading ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (
@@ -809,13 +831,7 @@ export default function HistoryPage() {
         ) : view === "calendar" ? (
           <CalendarView
             monthData={monthMedia[activeMonth]}
-            onRetryMonth={() =>
-              setMonthMedia((current) => {
-                const next = { ...current };
-                delete next[activeMonth];
-                return next;
-              })
-            }
+            onRetryMonth={() => retryMonth(activeMonth)}
             activeMonth={activeMonth}
             onChangeMonth={setMonthCursor}
             onOpenPhoto={openPhoto}
