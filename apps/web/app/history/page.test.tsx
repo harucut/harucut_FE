@@ -1185,6 +1185,57 @@ describe("기록 찾기 — 페이지 경계", () => {
     window.history.replaceState({}, "", window.location.pathname);
   });
 
+  it("첫 목록보다 검색 결과가 먼저 와도, 검색 결과 끝에서 다음 페이지를 받는다", async () => {
+    const all = make(40, (index) => `바다${index}`);
+    let releaseBase: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number, filter?: { title?: string }) => {
+      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
+      const answer = { items: found.slice(page * size, page * size + size), total: found.length };
+      if (!filter && page === 0 && releaseBase === null) return new Promise((resolve) => (releaseBase = () => resolve(answer)));
+      return Promise.resolve(answer);
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다");
+    await act(async () => {
+      releaseBase?.();
+    });
+    await scrollToEnd(2);
+
+    expect(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다39 / })).toBeInTheDocument();
+  });
+
+  it("둘째 페이지 검색 사진으로 앞으로가기하면, 같은 조건으로 다시 찾은 결과에서 그 페이지까지 받아 연다", async () => {
+    const all = make(40, (index) => `바다${index}`);
+    mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
+      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
+      return { items: found.slice(page * size, page * size + size), total: found.length };
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다");
+    await scrollToEnd(1);
+    fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다35 / }));
+    const openedState = window.history.state;
+    const openedUrl = `${window.location.pathname}${window.location.search}`;
+
+    await act(async () => {
+      window.history.replaceState({}, "", window.location.pathname);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "찾기 닫기" }));
+    await searchFor("바다");
+    await act(async () => {
+      window.history.replaceState(openedState, "", openedUrl);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(screen.getByRole("dialog", { name: "바다35" })).toBeInTheDocument();
+    window.history.replaceState({}, "", window.location.pathname);
+  });
+
   it("검색에서 연 사진으로 앞으로가기했는데 그새 검색어가 바뀌었으면, 그리드 목록에서 연다", async () => {
     const all = make(5, (index) => `바다${index}`);
     mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {

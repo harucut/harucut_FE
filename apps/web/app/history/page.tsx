@@ -521,10 +521,14 @@ export default function HistoryPage() {
     })();
   }, [needMore, hasMore, moreError, loadingMore, loadMore]);
 
-  // 그리드 끝이 보이기 조금 전에 다음 페이지를 부른다.
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  /*
+    그리드 끝이 보이기 조금 전에 다음 페이지를 부른다.
+    끝 표시는 상태 ref 로 받는다 — 검색을 열고 닫거나 첫 목록이 늦게 와서 그 요소가 새로 그려질 때마다 관찰자를 다시
+    붙여야 하는데, 그 시점을 의존성으로 하나하나 맞추면 빠뜨린다(Codex CLI 리뷰 #657).
+  */
+  const [gridSentinel, setGridSentinel] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const node = sentinelRef.current;
+    const node = gridSentinel;
     if (!node || !hasMore || moreError || typeof IntersectionObserver === "undefined") return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -534,14 +538,13 @@ export default function HistoryPage() {
     );
     observer.observe(node);
     return () => observer.disconnect();
-    // 검색을 열고 닫으면 그리드의 끝 표시가 새로 그려진다 — 다시 붙인다(Codex CLI 리뷰 #657).
-  }, [hasMore, moreError, loadMore, view, searchOpen, rangeReversed, searching]);
+  }, [gridSentinel, hasMore, moreError, loadMore]);
 
   // 검색 결과 끝에서도 다음 페이지를 부른다. 크게 보며 받은 것 중 가장 오래된 결과에 닿아도 미리 받는다.
-  const searchSentinelRef = useRef<HTMLDivElement>(null);
+  const [searchSentinel, setSearchSentinel] = useState<HTMLDivElement | null>(null);
   const { hasMore: searchHasMore, moreError: searchMoreError, loadMore: loadMoreSearch } = search;
   useEffect(() => {
-    const node = searchSentinelRef.current;
+    const node = searchSentinel;
     if (!node || !searchHasMore || searchMoreError || typeof IntersectionObserver === "undefined") return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -551,9 +554,13 @@ export default function HistoryPage() {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [searchHasMore, searchMoreError, loadMoreSearch, searching]);
+  }, [searchSentinel, searchHasMore, searchMoreError, loadMoreSearch]);
+  // 그리드의 needMore 와 같다 — 연 사진이 아직 안 왔거나(앞으로가기로 되살린 둘째 페이지 사진), 가장 오래된 받은 결과다.
   const searchNeedsMore =
-    viewFromSearch && photoId !== null && search.items[search.items.length - 1]?.mediaId === photoId;
+    viewFromSearch &&
+    photoId !== null &&
+    (!search.items.some((item) => item.mediaId === photoId) ||
+      search.items[search.items.length - 1]?.mediaId === photoId);
   useEffect(() => {
     if (!searchNeedsMore || !searchHasMore || searchMoreError || search.loadingMore) return;
     void (async () => {
@@ -962,7 +969,7 @@ export default function HistoryPage() {
         ) : searching ? (
           <SearchResults
             search={search}
-            sentinelRef={searchSentinelRef}
+            sentinelRef={setSearchSentinel}
             onOpenPhoto={(item) => openPhoto(item, null, true)}
           />
         ) : view === "calendar" ? (
@@ -1010,7 +1017,7 @@ export default function HistoryPage() {
               </section>
             ))}
             {hasMore ? (
-              <div ref={sentinelRef} className="flex min-h-11 items-center justify-center">
+              <div ref={setGridSentinel} className="flex min-h-11 items-center justify-center">
                 {moreError ? (
                   <button
                     type="button"
@@ -1247,7 +1254,7 @@ function SearchResults({
   onOpenPhoto,
 }: {
   search: ReturnType<typeof useMediaSearch>;
-  sentinelRef: React.RefObject<HTMLDivElement | null>;
+  sentinelRef: (node: HTMLDivElement | null) => void;
   onOpenPhoto: (item: UserMedia) => void;
 }) {
   if (search.loading) {
