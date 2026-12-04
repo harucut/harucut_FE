@@ -80,7 +80,7 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
   plan: PRICING_VISIBLE ? { title: "요금제", sub: "플랜 및 결제 관리" } : { title: "쿠폰", sub: "쿠폰 등록" },
   notif: { title: "알림·약관 동의", sub: "마케팅 수신 동의, 푸시" },
   frames: { title: "내 프레임", sub: "보관한 프레임" },
-  pref: { title: "설정", sub: "화질, 언어" },
+  pref: { title: "설정", sub: "화면 모드" },
 };
 
 /**
@@ -642,7 +642,13 @@ export default function MyPage() {
 
   // 마케팅 수신 동의를 거둘 자리가 그동안 없었다. 알림 설정이 곧 여기 붙을 자리라
   // 같은 칸에 둔다 — 사용자가 "받을지 말지"를 찾는 곳이 한 군데여야 한다.
-  const notifSection = <TermsConsentPanel />;
+  const notifSection = (
+    <div className="flex flex-col gap-4">
+      <TermsConsentPanel />
+      {/* 앱 안에서만 보인다. 브라우저에서는 아무것도 렌더하지 않는다. */}
+      <NativeNotificationSetting />
+    </div>
+  );
 
   const framesSection = (
     <div className="flex flex-col gap-3">
@@ -663,16 +669,8 @@ export default function MyPage() {
     </div>
   );
 
-  const prefSection = (
-    <div className="flex flex-col gap-4">
-      <ColorThemePreferencePanel />
-      {/* 앱 안에서만 보인다. 브라우저에서는 아무것도 렌더하지 않는다. */}
-      <NativeNotificationSetting />
-      <p className="text-[13px] leading-5 text-(--hc-muted)">
-        화질·언어 설정은 순차적으로 추가될 예정이에요.
-      </p>
-    </div>
-  );
+  // 설정은 화면 모드 하나다(2026-12-04). 「화질·언어 추가 예정」 안내는 뺐고, 앱 알림 켜기는 「알림·약관 동의」로 옮겼다.
+  const prefSection = <ColorThemePreferencePanel />;
 
   /**
    * 쿠폰을 등록한다.
