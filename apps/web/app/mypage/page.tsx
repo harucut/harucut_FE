@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -33,7 +34,7 @@ import { NativeNotificationSetting } from "@/components/mobile/NativeNotificatio
 import { StoreRestoreButton } from "@/components/subscription/StoreSubscriptionActions";
 import { unregisterPushDevice } from "@/lib/pushDevices";
 import { ColorThemePreferencePanel } from "@/components/theme/ColorThemePreferencePanel";
-import { TermsConsentPanel } from "@/components/terms/TermsConsentPanel";
+import { isNativeShell } from "@/lib/nativeBridge";
 import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { getPlanDisplayName } from "@/constants/plans";
 import { UploadValidationError } from "@/lib/presignedUploadApi";
@@ -72,7 +73,7 @@ type Stats = {
 
 const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
   plan: { title: "요금제", sub: "플랜 및 결제 관리" },
-  notif: { title: "알림", sub: "마케팅 정보 수신" },
+  notif: { title: "알림", sub: "사진 완성 알림" },
   frames: { title: "내 프레임", sub: "보관한 프레임" },
   pref: { title: "설정", sub: "화면 모드" },
 };
@@ -97,8 +98,12 @@ const POLICY_LINKS = [
   { href: "/privacy", label: "개인정보처리방침" },
 ] as const;
 
+const subscribeNever = () => () => {};
+
 export default function MyPage() {
   const studioAccess = useStudioAccess();
+  // 알림 칸(사진 완성 알림 켜기)은 앱 셸에서만 뜻이 있다. 브라우저에서는 칸째 뺀다.
+  const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
@@ -582,15 +587,8 @@ export default function MyPage() {
     </button>
   ) : null;
 
-  // 마케팅 수신 동의를 거둘 자리가 그동안 없었다. 알림 설정이 곧 여기 붙을 자리라
-  // 같은 칸에 둔다 — 사용자가 "받을지 말지"를 찾는 곳이 한 군데여야 한다.
-  const notifSection = (
-    <div className="flex flex-col gap-4">
-      <TermsConsentPanel />
-      {/* 앱 안에서만 보인다. 브라우저에서는 아무것도 렌더하지 않는다. */}
-      <NativeNotificationSetting />
-    </div>
-  );
+  // 알림 칸은 앱 안에서만 있다(아래 sections). 마케팅 수신 동의는 「약관 및 정책」(/mypage/policies)으로 옮겼다(2026-12-04).
+  const notifSection = <NativeNotificationSetting />;
 
   const framesSection = (
     <div className="flex flex-col gap-3">
@@ -699,10 +697,20 @@ export default function MyPage() {
   };
 
   /*
-    약관과 개인정보처리방침은 언제든 찾을 수 있어야 한다(2026-11-14). 개인정보처리방침은 그 이름 그대로 다른 안내와
-    따로 한 줄을 준다 — 쉽게 확인할 수 있게 공개하라는 것이 개인정보 보호법의 요구다. 동의 여부는 위 「알림·약관 동의」가
-    맡고, 여기는 전문을 연다. 이용이 제한된 계정에도 같은 줄을 둔다.
+    약관과 개인정보처리방침은 언제든 찾을 수 있어야 한다(2026-11-14). 개인정보 보호법은 처리방침을 쉽게 확인할 수 있게
+    공개하라고 한다. 2026-12-04 부터는 「약관 및 정책」 한 줄이 그 페이지(/mypage/policies)를 연다 — 거기서 두 전문과
+    마케팅 수신 동의 스위치를 함께 본다. 이용이 제한된 계정은 API 가 막혀 동의 스위치를 못 읽으므로 전문 두 줄을 바로 둔다.
   */
+  const policyRow = (
+    <Link
+      href="/mypage/policies"
+      className="hc-surface-card flex min-h-14 items-center gap-3.5 rounded-[20px] border px-5 py-3.5 transition hover:border-(--hc-border-strong)"
+    >
+      <span className="min-w-0 flex-1 text-[15px] font-bold">약관 및 정책</span>
+      <ChevronRight aria-hidden className="h-4.5 w-4.5 shrink-0 text-(--hc-muted)" />
+    </Link>
+  );
+
   const policyLinks = (
     <nav aria-label="약관 및 정책" className="hc-surface-card overflow-hidden rounded-[20px] border">
       {POLICY_LINKS.map(({ href, label }, index) => (
@@ -864,7 +872,7 @@ export default function MyPage() {
               </Link>
             ) : null}
             {passwordRow}
-            {SECTIONS.map((id) => {
+            {SECTIONS.filter((id) => id !== "notif" || inShell).map((id) => {
               const meta = SECTION_META[id];
               const body = sectionBody[id];
               const bodyId = `mypage-section-${id}`;
@@ -930,7 +938,7 @@ export default function MyPage() {
             })}
             </div>
 
-            {policyLinks}
+            {policyRow}
 
             <div className="mt-1">{logoutAndExit}</div>
 

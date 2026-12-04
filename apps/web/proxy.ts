@@ -212,7 +212,7 @@ export const config = {
     "/create/:path*",
     "/history/:path*",
     "/theme/:path*",
-    "/mypage",
+    "/mypage/:path*",
     "/studio/:path*",
     "/admin/:path*",
     // 보호 경로는 아니지만 로그인이 끝나는 자리라, 게스트 쿠키를 걷으러 들어간다.

@@ -84,7 +84,7 @@ describe("TermsConsentPanel", () => {
 
     render(<TermsConsentPanel />);
 
-    const checkbox = await screen.findByRole("checkbox");
+    const checkbox = await screen.findByRole("switch");
     await waitFor(() => expect(checkbox).toBeDisabled());
     expect(
       screen.getByText(sentenceText("약관 본문을 불러오지 못했어요. 잠시 후 새로고침해 주세요.")),
@@ -112,7 +112,7 @@ describe("TermsConsentPanel", () => {
       screen.getByText("환불은 결제일로부터 7일 이내에 가능합니다."),
     ).toBeInTheDocument();
 
-    const checkbox = screen.getByRole("checkbox");
+    const checkbox = screen.getByRole("switch");
     expect(checkbox).toBeEnabled();
     fireEvent.click(checkbox);
 
@@ -144,7 +144,7 @@ describe("TermsConsentPanel", () => {
 
     render(<TermsConsentPanel />);
 
-    const checkbox = await screen.findByRole("checkbox");
+    const checkbox = await screen.findByRole("switch");
     // 본문을 못 읽는 상황이 맞는지 먼저 못 박는다.
     expect(
       await screen.findByText(
@@ -175,7 +175,7 @@ describe("TermsConsentPanel", () => {
 
     render(<TermsConsentPanel />);
 
-    const checkbox = await screen.findByRole("checkbox");
+    const checkbox = await screen.findByRole("switch");
     // 본문을 못 읽는 상황이 맞는지 먼저 못 박는다.
     expect(
       await screen.findByText(
@@ -203,7 +203,7 @@ describe("TermsConsentPanel", () => {
 
       render(<TermsConsentPanel />);
 
-      const checkbox = await screen.findByRole("checkbox");
+      const checkbox = await screen.findByRole("switch");
       await waitFor(() => expect(checkbox).toBeEnabled());
 
       fireEvent.click(checkbox);
@@ -232,8 +232,8 @@ describe("TermsConsentPanel", () => {
 
     render(<TermsConsentPanel />);
 
-    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2));
-    const [agreedBox, notAgreedBox] = screen.getAllByRole("checkbox");
+    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(2));
+    const [agreedBox, notAgreedBox] = screen.getAllByRole("switch");
 
     // 이미 한 동의는 열려 있고, 아직 안 한 동의는 잠겨 있다.
     await waitFor(() => expect(agreedBox).toBeEnabled());
@@ -263,9 +263,9 @@ describe("TermsConsentPanel", () => {
     render(<TermsConsentPanel />);
 
     await waitFor(() =>
-      expect(screen.getAllByRole("checkbox")).toHaveLength(2),
+      expect(screen.getAllByRole("switch")).toHaveLength(2),
     );
-    const [refundBox, newsletterBox] = screen.getAllByRole("checkbox");
+    const [refundBox, newsletterBox] = screen.getAllByRole("switch");
     await waitFor(() => expect(refundBox).toBeEnabled());
 
     fireEvent.click(refundBox);
@@ -306,9 +306,9 @@ describe("TermsConsentPanel", () => {
     render(<TermsConsentPanel />);
 
     await waitFor(() =>
-      expect(screen.getAllByRole("checkbox")).toHaveLength(2),
+      expect(screen.getAllByRole("switch")).toHaveLength(2),
     );
-    const [refundBox, newsletterBox] = screen.getAllByRole("checkbox");
+    const [refundBox, newsletterBox] = screen.getAllByRole("switch");
     await waitFor(() => expect(refundBox).toBeEnabled());
 
     fireEvent.click(refundBox);
@@ -344,9 +344,9 @@ describe("TermsConsentPanel", () => {
     render(<TermsConsentPanel />);
 
     await waitFor(() =>
-      expect(screen.getAllByRole("checkbox")).toHaveLength(2),
+      expect(screen.getAllByRole("switch")).toHaveLength(2),
     );
-    const [refundBox, newsletterBox] = screen.getAllByRole("checkbox");
+    const [refundBox, newsletterBox] = screen.getAllByRole("switch");
     await waitFor(() => expect(refundBox).toBeEnabled());
 
     fireEvent.click(refundBox);
@@ -392,13 +392,13 @@ describe("TermsConsentPanel", () => {
     render(<TermsConsentPanel />);
 
     await waitFor(() =>
-      expect(screen.getAllByRole("checkbox")).toHaveLength(2),
+      expect(screen.getAllByRole("switch")).toHaveLength(2),
     );
     await waitFor(() =>
-      expect(screen.getAllByRole("checkbox")[0]).toBeEnabled(),
+      expect(screen.getAllByRole("switch")[0]).toBeEnabled(),
     );
 
-    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(screen.getAllByRole("switch")[0]);
 
     // 저장 실패 문구가 남는다. 재조회 실패가 조회 오류로 덮어쓰지 않는다.
     expect(
@@ -410,7 +410,7 @@ describe("TermsConsentPanel", () => {
     ).not.toBeInTheDocument();
 
     // 목록은 그대로 있고, 실패한 항목은 눌리기 전 값으로 돌아가 있다.
-    const [refundBox, newsletterBox] = screen.getAllByRole("checkbox");
+    const [refundBox, newsletterBox] = screen.getAllByRole("switch");
     expect(refundBox).not.toBeChecked();
     expect(refundBox).toBeEnabled();
     expect(newsletterBox).toBeEnabled();
@@ -436,7 +436,7 @@ describe("TermsConsentPanel", () => {
     expect(
       await screen.findByText("약관 동의 정보를 불러오지 못했어요."),
     ).toBeInTheDocument();
-    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
   });
 });
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Camera, Film, Home, LayoutGrid, User } from "lucide-react";
+import { Camera, Film, Home, LayoutGrid, User, type LucideIcon } from "lucide-react";
 import { RecordSourceDialog } from "@/components/shoot/RecordSourceDialog";
 import { PUBLIC_SHOOT_ENTRY } from "@/lib/guestTrialShared";
 
@@ -42,33 +42,9 @@ export function MobileTabBar({ publicShoot = false, quietShoot = false }: Mobile
       aria-label="주요 메뉴"
       className="fixed inset-x-0 bottom-0 z-40 flex min-h-18.5 items-center justify-around border-t border-(--hc-border) bg-(--hc-card) pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden"
     >
-      <Link
-        href="/home"
-        aria-label="홈"
-        aria-current={isActive("/home") ? "page" : undefined}
-        className={`flex min-h-12 w-14 flex-col items-center justify-center gap-0.5 transition active:opacity-60 ${
-          isActive("/home")
-            ? "text-(--hc-text)"
-            : "text-(--hc-muted)"
-        }`}
-      >
-        <Home className="h-5.75 w-5.75" />
-        <span className="text-[11px] font-medium">홈</span>
-      </Link>
+      <TabLink href="/home" label="홈" icon={Home} active={isActive("/home")} />
 
-      <Link
-        href="/history"
-        aria-label="기록"
-        aria-current={isActive("/history") ? "page" : undefined}
-        className={`flex min-h-12 w-14 flex-col items-center justify-center gap-0.5 transition active:opacity-60 ${
-          isActive("/history")
-            ? "text-(--hc-text)"
-            : "text-(--hc-muted)"
-        }`}
-      >
-        <LayoutGrid className="h-5.75 w-5.75" />
-        <span className="text-[11px] font-medium">기록</span>
-      </Link>
+      <TabLink href="/history" label="기록" icon={LayoutGrid} active={isActive("/history")} />
 
       {publicShoot ? (
         <a
@@ -91,38 +67,35 @@ export function MobileTabBar({ publicShoot = false, quietShoot = false }: Mobile
         </button>
       )}
 
-      <Link
-        href="/theme"
-        aria-label="프레임"
-        aria-current={isActive("/theme") ? "page" : undefined}
-        className={`flex min-h-12 w-14 flex-col items-center justify-center gap-0.5 transition active:opacity-60 ${
-          isActive("/theme")
-            ? "text-(--hc-text)"
-            : "text-(--hc-muted)"
-        }`}
-      >
-        <Film className="h-5.75 w-5.75" />
-        <span className="text-[11px] font-medium">프레임</span>
-      </Link>
+      <TabLink href="/theme" label="프레임" icon={Film} active={isActive("/theme")} />
 
-      <Link
-        href="/mypage"
-        aria-label="MY"
-        aria-current={isActive("/mypage") ? "page" : undefined}
-        className={`flex min-h-12 w-14 flex-col items-center justify-center gap-0.5 transition active:opacity-60 ${
-          isActive("/mypage")
-            ? "text-(--hc-text)"
-            : "text-(--hc-muted)"
-        }`}
-      >
-        <User className="h-5.75 w-5.75" />
-        <span className="text-[11px] font-medium">MY</span>
-      </Link>
+      <TabLink href="/mypage" label="MY" icon={User} active={isActive("/mypage")} />
     </nav>
     <RecordSourceDialog
       open={sourceDialogOpen}
       onClose={() => setSourceDialogOpen(false)}
     />
     </>
+  );
+}
+
+/**
+ * 탭 하나. **지금 있는 탭과 아닌 탭이 한눈에 갈려야 한다**(2026-12-04 「내가 어디 있는지」).
+ * 예전에는 둘 다 진한 글자(--hc-text / --hc-muted)라 폰에서 어느 탭인지 잘 안 보였다.
+ * 들어간 탭은 잉크 + 굵은 선·글자, 나머지는 비활성 회색(--hc-muted-soft — DESIGN.md 「비활성 전용」)이다.
+ */
+function TabLink({ href, label, icon: Icon, active }: { href: string; label: string; icon: LucideIcon; active: boolean }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
+      className={`flex min-h-12 w-14 flex-col items-center justify-center gap-0.5 transition active:opacity-60 ${
+        active ? "text-(--hc-text)" : "text-(--hc-muted-soft)"
+      }`}
+    >
+      <Icon className="h-5.75 w-5.75" strokeWidth={active ? 2.5 : 1.75} />
+      <span className={`text-[11px] ${active ? "font-extrabold" : "font-medium"}`}>{label}</span>
+    </Link>
   );
 }
