@@ -28,7 +28,8 @@ export function AccountRecoveryBridge() {
     registerDeletionRequestedHandler(() => {
       if (!isProtectedPath(pathname)) return;
       const redirectTo = `${pathname}${window.location.search}`;
-      router.replace(`/login?redirectTo=${encodeURIComponent(redirectTo)}`);
+      // reauth=1: 토큰은 아직 ACTIVE 로 적혀 있어도 서버는 탈퇴 요청으로 본다 — 프록시가 로그인 화면을 건너뛰면 돌고 돈다(proxy.ts).
+      router.replace(`/login?reauth=1&redirectTo=${encodeURIComponent(redirectTo)}`);
     });
     registerAccountBlockedHandler(() => {
       if (!isBlockedAccountPath(pathname)) router.replace("/mypage");
