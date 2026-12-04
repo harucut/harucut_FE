@@ -168,7 +168,7 @@ export type Subscription = {
    * DB 원본이라 `planTier` 와 어긋나 보일 수 있다.
    * CANCELED 는 "자동갱신만 껐다"는 뜻이고 주기 끝까지는 유료 등급이 유지된다.
    */
-  status: "ACTIVE" | "CANCELED" | "PAST_DUE" | "EXPIRED" | "GRANTED";
+  status: "ACTIVE" | "CANCELED" | "PAST_DUE" | "EXPIRED";
   /** BASIC 이면 키 자체가 없다. */
   currentPeriodStart?: string | null;
   /** BASIC 이면 키 자체가 없다. */
