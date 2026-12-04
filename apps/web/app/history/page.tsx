@@ -415,8 +415,13 @@ export default function HistoryPage() {
     사진이 되살아나고 이름이 되돌아간다(Codex CLI 리뷰 #650). 응답을 붙이기 전에 이것으로 고친다.
   */
   const deletedIdsRef = useRef(new Set<number>());
-  // 지운 장수(누적). 페이지를 받는 동안 지운 만큼 다음 자리를 당긴다 — 한 장을 건너뛰느니 한 장을 겹쳐 받는다.
-  const deleteCountRef = useRef(0);
+  /*
+    지우기를 시작한 수와 끝난 수(누적, 성공·실패 무관). 페이지를 받는 동안 지운 만큼 다음 자리를 당긴다 — 한 장을
+    건너뛰느니 한 장을 겹쳐 받는다. 끝난 뒤가 아니라 **시작할 때** 센다 — 서버가 삭제를 반영한 뒤 DELETE 응답보다
+    다음 페이지 응답이 먼저 오면, 끝난 뒤에 세는 방식은 그 삭제를 놓친다(#653).
+  */
+  const deleteStartedRef = useRef(0);
+  const deleteSettledRef = useRef(0);
   const renamedRef = useRef(new Map<number, string>());
   const reconcile = useCallback(
     (list: UserMedia[]) =>
@@ -435,9 +440,10 @@ export default function HistoryPage() {
     setMoreError(false);
     try {
       const pageIndex = Math.floor(serverOffset / PAGE_SIZE);
-      const deletesBefore = deleteCountRef.current;
+      // 요청 시작에 진행 중이던 삭제와, 받는 동안 시작된 삭제. 시작 전에 끝난 삭제는 serverOffset 에 이미 반영됐다.
+      const settledBefore = deleteSettledRef.current;
       const page = await listMyMediaPage(pageIndex, PAGE_SIZE);
-      const deletedMeanwhile = deleteCountRef.current - deletesBefore;
+      const deletedMeanwhile = deleteStartedRef.current - settledBefore;
       const incoming = reconcile(page.items);
       // 지금 목록에 붙인다(요청 전 목록이 아니라) — 받는 동안의 지우기·이름 바꾸기를 지키려고.
       setItems((current) => mergeMedia(current, incoming));
@@ -699,10 +705,10 @@ export default function HistoryPage() {
     const closeIfViewing = () => {
       if (photoId === item.mediaId) closePhoto();
     };
+    deleteStartedRef.current += 1;
     try {
       await deleteMedia(item.mediaId);
       deletedIdsRef.current.add(item.mediaId);
-      deleteCountRef.current += 1;
       updateMedia((list) =>
         list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
       );
@@ -733,7 +739,6 @@ export default function HistoryPage() {
       const { status } = getApiErrorDetails(error_);
       if (status === 404) {
         deletedIdsRef.current.add(item.mediaId);
-        deleteCountRef.current += 1;
         updateMedia((list) =>
           list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         );
@@ -754,6 +759,7 @@ export default function HistoryPage() {
         text: getUserFacingApiErrorMessage(error_, "사진을 지우지 못했어요."),
       });
     } finally {
+      deleteSettledRef.current += 1;
       setDeletingId(null);
     }
   };
