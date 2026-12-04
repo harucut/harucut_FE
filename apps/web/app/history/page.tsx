@@ -141,6 +141,18 @@ function sortMedia(items: UserMedia[]) {
   return [...items].sort((a, b) => getItemTime(b) - getItemTime(a));
 }
 
+/**
+ * 날짜를 KST 달력 값으로 읽는다. 기록의 월·일은 기기 시간대가 아니라 KST 로 나눈다 — 달력의 한 달 조회
+ * (`?month=`)를 서버가 KST 로 자르기 때문이다(Codex CLI 리뷰 #650). 기기가 UTC 여도 같은 칸에 놓이고, 칸을 눌러
+ * 여는 그날 목록(dayKey)도 같은 기준이다.
+ */
+function kstParts(date: Date) {
+  const shifted = new Date(date.getTime() + 9 * 3_600_000);
+  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate() };
+}
+
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
 /** YYYY-MM 키에서 delta 달만큼 옮긴 키. */
 function shiftMonth(key: string, delta: number) {
   const [year, month] = key.split("-").map(Number);
@@ -149,8 +161,8 @@ function shiftMonth(key: string, delta: number) {
 }
 
 function currentMonthKey() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const now = kstParts(new Date());
+  return `${now.year}-${pad2(now.month)}`;
 }
 
 /** 달력이 보여 줄 달 — 고른 달, 없으면 가장 최근 기록의 달(목록은 최신순), 기록이 없으면 이번 달. */
@@ -168,7 +180,8 @@ function monthKey(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
   if (!date) return null;
   if (Number.isNaN(date.getTime())) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  const { year, month } = kstParts(date);
+  return `${year}-${pad2(month)}`;
 }
 
 function monthLabel(key: string) {
@@ -178,18 +191,20 @@ function monthLabel(key: string) {
   return `${prefix}${MONTH_KO[(month ?? 1) - 1]}`;
 }
 
-/** YYYY-MM-DD 키 (createdAt 의 현지 날짜). 날짜 정보가 없으면 null. */
+/** YYYY-MM-DD 키 (createdAt 의 KST 날짜). 날짜 정보가 없으면 null. */
 function dayKey(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
   if (!date || Number.isNaN(date.getTime())) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const { year, month, day } = kstParts(date);
+  return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
 /** 사진 아래의 날짜 — "11.02". 값이라 모노로 세운다. */
 function stripDate(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
-  if (!date) return null;
-  return `${`${date.getMonth() + 1}`.padStart(2, "0")}.${`${date.getDate()}`.padStart(2, "0")}`;
+  if (!date || Number.isNaN(date.getTime())) return null;
+  const { month, day } = kstParts(date);
+  return `${pad2(month)}.${pad2(day)}`;
 }
 
 /** createdAt 기준 월별 그룹. 날짜 없는 항목은 '기타'로 마지막에 묶는다. */
@@ -387,6 +402,22 @@ export default function HistoryPage() {
     따로 세면 한 장을 건너뛴다. 장수로 정하면 겹쳐 받은 것은 mergeMedia 가 걸러낸다.
   */
   const loadingMoreRef = useRef(false);
+  /*
+    받는 동안 지운 사진과 바꾼 이름. 늦게 온 응답(다음 페이지·한 달 목록)은 요청 전 모습이라, 그대로 붙이면 지운
+    사진이 되살아나고 이름이 되돌아간다(Codex CLI 리뷰 #650). 응답을 붙이기 전에 이것으로 고친다.
+  */
+  const deletedIdsRef = useRef(new Set<number>());
+  const renamedRef = useRef(new Map<number, string>());
+  const reconcile = useCallback(
+    (list: UserMedia[]) =>
+      list
+        .filter((item) => !deletedIdsRef.current.has(item.mediaId))
+        .map((item) => {
+          const name = renamedRef.current.get(item.mediaId);
+          return name === undefined ? item : { ...item, displayName: name };
+        }),
+    [],
+  );
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;
     loadingMoreRef.current = true;
@@ -394,10 +425,13 @@ export default function HistoryPage() {
     setMoreError(false);
     try {
       const page = await listMyMediaPage(Math.floor(items.length / PAGE_SIZE), PAGE_SIZE);
-      const merged = mergeMedia(items, page.items);
-      setItems(merged);
-      // 새로 붙은 것이 없으면 서버와 장수가 어긋난 것이다. 받은 데서 멈춘다 — 같은 페이지를 끝없이 부르지 않게.
-      setTotal(merged.length === items.length ? merged.length : page.total);
+      const incoming = reconcile(page.items);
+      // 지금 목록에 붙인다(요청 전 목록이 아니라) — 받는 동안의 지우기·이름 바꾸기를 지키려고.
+      setItems((current) => mergeMedia(current, incoming));
+      // 새로 붙을 것이 없으면 서버와 장수가 어긋난 것이다. 받은 데서 멈춘다 — 같은 페이지를 끝없이 부르지 않게.
+      const known = new Set(items.map((item) => item.mediaId));
+      const nothingNew = incoming.every((item) => known.has(item.mediaId));
+      setTotal(nothingNew ? items.length : page.total);
     } catch (loadError) {
       console.error(loadError);
       setMoreError(true);
@@ -405,7 +439,7 @@ export default function HistoryPage() {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [hasMore, items]);
+  }, [hasMore, items, reconcile]);
 
   /*
     더 받아야 하는 때.
@@ -468,7 +502,7 @@ export default function HistoryPage() {
       await Promise.resolve();
       setMonthMedia((current) => ({ ...current, [month]: "loading" }));
       try {
-        const list = sortMedia(await listMyMediaOfMonth(month));
+        const list = sortMedia(reconcile(await listMyMediaOfMonth(month)));
         setMonthMedia((current) => ({ ...current, [month]: list }));
       } catch (loadError) {
         console.error(loadError);
@@ -476,7 +510,7 @@ export default function HistoryPage() {
         setMonthMedia((current) => ({ ...current, [month]: "error" }));
       }
     })();
-  }, [neededMonth, loading, error, monthMedia]);
+  }, [neededMonth, loading, error, monthMedia, reconcile]);
 
   const groups = useMemo(() => groupByMonth(items), [items]);
 
@@ -594,6 +628,7 @@ export default function HistoryPage() {
     try {
       const updated = await updateMediaDisplayName(item.mediaId, nextName);
       const resolvedName = updated.displayName?.trim() || nextName;
+      renamedRef.current.set(item.mediaId, resolvedName);
 
       updateMedia((list) =>
         list.map((currentItem) =>
@@ -633,6 +668,7 @@ export default function HistoryPage() {
     };
     try {
       await deleteMedia(item.mediaId);
+      deletedIdsRef.current.add(item.mediaId);
       updateMedia((list) =>
         list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
       );
@@ -661,6 +697,7 @@ export default function HistoryPage() {
 
       const { status } = getApiErrorDetails(error_);
       if (status === 404) {
+        deletedIdsRef.current.add(item.mediaId);
         updateMedia((list) =>
           list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         );
@@ -953,8 +990,8 @@ function CalendarView({
   const byDay = new Map<number, UserMedia[]>();
   for (const item of monthItems) {
     const created = parseServerDateTime(item.createdAt);
-    if (!created) continue;
-    const day = created.getDate();
+    if (!created || Number.isNaN(created.getTime())) continue;
+    const { day } = kstParts(created);
     const bucket = byDay.get(day);
     if (bucket) bucket.push(item);
     else byDay.set(day, [item]);
@@ -969,11 +1006,8 @@ function CalendarView({
   // 이전 달은 언제나 갈 수 있다. 다음 달은 이번 달까지만.
   const hasNewer = activeMonth < currentMonthKey();
 
-  const now = new Date();
-  const today =
-    now.getFullYear() === year && now.getMonth() + 1 === month
-      ? now.getDate()
-      : null;
+  const now = kstParts(new Date());
+  const today = now.year === year && now.month === month ? now.day : null;
 
   return (
     <div className="flex flex-col gap-4">

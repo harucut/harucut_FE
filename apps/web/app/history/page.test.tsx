@@ -584,6 +584,34 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByRole("button", { name: /^기록0 / })).toBeInTheDocument();
   });
 
+  it("다음 페이지를 받는 동안 지운 사진은 늦게 온 응답으로 되살아나지 않는다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    let resolvePage: (value: unknown) => void = () => {};
+    mockListMyMedia.mockImplementationOnce(() => new Promise((resolve) => (resolvePage = resolve)));
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    // 받는 중에 기록0 을 지운다.
+    mockDeleteMedia.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
+    const viewer = screen.getByRole("dialog", { name: "기록0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    expect(screen.queryByRole("button", { name: /^기록0 / })).not.toBeInTheDocument();
+
+    // 늦게 온 응답은 지우기 전 서버 모습(기록0 포함)이다.
+    await act(async () => {
+      resolvePage({ items: [many[0], ...many.slice(29)], total: 31 });
+    });
+    expect(screen.queryByRole("button", { name: /^기록0 / })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+  });
+
   it("다음 페이지가 실패하면 저절로 다시 부르지 않고 「다시 불러오기」를 둔다", async () => {
     render(<HistoryPage />);
     await act(async () => {});
