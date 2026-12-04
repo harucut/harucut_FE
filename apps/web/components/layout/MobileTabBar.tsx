@@ -82,7 +82,9 @@ export function MobileTabBar({ publicShoot = false, quietShoot = false }: Mobile
 /**
  * 탭 하나. **지금 있는 탭과 아닌 탭이 한눈에 갈려야 한다**(2026-12-04 「내가 어디 있는지」).
  * 예전에는 둘 다 진한 글자(--hc-text / --hc-muted)라 폰에서 어느 탭인지 잘 안 보였다.
- * 들어간 탭은 잉크 + 굵은 선·글자, 나머지는 비활성 회색(--hc-muted-soft — DESIGN.md 「비활성 전용」)이다.
+ * 들어간 탭은 잉크 + 굵은 선·글자, 나머지는 회색이다. 아이콘은 비활성 회색(--hc-muted-soft — DESIGN.md 「비활성 전용」)으로
+ * 확 물리고, **글자는 --hc-muted** 로 둔다 — 11px 글자를 --hc-muted-soft 로 칠하면 대비 3.02 라 WCAG AA(4.5)에
+ * 못 미친다(e2e 접근성 시험, 2026-12-04 CI). 아이콘은 글자가 아니라 4.5 대상이 아니다.
  */
 function TabLink({ href, label, icon: Icon, active }: { href: string; label: string; icon: LucideIcon; active: boolean }) {
   return (
@@ -91,10 +93,13 @@ function TabLink({ href, label, icon: Icon, active }: { href: string; label: str
       aria-label={label}
       aria-current={active ? "page" : undefined}
       className={`flex min-h-12 w-14 flex-col items-center justify-center gap-0.5 transition active:opacity-60 ${
-        active ? "text-(--hc-text)" : "text-(--hc-muted-soft)"
+        active ? "text-(--hc-text)" : "text-(--hc-muted)"
       }`}
     >
-      <Icon className="h-5.75 w-5.75" strokeWidth={active ? 2.5 : 1.75} />
+      <Icon
+        className={`h-5.75 w-5.75 ${active ? "" : "text-(--hc-muted-soft)"}`}
+        strokeWidth={active ? 2.5 : 1.75}
+      />
       <span className={`text-[11px] ${active ? "font-extrabold" : "font-medium"}`}>{label}</span>
     </Link>
   );
