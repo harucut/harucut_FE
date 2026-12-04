@@ -34,7 +34,11 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/lib/userMediaApi", () => ({
-  listMyMedia: (...args: unknown[]) => mockListMyMedia(...args),
+  // 화면은 페이지로 받는다. 기존 시험은 한 페이지에 다 들어오는 목록으로 본다.
+  listMyMediaPage: async (...args: unknown[]) => {
+    const result = (await mockListMyMedia(...args)) as unknown[] | { items: unknown[]; total: number };
+    return Array.isArray(result) ? { items: result, total: result.length } : result;
+  },
   deleteMedia: (...args: unknown[]) => mockDeleteMedia(...args),
   getMediaDownloadUrl: (...args: unknown[]) => mockGetMediaDownloadUrl(...args),
   updateMediaDisplayName: jest.fn(),
@@ -518,4 +522,93 @@ describe("기록을 크게 보는 화면", () => {
     expect(window.location.search).toBe("?photo=8&day=2026-08-15");
   });
 
+});
+
+describe("기록을 나눠 받는다", () => {
+  /** 최신이 0번. 30장이 한 페이지(page.tsx 의 PAGE_SIZE). */
+  const many = Array.from({ length: 31 }, (_, index) => ({
+    mediaId: 100 + index,
+    s3Key: `media/${100 + index}.png`,
+    displayName: `기록${index}`,
+    createdAt: new Date(Date.UTC(2026, 7, 31, 0, 0) - index * 3_600_000).toISOString(),
+  }));
+  const pages = (page: number, size: number) => ({
+    items: many.slice(page * size, page * size + size),
+    total: many.length,
+  });
+
+  let observed: IntersectionObserverCallback | null = null;
+  beforeEach(() => {
+    observed = null;
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => pages(page, size));
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        observed = callback;
+      }
+      observe() {}
+      disconnect() {}
+    };
+  });
+  afterEach(() => {
+    delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  it("처음에는 30장만 받고, 끝에 닿으면 다음 페이지를 붙인다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    expect(mockListMyMedia).toHaveBeenCalledTimes(1);
+    expect(mockListMyMedia).toHaveBeenCalledWith(0, 30);
+    expect(screen.queryByRole("button", { name: /^기록30 / })).not.toBeInTheDocument();
+
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    expect(mockListMyMedia).toHaveBeenLastCalledWith(1, 30);
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^기록0 / })).toBeInTheDocument();
+  });
+
+  it("다음 페이지가 실패하면 저절로 다시 부르지 않고 「다시 불러오기」를 둔다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    mockListMyMedia.mockRejectedValueOnce(new Error("network"));
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+    expect(mockListMyMedia).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    });
+    expect(mockListMyMedia).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+  });
+
+  it("?photo= 의 사진이 첫 페이지에 없으면 찾을 때까지 받고, 번호는 전체에서 센다", async () => {
+    window.history.replaceState(null, "", "/history?photo=130");
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {});
+
+    const viewer = screen.getByRole("dialog", { name: "기록30" });
+    expect(within(viewer).getByText("1 / 31")).toBeInTheDocument();
+  });
+
+  it("그리드에서 연 최근 사진의 번호도 아직 안 받은 사진까지 센다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
+    expect(within(screen.getByRole("dialog", { name: "기록0" })).getByText("31 / 31")).toBeInTheDocument();
+  });
+
+  it("달력은 끝까지 받는다 — 그 달만 받는 방법이 아직 없다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMedia).toHaveBeenLastCalledWith(1, 30);
+  });
 });

@@ -33,7 +33,7 @@ import {
 import {
   deleteMedia,
   getMediaDownloadUrl,
-  listMyMedia,
+  listMyMediaPage,
   updateMediaDisplayName,
 } from "@/lib/userMediaApi";
 import type { UserMedia } from "@/lib/api-types";
@@ -235,10 +235,23 @@ function MediaThumb({ item }: { item: UserMedia }) {
   );
 }
 
+/** 한 번에 받는 기록 장수. 폰 두 줄 그리드로 대여섯 화면 — 첫 화면은 빨리, 내리는 동안 다음이 온다. */
+const PAGE_SIZE = 30;
+
+/** 받은 목록에 새 페이지를 붙인다. 지운 뒤 다시 받은 페이지와 겹치는 것은 한 번만 둔다. */
+function mergeMedia(current: UserMedia[], incoming: UserMedia[]) {
+  const seen = new Set(current.map((item) => item.mediaId));
+  return sortMedia([...current, ...incoming.filter((item) => !seen.has(item.mediaId))]);
+}
+
 export default function HistoryPage() {
   const [view, setView] = useState<ViewMode>("grid");
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
   const [items, setItems] = useState<UserMedia[]>([]);
+  // 서버에 있는 전체 장수(totalElements). 받은 장수가 이보다 적으면 더 받을 것이 있다.
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Notice | null>(null);
@@ -283,16 +296,19 @@ export default function HistoryPage() {
       setError(null);
 
       try {
-        // 미디어는 사진 전용이라 타입 구분 없이 전체를 한 번만 받아온다.
-        const media = await listMyMedia();
+        // 첫 페이지만 받는다. 나머지는 내리면서(아래 loadMore) 받는다.
+        const page = await listMyMediaPage(0, PAGE_SIZE);
 
         if (!cancelled) {
-          setItems(sortMedia(media));
+          setItems(sortMedia(page.items));
+          setTotal(page.total);
+          setMoreError(false);
         }
       } catch (loadError) {
         console.error(loadError);
         if (!cancelled) {
           setItems([]);
+          setTotal(0);
           setError(
             getUserFacingApiErrorMessage(loadError, "기록을 불러오지 못했어요."),
           );
@@ -347,6 +363,69 @@ export default function HistoryPage() {
     scrolledToHashRef.current = hash;
     target.scrollIntoView({ block: "center" });
   }, [loading, items, view]);
+
+  const hasMore = !loading && !error && items.length < total;
+
+  /*
+    다음 페이지. 페이지 번호는 받은 장수로 정한다 — 사이에 지운 사진이 있으면 서버 쪽 순서가 당겨져, 번호를
+    따로 세면 한 장을 건너뛴다. 장수로 정하면 겹쳐 받은 것은 mergeMedia 가 걸러낸다.
+  */
+  const loadingMoreRef = useRef(false);
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || !hasMore) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setMoreError(false);
+    try {
+      const page = await listMyMediaPage(Math.floor(items.length / PAGE_SIZE), PAGE_SIZE);
+      const merged = mergeMedia(items, page.items);
+      setItems(merged);
+      // 새로 붙은 것이 없으면 서버와 장수가 어긋난 것이다. 받은 데서 멈춘다 — 같은 페이지를 끝없이 부르지 않게.
+      setTotal(merged.length === items.length ? merged.length : page.total);
+    } catch (loadError) {
+      console.error(loadError);
+      setMoreError(true);
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [hasMore, items]);
+
+  /*
+    더 받아야 하는 때.
+    - 달력: 그 달 사진만 받는 방법이 아직 없어 끝까지 받는다(BE 에 month 파라미터를 부탁해 둠).
+    - `?photo=`·`#media-` 로 들어왔는데 그 사진이 아직 안 왔다.
+    - 크게 보며 가장 오래된 받은 사진에 닿았다 — 앞 사진을 미리 받아 둔다.
+    실패하면 저절로 다시 부르지 않는다(아래 「다시 불러오기」).
+  */
+  const hashMediaId = typeof window === "undefined" ? null : window.location.hash.match(/^#media-(\d+)$/)?.[1];
+  const needMore =
+    view === "calendar" ||
+    (photoId !== null && !items.some((item) => item.mediaId === photoId)) ||
+    (hashMediaId != null && !items.some((item) => String(item.mediaId) === hashMediaId)) ||
+    (photoId !== null && photoDay === null && items[items.length - 1]?.mediaId === photoId);
+  useEffect(() => {
+    if (!needMore || !hasMore || moreError || loadingMore) return;
+    // 비동기 IIFE 로 감싼다 — 이펙트 본문에서 곧바로 setState 하는 모양이면 react-hooks/set-state-in-effect 가 잡는다.
+    void (async () => {
+      await loadMore();
+    })();
+  }, [needMore, hasMore, moreError, loadingMore, loadMore]);
+
+  // 그리드 끝이 보이기 조금 전에 다음 페이지를 부른다.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || moreError || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, moreError, loadMore, view]);
 
   const groups = useMemo(() => groupByMonth(items), [items]);
 
@@ -494,8 +573,8 @@ export default function HistoryPage() {
   /**
    * 사진 삭제.
    *
-   * 서버가 지운 뒤 목록에서도 뺀다. 다시 불러오지 않고 손으로 빼는 이유는, 전체 재조회가
-   * 페이지를 순회하는 비싼 호출이라(listMyMedia) 한 장 지우자고 치를 값이 아니어서다.
+   * 서버가 지운 뒤 목록에서도 뺀다. 다시 불러오지 않고 손으로 빼는 이유는, 재조회하면 내려 받아 둔
+   * 페이지들을 다시 받아야 해서 한 장 지우자고 치를 값이 아니어서다. 전체 장수(total)도 하나 줄인다.
    *
    * 404 를 실패로 보여 주지 않는다 — 이미 없는 사진을 지우려 한 것이고, 사용자가 원한
    * 상태(목록에 없음)는 이미 이뤄졌다. 화면에서만 빼면 된다.
@@ -512,6 +591,7 @@ export default function HistoryPage() {
       setItems((current) =>
         current.filter((currentItem) => currentItem.mediaId !== item.mediaId),
       );
+      setTotal((current) => Math.max(0, current - 1));
       setDeleteTarget(null);
       closeIfViewing();
       setFeedback({ kind: "ok", text: "사진을 지웠어요." });
@@ -539,6 +619,7 @@ export default function HistoryPage() {
         setItems((current) =>
           current.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         );
+        setTotal((current) => Math.max(0, current - 1));
         setDeleteTarget(null);
         closeIfViewing();
         setFeedback({ kind: "ok", text: "이미 지워진 사진이에요." });
@@ -686,6 +767,26 @@ export default function HistoryPage() {
                 </div>
               </section>
             ))}
+            {hasMore ? (
+              <div ref={sentinelRef} className="flex min-h-11 items-center justify-center">
+                {moreError ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreError(false);
+                      void loadMore();
+                    }}
+                    className="hc-button-secondary h-11 rounded-full border px-5 text-[13px] font-semibold"
+                  >
+                    다시 불러오기
+                  </button>
+                ) : (
+                  <span className="text-[12px] text-(--hc-muted)">
+                    {loadingMore ? "더 불러오는 중이에요." : ""}
+                  </span>
+                )}
+              </div>
+            ) : null}
           </div>
         )}
       </div>
@@ -700,6 +801,8 @@ export default function HistoryPage() {
         <HistoryPhotoViewer
           items={viewerItems}
           index={photoIndex}
+          // 그리드에서 열었으면 아직 안 받은 오래된 사진까지 센다 — 「3 / 10」이 몇 번째로 남긴 기록인지 맞게.
+          total={photoDay === null ? Math.max(total, viewerItems.length) : undefined}
           notice={feedback}
           downloading={downloadingId === photoId}
           covered={Boolean(renameTarget || deleteTarget || shareTarget)}

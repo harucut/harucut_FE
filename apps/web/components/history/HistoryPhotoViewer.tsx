@@ -89,6 +89,8 @@ type Props = {
   /** 찍은 순서(오래된 것 먼저 — 최근 것이 뒷번호). 달력에서 열었으면 그날 사진만. 옆으로 넘기면 이 순서를 따른다. */
   items: UserMedia[];
   index: number;
+  /** 전체 장수. 아직 안 받은 오래된 사진이 있으면 items 보다 많다. 없으면 items 길이를 쓴다. */
+  total?: number;
   notice: HistoryNoticeValue | null;
   downloading: boolean;
   /** 이름 바꾸기·지우기·공유 창이 위에 떠 있다. 그동안 화살표 키로 사진을 넘기지 않는다(입력칸의 커서 이동이다). */
@@ -114,6 +116,7 @@ type Props = {
 export function HistoryPhotoViewer({
   items,
   index,
+  total,
   notice,
   downloading,
   covered,
@@ -207,7 +210,7 @@ export function HistoryPhotoViewer({
             <ChevronLeft aria-hidden className="size-4.5" />
           </button>
           <p className="font-mono text-[13px] tabular-nums text-(--hc-muted)">
-            {index + 1} / {items.length}
+            {(total ?? items.length) - (items.length - 1 - index)} / {total ?? items.length}
           </p>
           <span aria-hidden className="size-11" />
         </header>

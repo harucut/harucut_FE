@@ -34,6 +34,24 @@ export async function listRecentMedia(limit = 4) {
   return list.slice(0, limit).map(normalizeMedia);
 }
 
+/**
+ * 기록 한 페이지. 최신순(서버 고정), page 는 0부터.
+ *
+ * 기록 화면은 이걸로 조금씩 받는다(2026-12-04 「기록 그리드를 나눠 받기」). 예전에는 `listMyMedia()` 로
+ * 보관함 전체를 받은 뒤에야 첫 장을 그렸다. `total` 은 서버의 totalElements — 다 받았는지는 받은 장수와 비교한다
+ * (지운 뒤에도 맞게, 페이지 번호가 아니라 장수로 본다).
+ */
+export async function listMyMediaPage(page: number, size: number) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const res = await clientApi.get<
+    ApiEnvelope<{ content?: UserMedia[]; totalElements?: number } | UserMedia[] | null>
+  >(`/api/client/user/media?${params.toString()}`);
+  const data = res.data.data;
+  if (Array.isArray(data)) return { items: data.map(normalizeMedia), total: data.length };
+  const items = (data?.content ?? []).map(normalizeMedia);
+  return { items, total: data?.totalElements ?? page * size + items.length };
+}
+
 export async function listMyMedia() {
   // 백엔드 GET /api/auth/user/media는 page(0부터)/size(기본 10) 기반 페이지네이션이라
   // 모든 페이지를 순회해 전체 미디어를 모은다. (이전엔 첫 페이지 10개 외 항목이 누락됐다)
