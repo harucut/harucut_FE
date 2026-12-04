@@ -728,6 +728,57 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByRole("button", { name: /^경89 / })).toBeInTheDocument();
   });
 
+  it("서버가 지운 뒤 DELETE 응답보다 다음 페이지 응답이 먼저 와도, 경계의 한 장을 빠뜨리지 않는다", async () => {
+    const ninety = Array.from({ length: 90 }, (_, index) => ({
+      ...many[0],
+      mediaId: 900 + index,
+      displayName: `순${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = ninety;
+    let holdPage: (() => void) | null = null;
+    let holdDelete: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number) => {
+      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      if (page === 1 && holdPage === null) return new Promise((resolve) => (holdPage = () => resolve(answer())));
+      return Promise.resolve(answer());
+    });
+    // 서버는 곧바로 지우지만 DELETE 응답은 늦게 온다.
+    mockDeleteMedia.mockImplementation(() => {
+      server = ninety.slice(1);
+      return new Promise<void>((resolve) => (holdDelete = () => resolve()));
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^순0 / }));
+    const viewer = screen.getByRole("dialog", { name: "순0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    // 다음 페이지 응답이 먼저, DELETE 응답이 나중에 온다.
+    await act(async () => {
+      holdPage?.();
+    });
+    await act(async () => {
+      holdDelete?.();
+    });
+    for (let round = 0; round < 5; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    expect(screen.getByRole("button", { name: /^순30 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^순89 / })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^순0 / })).not.toBeInTheDocument();
+  });
+
   it("크게 보다 앞 사진을 못 받으면 보기 화면 안에서 다시 부른다", async () => {
     render(<HistoryPage />);
     await act(async () => {});
