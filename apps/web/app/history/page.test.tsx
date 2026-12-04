@@ -640,6 +640,50 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
   });
 
+  it("다음 페이지를 받는 동안 지우면 다음 자리를 당긴다 — 한 장도 건너뛰지 않는다", async () => {
+    const ninety = Array.from({ length: 90 }, (_, index) => ({
+      ...many[0],
+      mediaId: 700 + index,
+      displayName: `구${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = ninety;
+    let hold: ((value: unknown) => void) | null = null;
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => {
+      const answer = { items: server.slice(page * size, page * size + size), total: server.length };
+      if (page === 1 && hold === null) return new Promise((resolve) => (hold = () => resolve(answer)));
+      return answer;
+    });
+    mockDeleteMedia.mockResolvedValue(undefined);
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    // 31~60번째를 받는 중에 첫 사진을 지운다(서버에서도 빠진다). 응답은 지우기 전 모습이다.
+    fireEvent.click(screen.getByRole("button", { name: /^구0 / }));
+    const viewer = screen.getByRole("dialog", { name: "구0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    server = ninety.slice(1);
+    await act(async () => {
+      hold?.(undefined);
+    });
+    for (let round = 0; round < 4; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    // 61번째(구60)도, 마지막(구89)도 있다.
+    expect(screen.getByRole("button", { name: /^구60 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^구89 / })).toBeInTheDocument();
+  });
+
   it("크게 보다 앞 사진을 못 받으면 보기 화면 안에서 다시 부른다", async () => {
     render(<HistoryPage />);
     await act(async () => {});

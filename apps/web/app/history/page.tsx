@@ -415,6 +415,8 @@ export default function HistoryPage() {
     사진이 되살아나고 이름이 되돌아간다(Codex CLI 리뷰 #650). 응답을 붙이기 전에 이것으로 고친다.
   */
   const deletedIdsRef = useRef(new Set<number>());
+  // 지운 장수(누적). 페이지를 받는 동안 지운 만큼 다음 자리를 당긴다 — 한 장을 건너뛰느니 한 장을 겹쳐 받는다.
+  const deleteCountRef = useRef(0);
   const renamedRef = useRef(new Map<number, string>());
   const reconcile = useCallback(
     (list: UserMedia[]) =>
@@ -433,12 +435,14 @@ export default function HistoryPage() {
     setMoreError(false);
     try {
       const pageIndex = Math.floor(serverOffset / PAGE_SIZE);
+      const deletesBefore = deleteCountRef.current;
       const page = await listMyMediaPage(pageIndex, PAGE_SIZE);
+      const deletedMeanwhile = deleteCountRef.current - deletesBefore;
       const incoming = reconcile(page.items);
       // 지금 목록에 붙인다(요청 전 목록이 아니라) — 받는 동안의 지우기·이름 바꾸기를 지키려고.
       setItems((current) => mergeMedia(current, incoming));
       // 빈 페이지면 끝이다 — 서버 전체 장수가 어긋나 있어도 같은 자리를 끝없이 부르지 않게.
-      const nextOffset = pageIndex * PAGE_SIZE + page.items.length;
+      const nextOffset = Math.max(0, pageIndex * PAGE_SIZE + page.items.length - deletedMeanwhile);
       setServerOffset(nextOffset);
       setTotal(page.items.length === 0 ? nextOffset : page.total);
     } catch (loadError) {
@@ -685,6 +689,7 @@ export default function HistoryPage() {
     try {
       await deleteMedia(item.mediaId);
       deletedIdsRef.current.add(item.mediaId);
+      deleteCountRef.current += 1;
       updateMedia((list) =>
         list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
       );
@@ -715,6 +720,7 @@ export default function HistoryPage() {
       const { status } = getApiErrorDetails(error_);
       if (status === 404) {
         deletedIdsRef.current.add(item.mediaId);
+        deleteCountRef.current += 1;
         updateMedia((list) =>
           list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         );
