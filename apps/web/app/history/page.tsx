@@ -632,8 +632,9 @@ export default function HistoryPage() {
   const activeMonth = activeMonthFor(monthCursor, items);
 
   /*
-    크게 볼 때 넘겨 보는 목록. 찍은 순서대로 — 최근 것이 뒷번호다(2026-12-03 「최근에 찍은게 뒷번호여야」).
-    목록 화면은 최신이 앞이지만, 보기 화면의 「3 / 10」은 몇 번째로 남긴 기록인지로 읽힌다.
+    크게 볼 때 넘겨 보는 목록. 목록 화면과 같은 순서(최신 먼저)라 다음 장(왼쪽으로 밀기·오른쪽 화살표)이 더 오래된
+    사진이다(2026-12-04 「최신꺼면 … 그래도 오른쪽으로 넘기게 하는게 맞지않을까」). 번호는 그대로 몇 번째로 남긴
+    기록인지 — 최근 것이 뒷번호다(2026-12-03 「최근에 찍은게 뒷번호여야」). 그래서 넘길수록 번호가 줄어든다.
     달력에서 열었으면 그날 사진만 넘긴다.
   */
   const viewerItems = useMemo(() => {
@@ -644,7 +645,7 @@ export default function HistoryPage() {
       : photoDay
         ? (Array.isArray(monthList) ? monthList : []).filter((item) => dayKey(item) === photoDay)
         : items;
-    return [...scoped].reverse();
+    return scoped;
   }, [items, photoDay, monthMedia, viewFromSearch, searchItems]);
 
   // 없는 사진(지워졌거나 아직 목록이 안 왔다)을 가리키면 보기 화면을 그리지 않는다.
@@ -1061,10 +1062,10 @@ export default function HistoryPage() {
           }
           onRetryOlder={
             viewFromSearch
-              ? search.moreError && photoIndex === 0
+              ? search.moreError && photoIndex === viewerItems.length - 1
                 ? search.retryMore
                 : undefined
-              : photoDay === null && moreError && photoIndex === 0
+              : photoDay === null && moreError && photoIndex === viewerItems.length - 1
                 ? () => {
                     setMoreError(false);
                     void loadMore();
@@ -1459,8 +1460,11 @@ function CalendarView({
             );
           }
 
-          // 목록은 최신이 앞이다. 칸에는 그날 첫 장을 깔고, 누르면 그 장(1번)부터 그날 사진만 넘겨 본다.
-          const first = list[list.length - 1];
+          /*
+            목록은 최신이 앞이다. 칸에는 그날 가장 최근 장을 깔고, 누르면 그 장부터 그날 사진만 넘겨 본다 — 그리드와 같이
+            다음 장(왼쪽으로 밀기)이 더 오래된 사진이다(2026-12-04 넘기는 방향).
+          */
+          const first = list[0];
           const cover = getUserMediaPreviewUrl(first);
           const dayParam = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           return (

@@ -86,13 +86,16 @@ function ViewerPhoto({ item, title }: { item: UserMedia; title: string }) {
 }
 
 type Props = {
-  /** 찍은 순서(오래된 것 먼저 — 최근 것이 뒷번호). 달력에서 열었으면 그날 사진만. 옆으로 넘기면 이 순서를 따른다. */
+  /**
+   * 목록 화면과 같은 순서(최신 먼저). 다음 장이 더 오래된 사진이다. 번호는 몇 번째로 남긴 기록인지라 최신이 가장 크다.
+   * 달력에서 열었으면 그날 사진만. 옆으로 넘기면 이 순서를 따른다.
+   */
   items: UserMedia[];
   index: number;
   /** 전체 장수. 아직 안 받은 오래된 사진이 있으면 items 보다 많다. 없으면 items 길이를 쓴다. */
   total?: number;
   /**
-   * 앞(더 오래된) 사진을 받다가 실패했다. 그리드 끝의 「다시 불러오기」는 이 화면에 가려 보이지 않으니 여기서도
+   * 지난(더 오래된) 사진을 받다가 실패했다. 그리드 끝의 「다시 불러오기」는 이 화면에 가려 보이지 않으니 여기서도
    * 다시 부를 수 있게 한다(Codex CLI 리뷰 #650). 없으면 그리지 않는다.
    */
   onRetryOlder?: () => void;
@@ -216,7 +219,7 @@ export function HistoryPhotoViewer({
             <ChevronLeft aria-hidden className="size-4.5" />
           </button>
           <p className="font-mono text-[13px] tabular-nums text-(--hc-muted)">
-            {(total ?? items.length) - (items.length - 1 - index)} / {total ?? items.length}
+            {(total ?? items.length) - index} / {total ?? items.length}
           </p>
           <span aria-hidden className="size-11" />
         </header>
@@ -262,7 +265,7 @@ export function HistoryPhotoViewer({
           {notice ? <HistoryNotice notice={notice} /> : null}
           {onRetryOlder ? (
             <p role="alert" className="flex items-center justify-between gap-3 text-[13px] text-(--hc-danger)">
-              앞 사진을 불러오지 못했어요.
+              지난 사진을 불러오지 못했어요.
               <button type="button" onClick={onRetryOlder} className="h-11 shrink-0 font-semibold underline underline-offset-4">
                 다시 불러오기
               </button>

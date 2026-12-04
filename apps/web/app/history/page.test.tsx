@@ -471,19 +471,36 @@ describe("기록을 크게 보는 화면", () => {
     fireEvent.click(screen.getByRole("button", { name: CARD }));
     const pushedLength = window.history.length;
 
-    // 목록은 최신이 앞이지만, 보기 화면은 찍은 순서다 — 가장 최근 기록이 마지막 번호.
+    // 보기 화면도 목록처럼 최신이 앞이라 다음 장이 지난 사진이다. 번호는 몇 번째로 남긴 기록인지 — 최근 것이 뒷번호.
     let viewer = screen.getByRole("dialog", { name: "바다에서" });
     expect(within(viewer).getByText("2 / 2")).toBeInTheDocument();
-    expect(within(viewer).getByRole("button", { name: "다음 사진" })).toBeDisabled();
+    expect(within(viewer).getByRole("button", { name: "이전 사진" })).toBeDisabled();
 
-    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    fireEvent.keyDown(document, { key: "ArrowRight" });
     viewer = screen.getByRole("dialog", { name: "산에서" });
     expect(within(viewer).getByText("1 / 2")).toBeInTheDocument();
+    expect(within(viewer).getByRole("button", { name: "다음 사진" })).toBeDisabled();
     expect(window.location.search).toBe("?photo=6");
     expect(window.history.length).toBe(pushedLength);
 
-    fireEvent.click(within(viewer).getByRole("button", { name: "다음 사진" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "이전 사진" }));
     expect(screen.getByRole("dialog", { name: "바다에서" })).toBeInTheDocument();
+  });
+
+  it("최신 사진에서 손가락을 왼쪽으로 밀면 지난 사진이 나온다", async () => {
+    mockListMyMedia.mockResolvedValue([ITEM, OLDER]);
+    await renderHistory();
+    fireEvent.click(screen.getByRole("button", { name: CARD }));
+    const photo = screen.getByRole("dialog", { name: "바다에서" }).querySelector(".touch-pan-y");
+    if (!photo) throw new Error("swipe area missing");
+
+    // jsdom 의 포인터 이벤트에는 좌표·pointerId 가 실리지 않는다 — 마우스 이벤트에 pointerId 를 붙여 보낸다.
+    const pointer = (type: string, clientX: number) =>
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1 });
+    fireEvent(photo, pointer("pointerdown", 300));
+    fireEvent(photo, pointer("pointerup", 120));
+
+    expect(screen.getByRole("dialog", { name: "산에서" })).toBeInTheDocument();
   });
 
   it("?photo= 주소로 들어오면 목록이 온 뒤 그 사진을 열고, 닫을 때는 주소만 지운다", async () => {
@@ -510,7 +527,7 @@ describe("기록을 크게 보는 화면", () => {
     expect(screen.getByRole("dialog", { name: "바다에서" })).toBeInTheDocument();
   });
 
-  it("달력에서 기록 있는 날을 누르면 그날 사진만, 첫 장부터 크게 본다", async () => {
+  it("달력에서 기록 있는 날을 누르면 그날 사진만, 가장 최근 장부터 크게 본다", async () => {
     const SAME_DAY_LATER = { ...ITEM, mediaId: 8, displayName: "저녁에", createdAt: "2026-08-14T20:00:00" };
     mockListMyMedia.mockResolvedValue([SAME_DAY_LATER, ITEM, OLDER]);
     await renderHistory();
@@ -522,16 +539,17 @@ describe("기록을 크게 보는 화면", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "8월 15일 기록 2컷" }));
 
-    // 다른 날(산에서)은 넘겨 볼 목록에 없다.
-    let viewer = screen.getByRole("dialog", { name: "바다에서" });
-    expect(within(viewer).getByText("1 / 2")).toBeInTheDocument();
-    expect(window.location.search).toBe("?photo=7&day=2026-08-15");
+    // 다른 날(산에서)은 넘겨 볼 목록에 없다. 다음 장(오른쪽)이 그날의 더 이른 사진이다.
+    let viewer = screen.getByRole("dialog", { name: "저녁에" });
+    expect(within(viewer).getByText("2 / 2")).toBeInTheDocument();
+    expect(within(viewer).getByRole("button", { name: "이전 사진" })).toBeDisabled();
+    expect(window.location.search).toBe("?photo=8&day=2026-08-15");
 
     fireEvent.keyDown(document, { key: "ArrowRight" });
-    viewer = screen.getByRole("dialog", { name: "저녁에" });
-    expect(within(viewer).getByText("2 / 2")).toBeInTheDocument();
+    viewer = screen.getByRole("dialog", { name: "바다에서" });
+    expect(within(viewer).getByText("1 / 2")).toBeInTheDocument();
     expect(within(viewer).getByRole("button", { name: "다음 사진" })).toBeDisabled();
-    expect(window.location.search).toBe("?photo=8&day=2026-08-15");
+    expect(window.location.search).toBe("?photo=7&day=2026-08-15");
   });
 
 });
@@ -789,14 +807,14 @@ describe("기록을 나눠 받는다", () => {
     });
     await act(async () => {});
     const viewer = screen.getByRole("dialog", { name: "기록29" });
-    expect(within(viewer).getByText("앞 사진을 불러오지 못했어요.")).toBeInTheDocument();
+    expect(within(viewer).getByText("지난 사진을 불러오지 못했어요.")).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(within(viewer).getByRole("button", { name: "다시 불러오기" }));
     });
     await act(async () => {});
     expect(within(screen.getByRole("dialog", { name: "기록29" })).getByText("2 / 31")).toBeInTheDocument();
-    expect(screen.queryByText("앞 사진을 불러오지 못했어요.")).not.toBeInTheDocument();
+    expect(screen.queryByText("지난 사진을 불러오지 못했어요.")).not.toBeInTheDocument();
   });
 
   it("날짜가 붙은 사진 주소로 들어와 그 달을 못 받으면 그리드에서도 말하고 다시 부른다", async () => {
