@@ -21,6 +21,7 @@ import HistoryPage from "@/app/history/page";
 import { sentenceText } from "@/tests/sentenceText";
 
 const mockListMyMedia = jest.fn();
+const mockListMyMediaOfMonth = jest.fn();
 const mockGetMyUserInfo = jest.fn();
 const mockDeleteMedia = jest.fn();
 const mockGetMediaDownloadUrl = jest.fn();
@@ -34,7 +35,12 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/lib/userMediaApi", () => ({
-  listMyMedia: (...args: unknown[]) => mockListMyMedia(...args),
+  // 화면은 페이지로 받는다. 기존 시험은 한 페이지에 다 들어오는 목록으로 본다.
+  listMyMediaOfMonth: (...args: unknown[]) => mockListMyMediaOfMonth(...args),
+  listMyMediaPage: async (...args: unknown[]) => {
+    const result = (await mockListMyMedia(...args)) as unknown[] | { items: unknown[]; total: number };
+    return Array.isArray(result) ? { items: result, total: result.length } : result;
+  },
   deleteMedia: (...args: unknown[]) => mockDeleteMedia(...args),
   getMediaDownloadUrl: (...args: unknown[]) => mockGetMediaDownloadUrl(...args),
   updateMediaDisplayName: jest.fn(),
@@ -180,6 +186,12 @@ beforeEach(() => {
   // 크게 보는 사진은 주소(?photo=)에 남는다. 앞 테스트의 주소로 시작하지 않게 되돌린다.
   window.history.replaceState(null, "", "/history");
   mockListMyMedia.mockResolvedValue([ITEM]);
+  // 달력의 한 달 조회 — 기본은 같은 목록에서 그 달 것만 고른다.
+  mockListMyMediaOfMonth.mockImplementation(async (month: string) => {
+    const result = (await mockListMyMedia(0, 1000)) as Array<{ createdAt: string }> | { items: Array<{ createdAt: string }> };
+    const list = Array.isArray(result) ? result : result.items;
+    return list.filter((item) => item.createdAt.startsWith(month));
+  });
   mockGetMyUserInfo.mockResolvedValue({ planTier: "BASIC" });
   mockGetImageUrlByKey.mockResolvedValue("https://cdn.example.com/media/7.png");
   mockGetMediaDownloadUrl.mockResolvedValue(
@@ -502,7 +514,11 @@ describe("기록을 크게 보는 화면", () => {
     const SAME_DAY_LATER = { ...ITEM, mediaId: 8, displayName: "저녁에", createdAt: "2026-08-14T20:00:00" };
     mockListMyMedia.mockResolvedValue([SAME_DAY_LATER, ITEM, OLDER]);
     await renderHistory();
-    fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    // 달력은 그 달을 따로 받는다 — 받은 뒤에 칸이 채워진다.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
 
     fireEvent.click(screen.getByRole("button", { name: "8월 15일 기록 2컷" }));
 
@@ -518,4 +534,319 @@ describe("기록을 크게 보는 화면", () => {
     expect(window.location.search).toBe("?photo=8&day=2026-08-15");
   });
 
+});
+
+describe("기록을 나눠 받는다", () => {
+  /** 최신이 0번. 30장이 한 페이지(page.tsx 의 PAGE_SIZE). */
+  const many = Array.from({ length: 31 }, (_, index) => ({
+    mediaId: 100 + index,
+    s3Key: `media/${100 + index}.png`,
+    displayName: `기록${index}`,
+    createdAt: new Date(Date.UTC(2026, 7, 31, 0, 0) - index * 3_600_000).toISOString(),
+  }));
+  const pages = (page: number, size: number) => ({
+    items: many.slice(page * size, page * size + size),
+    total: many.length,
+  });
+
+  let observed: IntersectionObserverCallback | null = null;
+  beforeEach(() => {
+    observed = null;
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => pages(page, size));
+    mockListMyMediaOfMonth.mockImplementation(async (month: string) =>
+      many.filter((item) => item.createdAt.startsWith(month)),
+    );
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        observed = callback;
+      }
+      observe() {}
+      disconnect() {}
+    };
+  });
+  afterEach(() => {
+    delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  it("처음에는 30장만 받고, 끝에 닿으면 다음 페이지를 붙인다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    expect(mockListMyMedia).toHaveBeenCalledTimes(1);
+    expect(mockListMyMedia).toHaveBeenCalledWith(0, 30);
+    expect(screen.queryByRole("button", { name: /^기록30 / })).not.toBeInTheDocument();
+
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    expect(mockListMyMedia).toHaveBeenLastCalledWith(1, 30);
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^기록0 / })).toBeInTheDocument();
+  });
+
+  it("받는 사이 다른 기기에서 새 사진이 생겨도 남은 기록을 끝까지 받는다", async () => {
+    const hundred = Array.from({ length: 100 }, (_, index) => ({
+      ...many[0],
+      mediaId: 500 + index,
+      displayName: `옛${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = hundred;
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => ({
+      items: server.slice(page * size, page * size + size),
+      total: server.length,
+    }));
+    render(<HistoryPage />);
+    await act(async () => {});
+    // 첫 페이지를 받은 뒤 새 사진 한 장이 맨 앞에 생긴다 — 서버 순서가 한 칸 밀린다.
+    server = [{ ...hundred[0], mediaId: 9999, displayName: "새것", createdAt: "2026-09-01T00:00:00Z" }, ...hundred];
+
+    for (let round = 0; round < 6; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    expect(screen.getByRole("button", { name: /^옛99 / })).toBeInTheDocument();
+    // 같은 페이지를 되풀이하지 않고 앞으로 나아간다(뒤의 호출은 이 시험이 끊긴 감시자를 계속 부른 것이다).
+    expect(mockListMyMedia.mock.calls.slice(0, 4).map(([page]) => page)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("다음 페이지를 받는 동안 지운 사진은 늦게 온 응답으로 되살아나지 않는다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    let resolvePage: (value: unknown) => void = () => {};
+    mockListMyMedia.mockImplementationOnce(() => new Promise((resolve) => (resolvePage = resolve)));
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    // 받는 중에 기록0 을 지운다.
+    mockDeleteMedia.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
+    const viewer = screen.getByRole("dialog", { name: "기록0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    expect(screen.queryByRole("button", { name: /^기록0 / })).not.toBeInTheDocument();
+
+    // 늦게 온 응답은 지우기 전 서버 모습(기록0 포함)이다.
+    await act(async () => {
+      resolvePage({ items: [many[0], ...many.slice(29)], total: 31 });
+    });
+    expect(screen.queryByRole("button", { name: /^기록0 / })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+  });
+
+  it("다음 페이지를 받는 동안 지우면 다음 자리를 당긴다 — 한 장도 건너뛰지 않는다", async () => {
+    const ninety = Array.from({ length: 90 }, (_, index) => ({
+      ...many[0],
+      mediaId: 700 + index,
+      displayName: `구${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = ninety;
+    let hold: ((value: unknown) => void) | null = null;
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => {
+      const answer = { items: server.slice(page * size, page * size + size), total: server.length };
+      if (page === 1 && hold === null) return new Promise((resolve) => (hold = () => resolve(answer)));
+      return answer;
+    });
+    mockDeleteMedia.mockResolvedValue(undefined);
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    // 31~60번째를 받는 중에 첫 사진을 지운다(서버에서도 빠진다). 응답은 지우기 전 모습이다.
+    fireEvent.click(screen.getByRole("button", { name: /^구0 / }));
+    const viewer = screen.getByRole("dialog", { name: "구0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    server = ninety.slice(1);
+    await act(async () => {
+      hold?.(undefined);
+    });
+    for (let round = 0; round < 4; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    // 61번째(구60)도, 마지막(구89)도 있다.
+    expect(screen.getByRole("button", { name: /^구60 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^구89 / })).toBeInTheDocument();
+  });
+
+  it("받는 동안 지웠고 서버가 지운 뒤 목록으로 답해도, 경계의 한 장을 빠뜨리지 않는다", async () => {
+    const ninety = Array.from({ length: 90 }, (_, index) => ({
+      ...many[0],
+      mediaId: 800 + index,
+      displayName: `경${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = ninety;
+    let hold: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number) => {
+      // 응답은 풀려날 때의 서버 모습으로 만든다 — 지운 뒤 목록이다.
+      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      if (page === 1 && hold === null) return new Promise((resolve) => (hold = () => resolve(answer())));
+      return Promise.resolve(answer());
+    });
+    mockDeleteMedia.mockResolvedValue(undefined);
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^경0 / }));
+    const viewer = screen.getByRole("dialog", { name: "경0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    server = ninety.slice(1);
+    await act(async () => {
+      hold?.();
+    });
+    for (let round = 0; round < 5; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    // 경계의 31번째(경30)가 빠지지 않는다.
+    expect(screen.getByRole("button", { name: /^경30 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^경89 / })).toBeInTheDocument();
+  });
+
+  it("크게 보다 앞 사진을 못 받으면 보기 화면 안에서 다시 부른다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    mockListMyMedia.mockRejectedValueOnce(new Error("network"));
+    // 받은 것 중 가장 오래된 사진(기록29)을 열면 앞 사진을 미리 받는다 — 그게 실패한다.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^기록29 / }));
+    });
+    await act(async () => {});
+    const viewer = screen.getByRole("dialog", { name: "기록29" });
+    expect(within(viewer).getByText("앞 사진을 불러오지 못했어요.")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(viewer).getByRole("button", { name: "다시 불러오기" }));
+    });
+    await act(async () => {});
+    expect(within(screen.getByRole("dialog", { name: "기록29" })).getByText("2 / 31")).toBeInTheDocument();
+    expect(screen.queryByText("앞 사진을 불러오지 못했어요.")).not.toBeInTheDocument();
+  });
+
+  it("날짜가 붙은 사진 주소로 들어와 그 달을 못 받으면 그리드에서도 말하고 다시 부른다", async () => {
+    window.history.replaceState(null, "", "/history?photo=100&day=2026-08-31");
+    mockListMyMediaOfMonth.mockRejectedValueOnce(new Error("network"));
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.getByText("사진을 불러오지 못했어요.")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("dialog", { name: "기록0" })).toBeInTheDocument();
+  });
+
+  it("주소에 남은 지난 사진의 달이 달력을 붙잡지 않는다", async () => {
+    window.history.replaceState(null, "", "/history?photo=999&day=2026-07-14");
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledWith("2026-07");
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledWith("2026-08");
+    expect(screen.getByText(/이번 달 \d+컷/)).toBeInTheDocument();
+  });
+
+  it("다음 페이지가 실패하면 저절로 다시 부르지 않고 「다시 불러오기」를 둔다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    mockListMyMedia.mockRejectedValueOnce(new Error("network"));
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+    expect(mockListMyMedia).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    });
+    expect(mockListMyMedia).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+  });
+
+  it("?photo= 의 사진이 첫 페이지에 없으면 찾을 때까지 받고, 번호는 전체에서 센다", async () => {
+    window.history.replaceState(null, "", "/history?photo=130");
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {});
+
+    const viewer = screen.getByRole("dialog", { name: "기록30" });
+    expect(within(viewer).getByText("1 / 31")).toBeInTheDocument();
+  });
+
+  it("그리드에서 연 최근 사진의 번호도 아직 안 받은 사진까지 센다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
+    expect(within(screen.getByRole("dialog", { name: "기록0" })).getByText("31 / 31")).toBeInTheDocument();
+  });
+
+  it("달력은 그리드 페이지를 더 받지 않고 보는 달만 받는다", async () => {
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMedia).toHaveBeenCalledTimes(1);
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledWith("2026-08");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenLastCalledWith("2026-07");
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+
+    // 받아 둔 달로 돌아오면 다시 부르지 않는다.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+    });
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+  });
+
+  it("그 달을 못 받으면 「다시 불러오기」로 다시 부른다", async () => {
+    mockListMyMediaOfMonth.mockRejectedValueOnce(new Error("network"));
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/이번 달 \d+컷/)).toBeInTheDocument();
+  });
 });

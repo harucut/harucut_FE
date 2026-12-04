@@ -29,10 +29,6 @@ jest.mock("@/lib/userApi", () => ({
 jest.mock("@/constants/company", () => ({ ...jest.requireActual("@/constants/company"), PRICING_VISIBLE: true }));
 jest.mock("@/lib/userMediaApi", () => ({ listMyMedia: jest.fn(async () => []) }));
 jest.mock("@/lib/remoteFrameApi", () => ({ listMyFrames: jest.fn(async () => []) }));
-jest.mock("@/lib/couponApi", () => ({
-  listMyCoupons: jest.fn(async () => []),
-  redeemCoupon: jest.fn(),
-}));
 
 // 화면 껍데기와 곁다리 패널은 이 테스트가 보는 것과 무관하고, 각자 자기 조회를 돈다.
 jest.mock("@/components/layout/AppNav", () => ({ AppNav: () => null }));
@@ -96,7 +92,7 @@ describe("마이페이지 요금제 표시", () => {
     const { sub, body } = await renderWithPlanTier("STUDIO");
 
     expect(sub.textContent).not.toContain("무료");
-    // 서버가 준 등급을 그대로 적는다 — 쿠폰 안내(handleRedeemCoupon)와 같은 처리다.
+    // 서버가 준 등급을 그대로 적는다.
     expect(sub.textContent).toBe("STUDIO");
     expect(body.textContent).toContain("STUDIO");
   });
@@ -220,12 +216,17 @@ describe("정지 계정", () => {
   쉽게 확인할 수 있게 공개하라는 것이 개인정보 보호법의 요구다. 이용이 제한된 계정에도 같은 줄이 있다.
 */
 describe("약관 및 정책", () => {
-  it("이용약관과 개인정보처리방침으로 가는 줄이 있다", async () => {
+  it("맨 아래 「약관 및 정책」 한 줄이 그 페이지를 연다", async () => {
     await renderWithPlanTier("BASIC");
 
-    const policies = screen.getByRole("navigation", { name: "약관 및 정책" });
-    expect(within(policies).getByRole("link", { name: "서비스 이용약관" })).toHaveAttribute("href", "/terms");
-    expect(within(policies).getByRole("link", { name: "개인정보처리방침" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "약관 및 정책" })).toHaveAttribute("href", "/mypage/policies");
+    expect(screen.queryByRole("link", { name: "서비스 이용약관" })).not.toBeInTheDocument();
+  });
+
+  it("알림 칸은 앱 밖(브라우저)에서는 없다", async () => {
+    await renderWithPlanTier("BASIC");
+
+    expect(document.getElementById("mypage-section-notif")).toBeNull();
   });
 
   it("이용이 제한된 계정도 약관과 개인정보처리방침을 연다", async () => {
@@ -235,5 +236,33 @@ describe("약관 및 정책", () => {
 
     const policies = screen.getByRole("navigation", { name: "약관 및 정책" });
     expect(within(policies).getByRole("link", { name: "개인정보처리방침" })).toHaveAttribute("href", "/privacy");
+  });
+});
+
+describe("프로필과 계정 (2026-12-04 — 「계정 정보」 칸 없음)", () => {
+  async function renderUser(user: Partial<UserInfo>) {
+    mockGetMyUserInfo.mockResolvedValue({ ...BASE_USER, planTier: "BASIC", ...user } as unknown as UserInfo);
+    render(<MyPage />);
+    await act(async () => {});
+  }
+
+  it("닉네임은 이름 옆 연필로 고치고, 이메일은 보여 주지 않는다", async () => {
+    await renderUser({});
+
+    expect(screen.queryByText("me@harucut.test")).not.toBeInTheDocument();
+    expect(screen.queryByText("계정 정보")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "닉네임 바꾸기" }));
+    expect(screen.getByRole("dialog", { name: "닉네임 바꾸기" })).toBeInTheDocument();
+  });
+
+  it("비밀번호 변경은 이메일 가입 계정에만 한 줄로 있다", async () => {
+    await renderUser({});
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 변경" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("소셜 계정에는 비밀번호 변경이 없다", async () => {
+    await renderUser({ loginPlatform: "GOOGLE" } as Partial<UserInfo>);
+    expect(screen.queryByRole("button", { name: "비밀번호 변경" })).not.toBeInTheDocument();
   });
 });

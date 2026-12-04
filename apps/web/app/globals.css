@@ -912,6 +912,51 @@ body {
   }
 }
 
+/* 켜고 끄는 스위치(약관 및 정책의 마케팅 수신 — 2026-12-04). input[type=checkbox][role=switch] 에 붙인다.
+   켜짐은 라임 면 + 오른쪽 손잡이, 꺼짐은 회색 면 + 왼쪽 손잡이. 44px 누름 폭은 줄(min-h-14)이 준다. */
+.hc-switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 3rem;
+  height: 1.75rem;
+  margin: 0;
+  border-radius: 9999px;
+  background: var(--hc-muted-soft);
+  cursor: pointer;
+}
+.hc-switch::before {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.hc-switch:checked {
+  background: var(--hc-primary);
+}
+.hc-switch:checked::before {
+  transform: translateX(1.25rem);
+}
+.hc-switch:focus-visible {
+  outline: 2px solid var(--hc-text);
+  outline-offset: 2px;
+}
+.hc-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hc-switch,
+  .hc-switch::before {
+    transition: background-color var(--hc-motion-state) var(--hc-motion-ease), transform var(--hc-motion-state) var(--hc-motion-ease);
+  }
+}
+
 /* 앱 화면(Studio·운영 관리·편집기)의 체크박스·슬라이더는 무채색이다. 한 화면에 체크가 여럿이면 라임이 흩어져 주 동작을 못 찾는다(DESIGN.md 한 화면 한 라임). */
 .hc-page-app {
   accent-color: var(--hc-text);

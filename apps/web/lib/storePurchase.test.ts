@@ -171,16 +171,6 @@ describe("구매 전 안내", () => {
     expect(bridge.nativeStorePurchase).not.toHaveBeenCalled();
   });
 
-  it("쿠폰이면 한 번 확인받고, 확인하면 결제 창을 연다", async () => {
-    mockSub.mockResolvedValue({ planTier: "PRO", status: "GRANTED", source: "COUPON", storeAccountToken: "acct-1" });
-    expect(await buyPlusInApp()).toEqual({ kind: "confirm", message: expect.stringContaining("플러스로 내려가요") });
-    expect(bridge.nativeStorePurchase).not.toHaveBeenCalled();
-
-    bridge.nativeStorePurchase.mockResolvedValue({ ok: false, message: null });
-    expect(await buyPlusInApp({ confirmed: true })).toEqual({ kind: "cancelled" });
-    expect(bridge.nativeStorePurchase).toHaveBeenCalledTimes(1);
-  });
-
   it("같은 스토어 구독이나 무료 등급에는 안내하지 않는다", async () => {
     bridge.nativeStorePurchase.mockResolvedValue({ ok: false, message: null });
     mockSub.mockResolvedValue({ planTier: "PLUS", status: "ACTIVE", source: "APP_STORE", storeAccountToken: "acct-1" });

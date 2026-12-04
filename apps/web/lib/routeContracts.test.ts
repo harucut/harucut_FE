@@ -31,7 +31,8 @@ describe("route protection contract", () => {
       '"/create/:path*"',
       '"/history/:path*"',
       '"/theme/:path*"',
-      '"/mypage"',
+      // 하위 페이지(/mypage/policies)도 받는다. `:path*` 는 0개도 받아 /mypage 자체도 걸린다.
+      '"/mypage/:path*"',
       '"/studio/:path*"',
       '"/admin/:path*"',
     ]) {
@@ -55,6 +56,7 @@ describe("route protection contract", () => {
     expect(isProtectedPath("/theme/sticker")).toBe(true);
     expect(isProtectedPath("/history")).toBe(true);
     expect(isProtectedPath("/mypage")).toBe(true);
+    expect(isProtectedPath("/mypage/policies")).toBe(true);
     expect(isProtectedPath("/studio/events/Ev1")).toBe(true);
     expect(isProtectedPath("/admin")).toBe(true);
   });

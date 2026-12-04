@@ -91,22 +91,6 @@ it("결제 창을 닫으면 아무 안내도 없고, 복원이 실패하면 문�
   expect(mockRestore).toHaveBeenCalledWith({ sync: true });
 });
 
-it("사기 전에 알릴 것이 있으면 결제 창 대신 안내를 보이고, 확인하면 다시 부른다", async () => {
-  shell.native = true;
-  shell.supports = true;
-  mockBuy.mockResolvedValueOnce({ kind: "confirm", message: "쿠폰 혜택이 바뀌어요." });
-  mockBuy.mockResolvedValueOnce({ kind: "cancelled" });
-  render(<StoreBuyButton />);
-
-  fireEvent.click(await screen.findByRole("button", { name: /앱에서 구독하기/ }));
-  expect(await screen.findByText("쿠폰 혜택이 바뀌어요.")).toBeInTheDocument();
-  expect(mockBuy).toHaveBeenLastCalledWith({ confirmed: false });
-
-  fireEvent.click(screen.getByRole("button", { name: "그래도 구독하기" }));
-  await waitFor(() => expect(mockBuy).toHaveBeenLastCalledWith({ confirmed: true }));
-  expect(await screen.findByRole("button", { name: /앱에서 구독하기/ })).toBeInTheDocument();
-});
-
 // 스토어 가격 단계는 웹 가격표와 다를 수 있다(한국 ₩3,900 단계 없음). 앱에서는 카드가 스토어 값을 그대로 보인다.
 it("useStorePlusPrice 는 앱에서 파는 동안 스토어 가격을, 브라우저에서는 null 을 준다", async () => {
   mockProducts.mockResolvedValue({ ok: true, value: [{ productId: "harucut.plus.monthly", displayPrice: "₩4,400", title: "베이직" }] });

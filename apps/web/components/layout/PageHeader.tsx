@@ -61,7 +61,9 @@ export function PageHeader({
 }: Props) {
   return (
     <>
-      {/* 좌우 버튼은 44px 정원이다 — 터치 규칙이 button 만 넓히고 a 는 넓히지 않아 36×44 타원이 됐다. */}
+      {/* 좌우 버튼은 44px 칸이다 — 터치 규칙이 button 만 넓히고 a 는 넓히지 않아 36×44 타원이 됐다.
+          뒤로가기는 테두리·바탕 원 없이 화살표만 둔다(2026-12-04 「배경이랑 동그란 게 꼭 있어야 할까」). 누르는 칸은 그대로 44px 이고,
+          -ml-3 으로 화살표 획을 본문 왼쪽 선에 맞춘다. */}
       {/* 칸을 못박는 이유 — 뒤로가기가 없는 화면(결과)에서도 제목은 가운데 칸에 남아야 한다. */}
       <header className="grid min-h-11 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3">
         {backHref ? (
@@ -70,9 +72,9 @@ export function PageHeader({
             aria-label={backLabel || "뒤로"}
             title={backLabel || "뒤로"}
             onClick={onBackClick}
-            className="hc-button-icon col-start-1 grid h-11 w-11 place-items-center rounded-full border text-(--hc-muted) transition hover:text-(--hc-text)"
+            className="col-start-1 -ml-3 grid h-11 w-11 place-items-center rounded-full text-(--hc-text) transition active:opacity-60"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-6 w-6" />
           </Link>
         ) : null}
 
