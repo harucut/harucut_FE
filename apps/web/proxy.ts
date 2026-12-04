@@ -5,6 +5,9 @@ import {
   GUEST_TRIAL_COOKIE_MAX_AGE,
   PUBLIC_SHOOT_ENTRY,
 } from "@/lib/guestTrialShared";
+import { isUnusableUserStatus } from "@/lib/authUserStatus";
+import { resolveRedirectTarget } from "@/lib/redirect";
+import { accessTokenFromSetCookies, reissueOnEntry } from "@/lib/server/entryReissue";
 import {
   isGuestAllowedPath,
   isBlockedAccountPath,
@@ -29,6 +32,33 @@ function restrictedShootUrl(req: NextRequest) {
   if (frame) url.searchParams.set("frame", frame);
 
   return url;
+}
+
+/** 첫 화면·로그인·가입. 이미 로그인한 사람은 그리지 않고 보낸다. 아래 matcher 와 같은 값을 쓴다. */
+const AUTH_ENTRIES = new Set(["/", "/login", "/signup"]);
+
+function isAuthEntry(pathname: string) {
+  return AUTH_ENTRIES.has(pathname);
+}
+
+/**
+ * 서버가 이 세션을 거부해 다시 로그인하러 온 것인가. 그러면 쿠키를 믿고 건너뛰지 않는다.
+ *
+ * 프록시는 access 의 exp 만 본다(서명은 못 본다). 서버가 거부한 토큰(키 교체 등)이 exp 를 남긴 채 쿠키에 있으면,
+ * 「다시 로그인하기」를 눌러도 로그인 화면이 곧바로 원래 화면으로 돌려보내 다시 로그인할 수 없다(Codex CLI 리뷰 #655).
+ * - reauth=1: 「로그인이 풀렸어요」의 「다시 로그인하기」(components/auth/SessionExpiryBridge.tsx)
+ * - socialError: 소셜 로그인 콜백이 상태 확인에 실패해 돌려보낸 것(app/oauth2/callback/page.tsx)
+ */
+function isReauthRequest(req: NextRequest) {
+  const params = req.nextUrl.searchParams;
+  return params.has("reauth") || params.has("socialError");
+}
+
+/** Next 링크 미리 불러오기·브라우저 추측 로드인가. */
+function isPrefetch(req: NextRequest) {
+  if (req.headers.has("next-router-prefetch")) return true;
+  const purpose = `${req.headers.get("sec-purpose") ?? ""} ${req.headers.get("purpose") ?? ""}`;
+  return /prefetch|prerender/i.test(purpose);
 }
 
 /** 소셜 로그인 콜백 경로. 아래 matcher 와 같은 값을 쓴다. */
@@ -61,7 +91,11 @@ function hasLiveAccessToken(req: NextRequest) {
 }
 
 function readAccessClaims(req: NextRequest): { exp?: unknown; status?: unknown } | null {
-  const payload = req.cookies.get("accessToken")?.value.split(".")[1];
+  return readClaims(req.cookies.get("accessToken")?.value);
+}
+
+function readClaims(token: string | null | undefined): { exp?: unknown; status?: unknown } | null {
+  const payload = token?.split(".")[1];
   if (!payload) return null;
 
   try {
@@ -124,6 +158,44 @@ export async function proxy(req: NextRequest) {
   // 로컬 개발 우회(임시) — 켜져 있으면 보호 경로 판정 자체를 건너뛴다.
   if (DEV_AUTH_BYPASS) {
     return NextResponse.next();
+  }
+
+  /*
+    **이미 로그인해 있으면 첫 화면·로그인·가입을 그리지 않고 곧바로 보낸다.**
+
+    예전에는 로그인 화면이 다 뜬 뒤에야 브라우저가 세션을 묻고(useRedirectIfAuthenticated → /api/auth/session → 백엔드)
+    그다음 홈으로 옮겼다. 로그인한 사람이 「로그인」을 누르면 폼을 보며 기다렸고, access(30분)가 지나 refresh(14일)만
+    남은 사람은 아예 넘어가지 않았다(2026-12-04 사용자 지적).
+
+    - 살아 있는 access: 여기서 바로 읽힌다 — 백엔드를 부르지 않는다.
+    - refresh 만 있음: 여기서 한 번 재발급한다(lib/server/entryReissue.ts). 살아 있으면 보내고, 죽었으면 화면을 그대로 연다.
+      쿠키만 보고 보내지 않는 이유는 그 파일 머리말 — 죽은 refresh 면 홈과 로그인 사이를 끝없이 돈다.
+    - 탈퇴 요청 계정은 보내지 않는다 — 로그인 화면이 탈퇴 취소를 묻는 자리다(app/login/page.tsx).
+  */
+  if (isAuthEntry(pathname) && !isReauthRequest(req)) {
+    let claims = readAccessClaims(req);
+    let rotated: string[] = [];
+    // 링크 미리 불러오기(prefetch)에서는 재발급하지 않는다 — refresh 는 회전하므로, 미리 불러오기 여럿이나 화면의
+    // 재발급과 겹치면 한쪽이 무효 refresh 를 남긴다(clientApi.ts pendingReissue 머리말). 실제로 들어올 때 한다.
+    if (!isLiveAccess(claims) && !isPrefetch(req) && req.cookies.get("refreshToken")?.value) {
+      rotated = await reissueOnEntry(req);
+      claims = readClaims(accessTokenFromSetCookies(rotated));
+    }
+    const status = typeof claims?.status === "string" ? claims.status : null;
+    const signedIn = isLiveAccess(claims) && !isUnusableUserStatus(status);
+
+    const response = signedIn
+      ? NextResponse.redirect(
+          new URL(
+            resolveRedirectTarget(pathname === "/" ? null : req.nextUrl.searchParams.get("redirectTo")),
+            req.url,
+          ),
+        )
+      : NextResponse.next();
+    // 재발급한 쿠키는 어느 응답이든 싣는다 — 버리면 회전된 refresh 를 잃는다.
+    for (const cookie of rotated) response.headers.append("set-cookie", cookie);
+    if (signedIn || rotated.length > 0) response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 
   /*
@@ -219,5 +291,9 @@ export const config = {
     // matcher 는 Next 가 빌드 때 읽으므로 문자열을 그대로 적는다 —
     // 위 SOCIAL_LOGIN_CALLBACK 과 같은 값이어야 한다(proxy.test.ts 가 확인한다).
     "/oauth2/callback",
+    // 보호 경로는 아니지만, 이미 로그인한 사람을 화면을 그리기 전에 보낸다(위 isAuthEntry).
+    "/",
+    "/login",
+    "/signup",
   ],
 };

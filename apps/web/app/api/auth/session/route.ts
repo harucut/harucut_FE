@@ -5,6 +5,13 @@ import { isUnusableUserStatus, readUserStatus } from "@/lib/authUserStatus";
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
 
+function hasRefreshCookie(req: Request) {
+  return (req.headers.get("cookie") ?? "").split(";").some((part) => {
+    const [name, ...value] = part.trim().split("=");
+    return name === "refreshToken" && value.join("=").length > 0;
+  });
+}
+
 export async function GET(req: Request) {
   // 세션 인증 여부는 프론트에서 쿠키 존재를 직접 판단하지 않고 백엔드(/api/auth/status)에
   // 위임한다. 쿠키가 남아있어도 만료/무효일 수 있으므로, 실제 유효성만 신뢰한다.
@@ -32,9 +39,14 @@ export async function GET(req: Request) {
   const userStatus = upstream.ok ? readUserStatus(upstream.body) : null;
   const unusable = isUnusableUserStatus(userStatus);
 
+  // access 가 만료돼 401 이어도 refresh 가 남아 있으면 재발급으로 이어 갈 수 있다(30분 access·14일 refresh).
+  // refresh 는 httpOnly 라 브라우저가 못 보므로 여기서 알려 준다 — 화면이 재발급을 해 볼지 정한다.
+  const canRefresh = upstream.status === 401 && hasRefreshCookie(req);
+
   const res = NextResponse.json({
     authenticated: upstream.ok && !unusable,
     userStatus,
+    canRefresh,
   });
   res.headers.set("Cache-Control", "private, no-store");
   // 백엔드가 토큰을 갱신했다면 set-cookie를 그대로 전달

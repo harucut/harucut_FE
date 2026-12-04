@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent } from "react";
 import { useRouter } from "next/navigation";
+import { reissueAccessToken } from "@/lib/clientApi";
 
 /**
  * 이미 로그인된 경우 로그인/회원가입 접근 차단
@@ -20,17 +21,32 @@ export function useRedirectIfAuthenticated(
   useEffect(() => {
     let cancelled = false;
 
+    const readSession = async () => {
+      const res = await fetch("/api/auth/session", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as { authenticated?: boolean; userStatus?: string | null; canRefresh?: boolean };
+    };
+
     const checkSession = async () => {
       try {
-        const res = await fetch("/api/auth/session", {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-        });
+        let data = await readSession();
+        if (!data || cancelled) return;
 
-        if (!res.ok || cancelled) return;
+        /*
+          access(30분)가 만료돼도 refresh(14일)가 남아 있으면 로그인 기록이 있는 사람이다. 재발급을 한 번 해 보고 다시 묻는다.
+          살아 있는 access 를 든 사람은 여기 오기 전에 프록시가 이미 보냈다(proxy.ts isAuthEntry).
+          재발급은 탭에 하나만 돈다(reissueAccessToken) — refresh 회전이 겹치지 않게.
+        */
+        if (!data.authenticated && !data.userStatus && data.canRefresh) {
+          if ((await reissueAccessToken()) !== "ok" || cancelled) return;
+          data = await readSession();
+          if (!data || cancelled) return;
+        }
 
-        const data = (await res.json()) as { authenticated?: boolean; userStatus?: string | null };
         if (!data.authenticated) {
           if (data.userStatus) onUnusable(data.userStatus);
           return;

@@ -164,7 +164,8 @@ export function InviteAccept() {
           <>
             <p className="text-[14px]"><Sentences text="초대를 받으려면 먼저 로그인해 주세요. 로그인한 뒤 이 화면으로 돌아와요." /></p>
             <Link
-              href={`/login?redirectTo=${encodeURIComponent("/invite")}`}
+              // reauth=1: 서버가 로그인 안 됨으로 답했다 — 쿠키를 믿고 건너뛰지 않게(proxy.ts).
+              href={`/login?reauth=1&redirectTo=${encodeURIComponent("/invite")}`}
               className="hc-button-primary flex h-11 items-center justify-center rounded-full text-[14px] font-semibold"
             >
               로그인하고 초대 받기
