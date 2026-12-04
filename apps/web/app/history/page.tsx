@@ -442,7 +442,12 @@ export default function HistoryPage() {
       // 지금 목록에 붙인다(요청 전 목록이 아니라) — 받는 동안의 지우기·이름 바꾸기를 지키려고.
       setItems((current) => mergeMedia(current, incoming));
       // 빈 페이지면 끝이다 — 서버 전체 장수가 어긋나 있어도 같은 자리를 끝없이 부르지 않게.
-      const nextOffset = Math.max(0, pageIndex * PAGE_SIZE + page.items.length - deletedMeanwhile);
+      // 받는 동안 지웠으면 서버가 지운 뒤 목록으로 답했을 수 있다 — 그러면 경계의 한 장이 이번 응답 앞쪽으로 당겨져
+      // 빠진다. 이번 요청의 시작보다 앞에서 다시 받는다(겹친 것은 걸러진다). 이슈 #651.
+      const nextOffset =
+        deletedMeanwhile > 0
+          ? Math.max(0, pageIndex * PAGE_SIZE - deletedMeanwhile)
+          : pageIndex * PAGE_SIZE + page.items.length;
       setServerOffset(nextOffset);
       setTotal(page.items.length === 0 ? nextOffset : page.total);
     } catch (loadError) {

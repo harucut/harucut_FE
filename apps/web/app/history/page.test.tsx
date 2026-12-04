@@ -684,6 +684,50 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByRole("button", { name: /^구89 / })).toBeInTheDocument();
   });
 
+  it("받는 동안 지웠고 서버가 지운 뒤 목록으로 답해도, 경계의 한 장을 빠뜨리지 않는다", async () => {
+    const ninety = Array.from({ length: 90 }, (_, index) => ({
+      ...many[0],
+      mediaId: 800 + index,
+      displayName: `경${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = ninety;
+    let hold: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number) => {
+      // 응답은 풀려날 때의 서버 모습으로 만든다 — 지운 뒤 목록이다.
+      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      if (page === 1 && hold === null) return new Promise((resolve) => (hold = () => resolve(answer())));
+      return Promise.resolve(answer());
+    });
+    mockDeleteMedia.mockResolvedValue(undefined);
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^경0 / }));
+    const viewer = screen.getByRole("dialog", { name: "경0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    server = ninety.slice(1);
+    await act(async () => {
+      hold?.();
+    });
+    for (let round = 0; round < 5; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    // 경계의 31번째(경30)가 빠지지 않는다.
+    expect(screen.getByRole("button", { name: /^경30 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^경89 / })).toBeInTheDocument();
+  });
+
   it("크게 보다 앞 사진을 못 받으면 보기 화면 안에서 다시 부른다", async () => {
     render(<HistoryPage />);
     await act(async () => {});
