@@ -17,11 +17,10 @@ import {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Camera, ChevronRight, LogOut, PencilLine } from "lucide-react";
-import { getLoginPlatformLabel, josa, parseServerDateTime, subscriptionManageHint } from "@harucut/shared";
+import { parseServerDateTime, subscriptionManageHint } from "@harucut/shared";
 import { COMPANY } from "@harucut/shared";
 import { BlockedAccountPanel } from "@/components/mypage/BlockedAccountPanel";
 import { PasswordChangeDialog } from "@/components/mypage/PasswordChangeDialog";
-import { SettingRow } from "@/components/mypage/SettingRow";
 import { SingleFieldDialog } from "@/components/ui/SingleFieldDialog";
 import {
   FrameCapacityMeter,
@@ -66,7 +65,7 @@ import { listMyFrames } from "@/lib/remoteFrameApi";
  */
 type Notice = { kind: "ok" | "error"; text: string };
 
-type SectionId = "account" | "plan" | "notif" | "frames" | "pref";
+type SectionId = "plan" | "notif" | "frames" | "pref";
 
 type Stats = {
   total: number;
@@ -75,7 +74,6 @@ type Stats = {
 };
 
 const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
-  account: { title: "계정 정보", sub: "이메일, 닉네임, 비밀번호 변경" },
   // 요금제를 숨긴 동안(PRICING_VISIBLE)은 같은 칸을 「쿠폰」으로 보인다 — 받은 쿠폰을 등록할 길은 여기뿐이다.
   plan: PRICING_VISIBLE ? { title: "요금제", sub: "플랜 및 결제 관리" } : { title: "쿠폰", sub: "쿠폰 등록" },
   notif: { title: "알림·약관 동의", sub: "마케팅 수신 동의, 푸시" },
@@ -94,7 +92,7 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
  *
  * 덤으로 이 파일이 `isDesktop` 뒤에 들고 있던 레이아웃 두 벌이 한 벌이 됐다.
  */
-const SECTIONS: SectionId[] = ["account", "plan", "notif", "frames", "pref"];
+const SECTIONS: SectionId[] = ["plan", "notif", "frames", "pref"];
 
 /** MY 아래의 약관·정책 줄. 법무 화면(app/terms, app/privacy)을 연다. */
 const POLICY_LINKS = [
@@ -117,7 +115,6 @@ export default function MyPage() {
   // 아직 user 를 못 읽었으면 폼도 안내문도 띄우지 않는다 — 소셜 계정에 폼이 잠깐 보였다
   // 사라지거나, 이메일 계정에 "비밀번호가 없어요"가 깜빡이는 쪽이 더 나쁘다.
   // loginPlatform 이 비어 있으면 로컬 계정으로 본다(getLoginPlatformLabel 기본값과 같다).
-  const loginPlatformLabel = getLoginPlatformLabel(user?.loginPlatform);
   const isSocialAccount =
     !!user?.loginPlatform && user.loginPlatform !== "HARUCUT";
   const canChangePassword = user != null && !isSocialAccount;
@@ -577,68 +574,23 @@ export default function MyPage() {
   /* ---------- 섹션 콘텐츠 (데스크톱 우측 / 모바일 펼침 공용) ---------- */
 
   /*
-    계정 화면은 폼이 아니라 **목록**이다.
-
-    예전에는 이 자리가 통째로 폼이었다 — 늘 열려 있는 닉네임 입력창, 못 고치는데도
-    입력창 모양인 이메일, 그리고 언제나 펼쳐진 비밀번호 세 칸. 마이페이지에서 가장
-    자주 하는 일은 "내 정보가 뭐였지" 확인인데 화면은 계속 채워 넣으라고 말했고,
-    정작 지금 내 닉네임이 무엇인지는 입력창 안을 들여다봐야 알 수 있었다.
-
-    지금은 값을 값으로 보여 주고 고치는 길만 곁에 둔다. 연필은 보이는 값을 고치고
-    (기록 화면의 이름 고치기와 같은 표시), 버튼은 값이 아닌 일을 한다.
+    「계정 정보」 칸은 없다(2026-12-04). 닉네임은 맨 위 프로필의 이름 옆 연필로 고치고(다이얼로그),
+    이메일은 보여 주지 않는다 — 바꿀 수도 없고 마이페이지에서 확인할 일도 없다. 남는 것은 비밀번호 변경
+    한 줄이고, 그 줄은 이메일 가입 계정에만 있다.
   */
-  const accountSection = (
-    <div className="flex flex-col divide-y divide-(--hc-border-subtle)">
-      <SettingRow
-        label="닉네임"
-        value={user?.username || "이름 없음"}
-        inlineAction={
-          <button
-            type="button"
-            onClick={() => {
-              setNicknameError(null);
-              setNicknameOpen(true);
-            }}
-            aria-label="닉네임 바꾸기"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-(--hc-muted) transition hover:bg-(--hc-surface-highlight) hover:text-(--hc-text)"
-          >
-            <PencilLine className="h-3.5 w-3.5" />
-          </button>
-        }
-      />
-
-      {/* 이메일은 바꿀 수 없다. 예전에는 readOnly 입력창이라 눌러 보고서야 알았다 —
-          고칠 수 없는 값이 입력창처럼 보이면 안 된다. */}
-      <SettingRow
-        label="이메일"
-        value={user?.email ?? "—"}
-        hint={`${loginPlatformLabel}${josa(loginPlatformLabel, "으로/로")} 로그인해요`}
-      />
-
-      {/* 소셜로 가입한 계정에는 비밀번호가 없다. 그 줄을 보여 주면 사용자는 "현재
-          비밀번호"에 무엇을 넣을지 알 수 없고, 뭘 넣든 AUTH-008 로 실패한다. 스웨거도
-          이 메뉴를 소셜 계정에 노출하지 말라고 못박는다
-          (PATCH /api/harucut/change/password 설명). */}
-      {canChangePassword ? (
-        <SettingRow
-          label="비밀번호"
-          value={<span className="tracking-[0.2em]">••••••••</span>}
-          action={
-            <button
-              type="button"
-              onClick={() => {
-                setPasswordError(null);
-                setPasswordOpen(true);
-              }}
-              className="hc-button-secondary rounded-full border px-4 py-2 text-[13px] font-semibold"
-            >
-              바꾸기
-            </button>
-          }
-        />
-      ) : null}
-    </div>
-  );
+  const passwordRow = canChangePassword ? (
+    <button
+      type="button"
+      onClick={() => {
+        setPasswordError(null);
+        setPasswordOpen(true);
+      }}
+      className="hc-surface-card flex w-full items-center gap-3.5 rounded-[20px] border px-5 py-4 text-left transition hover:border-(--hc-border-strong)"
+    >
+      <span className="min-w-0 flex-1 text-[15px] font-bold">비밀번호 변경</span>
+      <ChevronRight aria-hidden className="h-4.5 w-4.5 shrink-0 text-(--hc-muted)" />
+    </button>
+  ) : null;
 
   // 마케팅 수신 동의를 거둘 자리가 그동안 없었다. 알림 설정이 곧 여기 붙을 자리라
   // 같은 칸에 둔다 — 사용자가 "받을지 말지"를 찾는 곳이 한 군데여야 한다.
@@ -871,7 +823,6 @@ export default function MyPage() {
    * "누르면 나가는 줄"로 떨어졌고, 그 분기가 요금제에 본문이 생긴 뒤로도 남아 있었다.
    */
   const sectionBody: Record<SectionId, ReactElement> = {
-    account: accountSection,
     plan: planSection,
     notif: notifSection,
     frames: framesSection,
@@ -1008,16 +959,24 @@ export default function MyPage() {
           </>
         ) : (
           <div className="mt-5 flex flex-col gap-5">
-            {/* 프로필 — 아바타·이름·이메일 한 줄 */}
+            {/* 프로필 — 아바타와 이름. 이름 옆 연필이 닉네임을 고친다(기록 화면의 이름 고치기와 같은 표시). */}
             <div className="flex items-center gap-4 px-0.5">
               {renderAvatar(72, 28)}
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[18px] font-extrabold">
-                  {user.username}
-                </div>
-                <div className="truncate text-[13px] text-(--hc-muted)">
-                  {user.email}
-                </div>
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                <span className="truncate text-[18px] font-extrabold">
+                  {user.username || "이름 없음"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNicknameError(null);
+                    setNicknameOpen(true);
+                  }}
+                  aria-label="닉네임 바꾸기"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-(--hc-muted) transition hover:bg-(--hc-surface-highlight) hover:text-(--hc-text)"
+                >
+                  <PencilLine className="h-4 w-4" />
+                </button>
               </div>
             </div>
 
@@ -1042,6 +1001,7 @@ export default function MyPage() {
                 <ChevronRight aria-hidden className="h-4.5 w-4.5 shrink-0 text-(--hc-muted)" />
               </Link>
             ) : null}
+            {passwordRow}
             {SECTIONS.map((id) => {
               const meta = SECTION_META[id];
               const body = sectionBody[id];
@@ -1073,7 +1033,7 @@ export default function MyPage() {
                       }
                       className="flex w-full items-center gap-3.5 px-5 py-4 text-left"
                     >
-                      {/* 이름은 보이는 글자 그대로다(WCAG 2.5.3). 쉼표가 없으면 「계정 정보이메일, 닉네임…」으로 붙어 읽힌다. */}
+                      {/* 이름은 보이는 글자 그대로다(WCAG 2.5.3). 쉼표가 없으면 「쿠폰쿠폰 등록」으로 붙어 읽힌다. */}
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-bold">
                           {meta.title}

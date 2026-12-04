@@ -254,9 +254,6 @@ export function TermsConsentPanel() {
       <p className="text-[12px] leading-5 text-(--hc-muted)">
         <Sentences text="필수 약관은 서비스 이용에 반드시 필요해 철회할 수 없어요. 동의를 거두시려면 아래 회원 탈퇴를 이용해 주세요." />
       </p>
-      <p className="text-[13px] leading-5 text-(--hc-muted)">
-        푸시·주간 리마인더 알림은 순차적으로 추가될 예정이에요.
-      </p>
     </div>
   );
 }

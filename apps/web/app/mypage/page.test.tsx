@@ -237,3 +237,31 @@ describe("약관 및 정책", () => {
     expect(within(policies).getByRole("link", { name: "개인정보처리방침" })).toHaveAttribute("href", "/privacy");
   });
 });
+
+describe("프로필과 계정 (2026-12-04 — 「계정 정보」 칸 없음)", () => {
+  async function renderUser(user: Partial<UserInfo>) {
+    mockGetMyUserInfo.mockResolvedValue({ ...BASE_USER, planTier: "BASIC", ...user } as unknown as UserInfo);
+    render(<MyPage />);
+    await act(async () => {});
+  }
+
+  it("닉네임은 이름 옆 연필로 고치고, 이메일은 보여 주지 않는다", async () => {
+    await renderUser({});
+
+    expect(screen.queryByText("me@harucut.test")).not.toBeInTheDocument();
+    expect(screen.queryByText("계정 정보")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "닉네임 바꾸기" }));
+    expect(screen.getByRole("dialog", { name: "닉네임 바꾸기" })).toBeInTheDocument();
+  });
+
+  it("비밀번호 변경은 이메일 가입 계정에만 한 줄로 있다", async () => {
+    await renderUser({});
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 변경" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("소셜 계정에는 비밀번호 변경이 없다", async () => {
+    await renderUser({ loginPlatform: "GOOGLE" } as Partial<UserInfo>);
+    expect(screen.queryByRole("button", { name: "비밀번호 변경" })).not.toBeInTheDocument();
+  });
+});
