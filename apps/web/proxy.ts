@@ -41,6 +41,19 @@ function isAuthEntry(pathname: string) {
   return AUTH_ENTRIES.has(pathname);
 }
 
+/**
+ * 서버가 이 세션을 거부해 다시 로그인하러 온 것인가. 그러면 쿠키를 믿고 건너뛰지 않는다.
+ *
+ * 프록시는 access 의 exp 만 본다(서명은 못 본다). 서버가 거부한 토큰(키 교체 등)이 exp 를 남긴 채 쿠키에 있으면,
+ * 「다시 로그인하기」를 눌러도 로그인 화면이 곧바로 원래 화면으로 돌려보내 다시 로그인할 수 없다(Codex CLI 리뷰 #655).
+ * - reauth=1: 「로그인이 풀렸어요」의 「다시 로그인하기」(components/auth/SessionExpiryBridge.tsx)
+ * - socialError: 소셜 로그인 콜백이 상태 확인에 실패해 돌려보낸 것(app/oauth2/callback/page.tsx)
+ */
+function isReauthRequest(req: NextRequest) {
+  const params = req.nextUrl.searchParams;
+  return params.has("reauth") || params.has("socialError");
+}
+
 /** Next 링크 미리 불러오기·브라우저 추측 로드인가. */
 function isPrefetch(req: NextRequest) {
   if (req.headers.has("next-router-prefetch")) return true;
@@ -159,7 +172,7 @@ export async function proxy(req: NextRequest) {
       쿠키만 보고 보내지 않는 이유는 그 파일 머리말 — 죽은 refresh 면 홈과 로그인 사이를 끝없이 돈다.
     - 탈퇴 요청 계정은 보내지 않는다 — 로그인 화면이 탈퇴 취소를 묻는 자리다(app/login/page.tsx).
   */
-  if (isAuthEntry(pathname)) {
+  if (isAuthEntry(pathname) && !isReauthRequest(req)) {
     let claims = readAccessClaims(req);
     let rotated: string[] = [];
     // 링크 미리 불러오기(prefetch)에서는 재발급하지 않는다 — refresh 는 회전하므로, 미리 불러오기 여럿이나 화면의

@@ -85,7 +85,7 @@ test("안내의 로그인 버튼은 쿼리까지 그대로인 원래 화면으�
     (action) => action.id === "go-login",
   );
   expect(loginAction?.href).toBe(
-    `/login?redirectTo=${encodeURIComponent("/create/result?event=%EC%97%AC%EB%A6%84")}`,
+    `/login?reauth=1&redirectTo=${encodeURIComponent("/create/result?event=%EC%97%AC%EB%A6%84")}`,
   );
 });
 

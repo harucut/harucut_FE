@@ -51,7 +51,7 @@ it("로그인하지 않았으면 로그인하고 돌아오게 한다", async () 
   render(<InviteAccept />);
 
   const link = await screen.findByRole("link", { name: "로그인하고 초대 받기" });
-  expect(link).toHaveAttribute("href", "/login?redirectTo=%2Finvite");
+  expect(link).toHaveAttribute("href", "/login?reauth=1&redirectTo=%2Finvite");
   expect(mockPreview).not.toHaveBeenCalled();
   // 로그인하러 다녀오면 fragment 는 돌아오지 않는다 — 탭 저장소로 잇는다.
   expect(window.sessionStorage.getItem(KEY)).toBe(TOKEN);

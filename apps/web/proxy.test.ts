@@ -380,6 +380,15 @@ describe("이미 로그인한 사람의 로그인·가입 화면", () => {
     expect(response.headers.get("location")).toBe(`${ORIGIN}/home`);
   });
 
+  test("서버가 거부해 다시 로그인하러 온 사람은 쿠키를 믿고 건너뛰지 않는다", async () => {
+    for (const path of ["/login?reauth=1&redirectTo=%2Fhistory", "/login?socialError=1"]) {
+      const response = await proxy(request(path, accessToken(600)));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    }
+  });
+
   test("첫 화면·로그인·가입 경로가 matcher 에 들어 있다", () => {
     expect(config.matcher).toEqual(expect.arrayContaining(["/", "/login", "/signup"]));
   });

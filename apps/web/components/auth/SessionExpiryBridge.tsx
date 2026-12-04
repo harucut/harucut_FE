@@ -57,7 +57,8 @@ export function SessionExpiryBridge() {
           {
             id: "go-login",
             label: "다시 로그인하기",
-            href: `/login?redirectTo=${encodeURIComponent(redirectTo)}`,
+            // reauth=1: 서버가 이 세션을 거부했다 — 쿠키의 exp 가 남아 있어도 프록시가 로그인 화면을 건너뛰지 않게 한다(proxy.ts).
+            href: `/login?reauth=1&redirectTo=${encodeURIComponent(redirectTo)}`,
           },
           { id: "dismiss", label: "이 화면에 머무르기", variant: "secondary" },
         ],
