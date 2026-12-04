@@ -584,6 +584,34 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByRole("button", { name: /^기록0 / })).toBeInTheDocument();
   });
 
+  it("받는 사이 다른 기기에서 새 사진이 생겨도 남은 기록을 끝까지 받는다", async () => {
+    const hundred = Array.from({ length: 100 }, (_, index) => ({
+      ...many[0],
+      mediaId: 500 + index,
+      displayName: `옛${index}`,
+      createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
+    }));
+    let server = hundred;
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => ({
+      items: server.slice(page * size, page * size + size),
+      total: server.length,
+    }));
+    render(<HistoryPage />);
+    await act(async () => {});
+    // 첫 페이지를 받은 뒤 새 사진 한 장이 맨 앞에 생긴다 — 서버 순서가 한 칸 밀린다.
+    server = [{ ...hundred[0], mediaId: 9999, displayName: "새것", createdAt: "2026-09-01T00:00:00Z" }, ...hundred];
+
+    for (let round = 0; round < 6; round += 1) {
+      await act(async () => {
+        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    }
+
+    expect(screen.getByRole("button", { name: /^옛99 / })).toBeInTheDocument();
+    // 같은 페이지를 되풀이하지 않고 앞으로 나아간다(뒤의 호출은 이 시험이 끊긴 감시자를 계속 부른 것이다).
+    expect(mockListMyMedia.mock.calls.slice(0, 4).map(([page]) => page)).toEqual([0, 1, 2, 3]);
+  });
+
   it("다음 페이지를 받는 동안 지운 사진은 늦게 온 응답으로 되살아나지 않는다", async () => {
     render(<HistoryPage />);
     await act(async () => {});

@@ -276,6 +276,12 @@ export default function HistoryPage() {
   const [items, setItems] = useState<UserMedia[]>([]);
   // 서버에 있는 전체 장수(totalElements). 받은 장수가 이보다 적으면 더 받을 것이 있다.
   const [total, setTotal] = useState(0);
+  /*
+    서버 목록에서 어디까지 읽었나(오프셋). 받은 장수(items.length)와 다르다 — 그 사이 다른 기기에서 새 사진이 생기면
+    서버 순서가 밀려 겹쳐 받은 것이 걸러지고, 장수로 다음 페이지를 정하면 같은 페이지만 되풀이하다 멈췄다(Codex CLI
+    리뷰 #650). 받을 때마다 읽은 자리만큼 나아가고, 지우면 한 칸 당긴다.
+  */
+  const [serverOffset, setServerOffset] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   /*
     달력이 받은 달들. 그리드 목록(items)과 따로 둔다 — 그리드는 최신부터 이어 받은 앞부분이라, 지난달 것을
@@ -333,6 +339,7 @@ export default function HistoryPage() {
         if (!cancelled) {
           setItems(sortMedia(page.items));
           setTotal(page.total);
+          setServerOffset(page.items.length);
           setMoreError(false);
         }
       } catch (loadError) {
@@ -340,6 +347,7 @@ export default function HistoryPage() {
         if (!cancelled) {
           setItems([]);
           setTotal(0);
+          setServerOffset(0);
           setError(
             getUserFacingApiErrorMessage(loadError, "기록을 불러오지 못했어요."),
           );
@@ -395,11 +403,11 @@ export default function HistoryPage() {
     target.scrollIntoView({ block: "center" });
   }, [loading, items, view]);
 
-  const hasMore = !loading && !error && items.length < total;
+  const hasMore = !loading && !error && serverOffset < total;
 
   /*
-    다음 페이지. 페이지 번호는 받은 장수로 정한다 — 사이에 지운 사진이 있으면 서버 쪽 순서가 당겨져, 번호를
-    따로 세면 한 장을 건너뛴다. 장수로 정하면 겹쳐 받은 것은 mergeMedia 가 걸러낸다.
+    다음 페이지. 페이지 번호는 읽은 자리(serverOffset)로 정한다. 지워서 자리가 페이지 경계에서 어긋나면 앞 페이지를
+    다시 받게 되는데, 겹친 것은 mergeMedia 가 걸러낸다.
   */
   const loadingMoreRef = useRef(false);
   /*
@@ -424,14 +432,15 @@ export default function HistoryPage() {
     setLoadingMore(true);
     setMoreError(false);
     try {
-      const page = await listMyMediaPage(Math.floor(items.length / PAGE_SIZE), PAGE_SIZE);
+      const pageIndex = Math.floor(serverOffset / PAGE_SIZE);
+      const page = await listMyMediaPage(pageIndex, PAGE_SIZE);
       const incoming = reconcile(page.items);
       // 지금 목록에 붙인다(요청 전 목록이 아니라) — 받는 동안의 지우기·이름 바꾸기를 지키려고.
       setItems((current) => mergeMedia(current, incoming));
-      // 새로 붙을 것이 없으면 서버와 장수가 어긋난 것이다. 받은 데서 멈춘다 — 같은 페이지를 끝없이 부르지 않게.
-      const known = new Set(items.map((item) => item.mediaId));
-      const nothingNew = incoming.every((item) => known.has(item.mediaId));
-      setTotal(nothingNew ? items.length : page.total);
+      // 빈 페이지면 끝이다 — 서버 전체 장수가 어긋나 있어도 같은 자리를 끝없이 부르지 않게.
+      const nextOffset = pageIndex * PAGE_SIZE + page.items.length;
+      setServerOffset(nextOffset);
+      setTotal(page.items.length === 0 ? nextOffset : page.total);
     } catch (loadError) {
       console.error(loadError);
       setMoreError(true);
@@ -439,7 +448,7 @@ export default function HistoryPage() {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [hasMore, items, reconcile]);
+  }, [hasMore, serverOffset, reconcile]);
 
   /*
     더 받아야 하는 때.
@@ -680,6 +689,7 @@ export default function HistoryPage() {
         list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
       );
       setTotal((current) => Math.max(0, current - 1));
+      setServerOffset((current) => Math.max(0, current - 1));
       setDeleteTarget(null);
       closeIfViewing();
       setFeedback({ kind: "ok", text: "사진을 지웠어요." });
@@ -709,6 +719,7 @@ export default function HistoryPage() {
           list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         );
         setTotal((current) => Math.max(0, current - 1));
+        setServerOffset((current) => Math.max(0, current - 1));
         setDeleteTarget(null);
         closeIfViewing();
         setFeedback({ kind: "ok", text: "이미 지워진 사진이에요." });
