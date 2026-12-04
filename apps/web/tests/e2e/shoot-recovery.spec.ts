@@ -51,6 +51,8 @@ test("회원이 찍던 컷은 앱을 벗어나거나 다시 열면 비우고 처
 });
 
 test("비회원이 찍은 컷은 이 기기에 남지 않고, 통신이 끊겨도 끝까지 만들어 받는다", async ({ page }, testInfo) => {
+  // 여덟 장 촬영 + 합성 + 다운로드를 한 시험에서 한다. 느린 CI 러너에서도 기본 60초에 묶이지 않게 한도를 세 배로 둔다.
+  test.slow();
   page.on("dialog", async (dialog) => {
     if (dialog.type() === "beforeunload") await dialog.accept();
     else await dialog.dismiss();

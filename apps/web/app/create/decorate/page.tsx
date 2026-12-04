@@ -118,7 +118,8 @@ export default function ShootDecoratePage() {
                 borderColor={effectiveBorderColor}
                 outputFilter={outputFilter}
                 imageLoading="eager"
-                className="max-h-full w-auto max-w-full"
+                // 미리보기 부품의 1px 테두리는 완성본에 없다 — 꾸미기에서 보이면 저장될 선으로 착각한다(2026-12-04).
+                className="max-h-full w-auto max-w-full border-0!"
               />
             </div>
           </section>

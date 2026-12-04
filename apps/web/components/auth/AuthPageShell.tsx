@@ -100,9 +100,10 @@ export function AuthPageShell({ title, description, children, footer, backHref =
               href={backHref}
               aria-label={backLabel}
               title={backLabel}
-              className="hc-button-icon absolute left-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border text-(--hc-muted) transition hover:text-(--hc-text) lg:hidden"
+              // 화살표만 둔다 — PageHeader 의 뒤로가기와 같은 모양(2026-12-04).
+              className="absolute -left-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-(--hc-text) transition active:opacity-60 lg:hidden"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-6 w-6" />
             </Link>
             <h1 className="px-14 text-center text-lg font-semibold tracking-tight text-(--hc-text) lg:px-0 lg:text-left lg:text-[28px] lg:font-extrabold">
               {title}

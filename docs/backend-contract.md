@@ -104,7 +104,6 @@ SUBS    002 003 004 005 006
 PAY     001 002 003 006 007 008
 FRAME   001
 TERMS   001 002 003
-COUPON  001 002 003 004 005 006 007 008
 ```
 
 우리 맵에 없던 것 — 추가함:
@@ -114,7 +113,6 @@ COUPON  001 002 003 004 005 006 007 008
 | `AUTH-008` | 400 | Social accounts do not have a password. | 소셜 계정에 비밀번호 재설정 시도 |
 | `AUTH-040` | **429** | Too many verification requests. | 인증코드 재요청 쿨다운. **실제로 잘 걸린다** |
 | `SUBS-006` | 400 | There is no auto-renewal to cancel… | 해지할 자동 갱신이 없을 때 |
-| `COUPON-008` | 400 | Coupons cannot be used on an unlimited subscription. | 무제한 구독에 쿠폰 |
 
 **죽은 항목(우리 맵에만 있고 서버엔 없는 코드)은 지금 0 이다** — 2026-09-07
 `pnpm check:contract` 결과가 `누락 0 · 죽음 0`(서버 52 · FE 52).
@@ -167,7 +165,7 @@ COUPON  001 002 003 004 005 006 007 008
 | 항목 | 우리 가정 | 실제 |
 |---|---|---|
 | `UserInfoResponse.id` | `number` | **`string`** (`"kf5gic0WyJsx"`) |
-| `GET /api/auth/user/media` | — | **페이지 래퍼** `{content,totalElements,totalPages,number,size}` |
+| `GET /api/auth/user/media` | — | **페이지 래퍼** `{content,totalElements,totalPages,number,size}`. `month=YYYY-MM`(KST) 필터는 BE #89(2026-12-04, 운영 반영 전) — 모르는 서버는 무시하고 FE 가 그 달만 고른다 |
 | `GET /api/notices` | — | 같은 페이지 래퍼 |
 | `GET /api/auth/user/frame` | — | 평평한 배열 |
 | `UserMediaResponse` | — | `thumbnailUrl`·`viewUrl` **신규**. `displayname`(소문자)·`originalFileName` 은 계약에 **없다** |
@@ -657,8 +655,7 @@ required 와 항목의 키를 맞춘다 — `POST /api/auth/terms/consents` 가 
 실제로 그렇게 틀려졌다 — 8-28 판은 쿠폰·구독·사진삭제를 「안 쓴다」고 적어 뒀는데
 셋 다 이미 프록시가 있고 화면이 부른다:
 
-- 쿠폰 — `apps/web/lib/couponApi.ts` → `/api/client/coupons`·`/api/client/coupons/redeem`
-  → `app/mypage/page.tsx:175,635`
+- 쿠폰 — **2026-12-04 FE 에서 지웠다**(마이페이지 등록 칸·couponApi·프록시 둘). BE 는 #88(V41 — 쿠폰 구독 정리·`user_coupon`·`coupon` DROP, `SubscriptionSource.COUPON`·`GRANTED` 제거). FE 의 COUPON·GRANTED 분기도 같은 날 지웠다.
 - 구독 — `apps/web/lib/userApi.ts:41` → `/api/client/subscriptions`
 - 사진 삭제 — `app/api/client/user/media/[mediaId]/route.ts` 의 DELETE → `app/history/page.tsx:380`
 

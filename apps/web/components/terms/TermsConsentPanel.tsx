@@ -161,58 +161,34 @@ export function TermsConsentPanel() {
     );
   }
 
+  /*
+    필수 약관은 여기 그리지 않는다(2026-12-04). 철회할 수 없어 체크칸이 잠긴 채 보일 뿐이고, 전문은 같은 페이지
+    (/mypage/policies)의 「서비스 이용약관 · 개인정보처리방침」 줄이 연다. 개정된 필수 약관의 재동의는
+    TermsConsentBridge 가 어느 화면에서든 받는다. 여기는 거둘 수 있는 선택 약관(마케팅 수신)만 **스위치**로 둔다.
+  */
+  const optional = consents.filter((item) => !item.required);
+
+  if (optional.length === 0 && !error) return null;
+
   return (
-    <div className="flex flex-col gap-4">
-      {consents.length === 0 ? (
-        <p className="text-[13px] leading-6 text-(--hc-muted)">
-          {error ?? "표시할 약관이 없어요."}
-        </p>
+    <div className="flex flex-col gap-2">
+      {optional.length === 0 ? (
+        <p className="text-[13px] leading-6 text-(--hc-muted)">{error}</p>
       ) : (
-        <div className="flex flex-col gap-2">
-          {consents.map((item) => {
+        <div className="hc-surface-card overflow-hidden rounded-[20px] border">
+          {optional.map((item, index) => {
             const href = termsContentHref(item.code);
             const agreed = item.status === "AGREED";
             return (
-              <div key={item.code} className="flex flex-col gap-1">
-                {/* 면과 글자를 토큰으로 든다. zinc 별칭도 테마를 따라 뒤집히기는 하므로
-                    「어차피 뒤집히니 괜찮다」고 되돌리기 쉬운 자리다 — 그게 아니었다.
-                    면: 다크에서 `bg-zinc-900/40` 이 카드(#18181a) 위에 #171718 로 합성돼
-                    대비 1.01, 즉 행의 경계가 보이지 않았다.
-                    글자: 다크에서 zinc-500 이 --hc-muted-soft(#6f6f73) 로 풀려 11~13px 이
-                    3.6:1 이었다 — DESIGN.md 가 본문에 쓰지 말라고 못박은 값이다.
-                    같은 두 겹이 TermsReconsentDialog·TermsConsentFieldset 에도 있어 함께 고쳤다. */}
-                {/* 정적 링크가 없는 약관은 서버가 준 전문을 줄 오른쪽 끝 아이콘으로 그 자리에서 펼친다. */}
+              <div key={item.code} className={index > 0 ? "border-t border-(--hc-border-subtle)" : ""}>
+                {/* 정적 링크가 없는 약관은 서버가 준 전문을 제목 옆 아이콘으로 그 자리에서 펼친다. */}
                 <TermsFullText title={item.title} content={href ? null : contentByCode[item.code]}>
                   {(fullTextToggle) => (
-                    <div className="flex items-center gap-2 rounded-xl border border-(--hc-border) bg-(--hc-surface-muted) p-3 text-[13px]">
-                      <input
-                        type="checkbox"
-                        checked={agreed}
-                        // 필수 약관은 서버가 철회를 거부한다. 눌리는 척하지 않는다.
-                        // 본문을 못 읽는 약관은 새 동의만 막는다 — 이미 한 동의를 거두는 것은
-                        // 본문 없이도 언제나 할 수 있어야 한다.
-                        disabled={
-                          item.required ||
-                          pendingCodes.has(item.code) ||
-                          (isUnreadable(item.code) && !agreed)
-                        }
-                        onChange={(e) => void toggle(item, e.target.checked)}
-                        // 가입 화면과 같은 둥근 체크칸(globals.css .hc-checkbox). 잠긴 칸은 그 클래스가 흐리게 그린다.
-                        className="hc-checkbox"
-                      />
-                      <span>
-                        <span
-                          className={
-                            item.required
-                              ? "text-(--hc-primary-strong)"
-                              : "text-(--hc-muted)"
-                          }
-                        >
-                          {item.required ? "[필수]" : "[선택]"}
-                        </span>{" "}
+                    <div className="flex min-h-14 items-center gap-1 px-5 py-2">
+                      <span className="min-w-0 flex-1 text-[15px] font-bold">
                         {item.title}
                         {item.status === "NEEDS_RECONSENT" ? (
-                          <span className="ml-1 text-[11px] text-(--hc-danger)">
+                          <span className="ml-1 text-[11px] font-medium text-(--hc-danger)">
                             개정됨 · 재동의 필요
                           </span>
                         ) : null}
@@ -223,19 +199,30 @@ export function TermsConsentPanel() {
                           target="_blank"
                           rel="noreferrer"
                           aria-label={`${item.title} 전문 보기`}
-                          className="-my-3 -mr-2 ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-full text-(--hc-muted) hover:text-(--hc-text)"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-(--hc-muted) hover:text-(--hc-text)"
                         >
                           <ChevronRight aria-hidden className="h-4 w-4" />
                         </Link>
                       ) : (
                         fullTextToggle
                       )}
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={item.title}
+                        checked={agreed}
+                        // 본문을 못 읽는 약관은 새 동의만 막는다 — 이미 한 동의를 거두는 것은
+                        // 본문 없이도 언제나 할 수 있어야 한다.
+                        disabled={pendingCodes.has(item.code) || (isUnreadable(item.code) && !agreed)}
+                        onChange={(e) => void toggle(item, e.target.checked)}
+                        className="hc-switch ml-1"
+                      />
                     </div>
                   )}
                 </TermsFullText>
-                {/* 읽을 수단이 없으면 왜 동의할 수 없는지 말한다. */}
+                {/* 읽을 수단이 없으면 왜 켤 수 없는지 말한다. */}
                 {isUnreadable(item.code) ? (
-                  <p className="ml-6 text-[11px] text-(--hc-muted)">
+                  <p className="px-5 pb-3 text-[11px] text-(--hc-muted)">
                     <Sentences text={contentState === "loading"
                       ? "약관 본문을 불러오는 중이에요."
                       : "약관 본문을 불러오지 못했어요. 잠시 후 새로고침해 주세요."} />
@@ -247,16 +234,9 @@ export function TermsConsentPanel() {
         </div>
       )}
 
-      {error && consents.length > 0 ? (
+      {error && optional.length > 0 ? (
         <p className="text-[12px] text-(--hc-danger)">{error}</p>
       ) : null}
-
-      <p className="text-[12px] leading-5 text-(--hc-muted)">
-        <Sentences text="필수 약관은 서비스 이용에 반드시 필요해 철회할 수 없어요. 동의를 거두시려면 아래 회원 탈퇴를 이용해 주세요." />
-      </p>
-      <p className="text-[13px] leading-5 text-(--hc-muted)">
-        푸시·주간 리마인더 알림은 순차적으로 추가될 예정이에요.
-      </p>
     </div>
   );
 }

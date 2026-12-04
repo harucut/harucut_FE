@@ -196,6 +196,9 @@ function FramePickerCard({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
+      // 이름은 화면에 쓰지 않고 읽기 프로그램에만 준다(2026-12-04 「세로 4컷·가로 4컷… 이름이 꼭 있어야 할까」).
+      // 미리보기 모양이 곧 이름이라 글자가 같은 말을 한 번 더 했다.
+      aria-label={frameName}
       className={[
         "group relative flex touch-manipulation flex-col items-center gap-3 text-center",
         carousel
@@ -207,7 +210,7 @@ function FramePickerCard({
             }`,
       ].join(" ")}
     >
-      {/* 칸 높이를 고정한다 — 세로 긴 띠와 가로 사진이 섞여도 이름과 버튼이 같은 줄에 온다. */}
+      {/* 칸 높이를 고정한다 — 세로 긴 띠와 가로 사진이 섞여도 카드 아래 끝이 같은 줄에 온다. */}
       <div className={`flex size-full items-center justify-center drop-shadow-xl ${carousel ? "h-[min(50svh,440px)]" : "h-64"}`}>
         {/* 폭이 정해진 상자여야 가로 프레임(폭 기준)도 제 크기로 그려진다. 종이에 선을 두르지 않는다. */}
         <FramePreview
@@ -227,11 +230,6 @@ function FramePickerCard({
         </span>
       ) : null}
 
-      {/* 이름만 남긴다. 설명·추천 태그는 위 미리보기가 이미 보여주는 것을 말로 옮긴 것이라
-          걷어냈다(constants/frames.ts 주석). */}
-      <span className={`text-[15px] ${selected ? "font-extrabold text-(--hc-text)" : "font-semibold text-(--hc-muted)"}`}>
-        {frameName}
-      </span>
     </button>
   );
 }

@@ -31,7 +31,7 @@ export const STORE_PURCHASE_SHELL_VERSION = 3;
 export type StorePlatform = 'APP_STORE' | 'PLAY_STORE';
 
 /** GET /api/auth/subscriptions 의 source. BASIC 이면 키가 없다. */
-export type SubscriptionSource = 'WEB' | 'APP_STORE' | 'PLAY_STORE' | 'COUPON';
+export type SubscriptionSource = 'WEB' | 'APP_STORE' | 'PLAY_STORE';
 
 /**
  * 스토어 상품 id ↔ 등급. 백엔드 설정(harucut.plus.monthly 등)과 스토어 콘솔 상품 id 가 같아야 한다 — **실연동 미확인**.
@@ -52,8 +52,6 @@ export function subscriptionManageHint(source: SubscriptionSource | null | undef
       return 'Google Play 에서 구독 중이에요. 해지·변경은 Play 스토어 > 결제 및 정기 결제에서 해요.';
     case 'WEB':
       return '하루컷 웹에서 결제한 구독이에요.';
-    case 'COUPON':
-      return '쿠폰으로 받은 이용권이에요.';
     default:
       return null;
   }
@@ -62,5 +60,5 @@ export function subscriptionManageHint(source: SubscriptionSource | null | undef
 /** 409 SUBS-009 의 data.source 로 「어디서 관리하나」를 붙인다. 모르는 값이면 null. */
 export function storeConflictSource(error: unknown): SubscriptionSource | null {
   const source = (error as { data?: { data?: { source?: unknown } } })?.data?.data?.source;
-  return source === 'WEB' || source === 'APP_STORE' || source === 'PLAY_STORE' || source === 'COUPON' ? source : null;
+  return source === 'WEB' || source === 'APP_STORE' || source === 'PLAY_STORE' ? source : null;
 }

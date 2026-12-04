@@ -13,6 +13,9 @@ export async function GET(req: Request) {
   const url = new URL(`${BASE_URL}/api/auth/user/media`);
   if (page) url.searchParams.set("page", page);
   if (size) url.searchParams.set("size", size);
+  // 기록 달력의 한 달 필터(YYYY-MM). 형식이 틀리면 백엔드가 GEN-002 로 막으니 맞는 것만 넘긴다.
+  const month = searchParams.get("month")?.trim();
+  if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) url.searchParams.set("month", month);
 
   const upstream = await forward(req, {
     method: "GET",

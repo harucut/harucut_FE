@@ -1002,7 +1002,8 @@ export default function ShootResultPage() {
                 outputFilter={outputFilter}
                 theme={themeData}
                 // 만드는 동안 고른 네 장이 흐리게 깔린다(globals.css 의 hc-making-blur).
-                className={`${tallLayout ? "h-[min(64svh,680px)]! w-auto!" : "w-full!"} ${isPreparing ? "hc-making-blur" : ""}`}
+                // 테두리 선은 완성본에 없다 — 꾸미기와 같이 끈다(2026-12-04).
+                className={`border-0! ${tallLayout ? "h-[min(64svh,680px)]! w-auto!" : "w-full!"} ${isPreparing ? "hc-making-blur" : ""}`}
               />
               {isPreparing ? (
                 // 고리 아래에 무엇을 하는 중인지 한 줄(2026-11-15 「그래도 생성 중이라는 텍스트는 있어도 좋지 않을까?」).
