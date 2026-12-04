@@ -1185,6 +1185,83 @@ describe("기록 찾기 — 페이지 경계", () => {
     window.history.replaceState({}, "", window.location.pathname);
   });
 
+  it("31장 검색에서 다음 페이지가 지우기 때문에 비어 와도, 당겨진 마지막 한 장을 받는다", async () => {
+    let server = make(31, (index) => `바다${index}`);
+    let holdPage: (() => void) | null = null;
+    let holdDelete: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number, filter?: { title?: string }) => {
+      const answer = () => {
+        const found = filter?.title ? server.filter((item) => item.displayName.includes(filter.title!)) : server;
+        return { items: found.slice(page * size, page * size + size), total: found.length };
+      };
+      if (filter?.title && page === 1 && holdPage === null) {
+        return new Promise((resolve) => (holdPage = () => resolve(answer())));
+      }
+      return Promise.resolve(answer());
+    });
+    mockDeleteMedia.mockImplementation((mediaId: number) => {
+      server = server.filter((item) => item.mediaId !== mediaId);
+      return new Promise<void>((resolve) => (holdDelete = () => resolve()));
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다");
+    await scrollToEnd(1);
+
+    const results = () => screen.getByRole("region", { name: "검색 결과" });
+    fireEvent.click(within(results()).getByRole("button", { name: /^바다0 / }));
+    const viewer = screen.getByRole("dialog", { name: "바다0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    await act(async () => {
+      holdPage?.();
+    });
+    await act(async () => {
+      holdDelete?.();
+    });
+    await scrollToEnd();
+
+    expect(within(results()).getByRole("button", { name: /^바다30 / })).toBeInTheDocument();
+  });
+
+  it("그리드도 31장에서 다음 페이지가 지우기 때문에 비어 와도, 당겨진 마지막 한 장을 받는다", async () => {
+    let server = make(31, (index) => `기록${index}`);
+    let holdPage: (() => void) | null = null;
+    let holdDelete: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number) => {
+      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      if (page === 1 && holdPage === null) return new Promise((resolve) => (holdPage = () => resolve(answer())));
+      return Promise.resolve(answer());
+    });
+    mockDeleteMedia.mockImplementation((mediaId: number) => {
+      server = server.filter((item) => item.mediaId !== mediaId);
+      return new Promise<void>((resolve) => (holdDelete = () => resolve()));
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await scrollToEnd(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
+    const viewer = screen.getByRole("dialog", { name: "기록0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    await act(async () => {
+      holdPage?.();
+    });
+    await act(async () => {
+      holdDelete?.();
+    });
+    await scrollToEnd();
+
+    expect(screen.getByRole("button", { name: /^기록30 / })).toBeInTheDocument();
+  });
+
   it("첫 목록보다 검색 결과가 먼저 와도, 검색 결과 끝에서 다음 페이지를 받는다", async () => {
     const all = make(40, (index) => `바다${index}`);
     let releaseBase: (() => void) | null = null;

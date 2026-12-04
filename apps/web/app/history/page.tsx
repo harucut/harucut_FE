@@ -491,7 +491,8 @@ export default function HistoryPage() {
           ? Math.max(0, pageIndex * PAGE_SIZE - deletedMeanwhile)
           : pageIndex * PAGE_SIZE + page.items.length;
       setServerOffset(nextOffset);
-      setTotal(page.items.length === 0 ? nextOffset : page.total);
+      // 단 받는 동안 지웠으면 빈 것은 앞으로 당겨진 탓일 수 있다 — 서버 장수를 믿고 앞에서 다시 받는다(Codex CLI 리뷰 #657).
+      setTotal(page.items.length === 0 && deletedMeanwhile <= 0 ? nextOffset : page.total);
     } catch (loadError) {
       console.error(loadError);
       setMoreError(true);

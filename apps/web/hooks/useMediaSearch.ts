@@ -117,7 +117,8 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
           ? Math.max(0, pageIndex * SEARCH_PAGE_SIZE - deletedMeanwhile)
           : pageIndex * SEARCH_PAGE_SIZE + page.items.length;
       setOffset(next);
-      setTotal(page.items.length === 0 ? next : page.total);
+      // 빈 페이지면 끝이다 — 단 그 사이 지웠으면 빈 것은 앞으로 당겨진 탓일 수 있으니 서버 장수를 믿고 앞에서 다시 받는다.
+      setTotal(page.items.length === 0 && deletedMeanwhile <= 0 ? next : page.total);
     } catch (searchError) {
       console.error(searchError);
       if (request === requestRef.current) setMoreError(true);
