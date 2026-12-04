@@ -462,7 +462,12 @@ describe("이미 로그인한 사람의 로그인·가입 화면", () => {
     test("링크 미리 불러오기에서는 재발급하지 않는다 — refresh 회전이 겹치지 않게", async () => {
       global.fetch = jest.fn().mockResolvedValue(reissued());
 
-      for (const headers of [{ "next-router-prefetch": "1" }, { "sec-purpose": "prefetch" }, { purpose: "prefetch" }]) {
+      const prefetchHeaders: Record<string, string>[] = [
+        { "next-router-prefetch": "1" },
+        { "sec-purpose": "prefetch" },
+        { purpose: "prefetch" },
+      ];
+      for (const headers of prefetchHeaders) {
         const response = await proxy(
           new NextRequest(new URL("/login", ORIGIN), { headers: { cookie: "refreshToken=alive", ...headers } }),
         );
