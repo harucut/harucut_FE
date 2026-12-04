@@ -111,7 +111,6 @@ export default function MyPage() {
   const blocked = user?.userStatus === "BLOCKED";
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
-  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
 
   // 비밀번호는 이메일(HARUCUT) 가입 계정에만 있다.
   // 아직 user 를 못 읽었으면 폼도 안내문도 띄우지 않는다 — 소셜 계정에 폼이 잠깐 보였다
@@ -347,7 +346,7 @@ export default function MyPage() {
     }
   };
 
-  const handleLogout = async (scope: "device" | "all" = "device") => {
+  const handleLogout = async () => {
     forgetStudioAccess();
     setNotice(null);
     setIsSubmitting(true);
@@ -355,9 +354,8 @@ export default function MyPage() {
     try {
       // 서버 푸시 해제는 로그아웃 **전에**(쿠키가 있어야 한다). 실패해도 로그아웃은 한다.
       await unregisterPushDevice();
-      // 기본은 이 기기 세션만 끊는다. 잃어버린 폰처럼 다른 기기까지 끊어야 할 때를 위해 전체 로그아웃을 따로 둔다.
-      const path = scope === "all" ? "/api/client/logout/all" : "/api/client/logout";
-      await withRequestDeadline(30_000, (signal) => clientApi.delete(path, { signal }));
+      // 이 기기 세션만 끊는다. 「모든 기기에서 로그아웃」은 2026-12-04 사용자 결정으로 뺐다.
+      await withRequestDeadline(30_000, (signal) => clientApi.delete("/api/client/logout", { signal }));
       await clearLocalUserData();
       router.push("/login");
       router.refresh();
@@ -366,7 +364,6 @@ export default function MyPage() {
       setNotice({ kind: "error", text: "로그아웃에 실패했어요." });
     } finally {
       setIsSubmitting(false);
-      setLogoutAllOpen(false);
     }
   };
 
@@ -741,14 +738,6 @@ export default function MyPage() {
       </button>
       <button
         type="button"
-        onClick={() => setLogoutAllOpen(true)}
-        disabled={isSubmitting}
-        className="mx-auto mt-1 flex min-h-11 w-fit items-center px-2 text-[13px] text-(--hc-muted) underline underline-offset-4"
-      >
-        모든 기기에서 로그아웃
-      </button>
-      <button
-        type="button"
         onClick={() => setExitOpen(true)}
         disabled={isSubmitting}
         className="mx-auto mt-1 flex min-h-11 w-fit items-center px-2 text-[13px] text-(--hc-muted) underline underline-offset-3 transition hover:text-(--hc-text) disabled:opacity-50"
@@ -949,18 +938,6 @@ export default function MyPage() {
         )}
       </div>
       {blocked ? null : <MobileTabBar />}
-
-      {logoutAllOpen ? (
-        <ConfirmDialog
-          title="모든 기기에서 로그아웃할까요?"
-          description="이 기기를 포함해 로그인한 모든 휴대폰과 PC 에서 로그아웃돼요. 다시 쓰려면 기기마다 로그인해야 해요."
-          confirmLabel="모두 로그아웃"
-          runningLabel="로그아웃하는 중…"
-          running={isSubmitting}
-          onClose={() => setLogoutAllOpen(false)}
-          onConfirm={() => void handleLogout("all")}
-        />
-      ) : null}
 
       {exitOpen ? (
         <ConfirmDialog
