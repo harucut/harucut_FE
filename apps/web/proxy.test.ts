@@ -358,8 +358,8 @@ describe("이미 로그인한 사람의 로그인·가입 화면", () => {
     expect(outside.headers.get("location")).toBe(`${ORIGIN}/home`);
   });
 
-  test("만료된 access·refresh 만 있는 사람·처음 온 사람은 화면을 그대로 연다", async () => {
-    for (const cookie of [accessToken(-60), "refreshToken=alive", STALE_AUTH, undefined]) {
+  test("만료된 access 만 있는 사람·처음 온 사람은 화면을 그대로 연다", async () => {
+    for (const cookie of [accessToken(-60), STALE_AUTH, undefined]) {
       const response = await proxy(request("/login", cookie));
 
       expect(response.status).toBe(200);
@@ -373,7 +373,89 @@ describe("이미 로그인한 사람의 로그인·가입 화면", () => {
     expect(response.status).toBe(200);
   });
 
-  test("로그인·가입 경로가 matcher 에 들어 있다", () => {
-    expect(config.matcher).toEqual(expect.arrayContaining(["/login", "/signup"]));
+  test("첫 화면도 살아 있는 access 면 홈으로 보낸다 — redirectTo 는 보지 않는다", async () => {
+    const response = await proxy(request("/?redirectTo=%2Fhistory", accessToken(600)));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(`${ORIGIN}/home`);
+  });
+
+  test("첫 화면·로그인·가입 경로가 matcher 에 들어 있다", () => {
+    expect(config.matcher).toEqual(expect.arrayContaining(["/", "/login", "/signup"]));
+  });
+
+  describe("refresh 만 남은 사람", () => {
+    const originalFetch = global.fetch;
+    const originalBase = process.env.NEXT_PUBLIC_BASE_URL;
+
+    beforeEach(() => {
+      process.env.NEXT_PUBLIC_BASE_URL = "https://api.harucut.test";
+    });
+
+    afterEach(() => {
+      global.fetch = originalFetch;
+      process.env.NEXT_PUBLIC_BASE_URL = originalBase;
+    });
+
+    function reissued(claims: Record<string, unknown> = {}) {
+      const payload = Buffer.from(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 1800, ...claims }),
+      ).toString("base64url");
+      const headers = new Headers();
+      headers.append("set-cookie", `accessToken=header.${payload}.signature; Path=/; HttpOnly; SameSite=Lax`);
+      headers.append("set-cookie", "refreshToken=rotated; Path=/; HttpOnly; SameSite=Lax");
+      return new Response("{}", { status: 200, headers });
+    }
+
+    test("서버에서 재발급하고, 새 쿠키를 실어 홈으로 보낸다", async () => {
+      global.fetch = jest.fn().mockResolvedValue(reissued());
+
+      for (const path of ["/", "/login"]) {
+        const response = await proxy(request(path, "refreshToken=alive"));
+
+        expect(response.status).toBe(307);
+        expect(response.headers.get("location")).toBe(`${ORIGIN}/home`);
+        const cookies = response.headers.getSetCookie().join("\n");
+        expect(cookies).toContain("accessToken=header.");
+        expect(cookies).toContain("refreshToken=rotated");
+      }
+      const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
+      expect(String(url)).toBe("https://api.harucut.test/api/harucut/reissue");
+      expect(init.headers.cookie).toBe("refreshToken=alive");
+    });
+
+    test("죽은 refresh 면 화면을 그대로 연다 — 홈과 로그인 사이를 돌지 않게", async () => {
+      global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 401 }));
+
+      const response = await proxy(request("/login", "refreshToken=dead"));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    });
+
+    test("백엔드에 닿지 못해도 화면을 그대로 연다", async () => {
+      global.fetch = jest.fn().mockRejectedValue(new Error("down"));
+
+      const response = await proxy(request("/", "refreshToken=alive"));
+
+      expect(response.status).toBe(200);
+    });
+
+    test("탈퇴 요청 계정은 보내지 않지만, 회전된 쿠키는 버리지 않는다", async () => {
+      global.fetch = jest.fn().mockResolvedValue(reissued({ status: "DELETED_REQUESTED" }));
+
+      const response = await proxy(request("/login", "refreshToken=alive"));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.getSetCookie().join("\n")).toContain("refreshToken=rotated");
+    });
+
+    test("살아 있는 access 가 있으면 재발급하지 않는다", async () => {
+      global.fetch = jest.fn();
+
+      await proxy(request("/login", `${accessToken(600)}; refreshToken=alive`));
+
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
   });
 });

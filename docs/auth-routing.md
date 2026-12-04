@@ -45,11 +45,17 @@ matcher에는 보호 라우트가 아닌 `/oauth2/callback`도 들어 있습니�
 [`apps/web/proxy.test.ts`](../apps/web/proxy.test.ts)의
 "콜백 경로가 matcher 에 들어 있다"가 그 일치를 고정합니다.
 
-`/login`·`/signup`도 matcher에 있습니다(2026-12-04). **이미 로그인한 사람을 화면을 그리기 전에 보내려고**
-넣었습니다. 살아 있는 access면 `redirectTo`(안전한 내부 경로만, 없으면 `/home`)로 307을 보내고,
-탈퇴 요청 계정·만료된 access·refresh만 남은 사람은 화면을 그대로 엽니다. refresh만 남은 사람(access 30분이
-지났지만 refresh 14일 안)은 로그인 화면의 `useRedirectIfAuthenticated`가 `/api/auth/session`의
-`canRefresh`를 보고 재발급을 한 번 해 본 뒤 보냅니다.
+`/`·`/login`·`/signup`도 matcher에 있습니다(2026-12-04). **이미 로그인한 사람을 화면을 그리기 전에 보내려고**
+넣었습니다.
+- 살아 있는 access면 백엔드를 부르지 않고 307로 보냅니다. `/login`·`/signup`은 `redirectTo`(안전한 내부 경로만),
+  없으면 `/home`. `/`는 늘 `/home`.
+- refresh만 남은 사람(access 30분이 지났지만 refresh 14일 안)은 프록시가 백엔드 `/reissue`를 한 번 부릅니다
+  ([`apps/web/lib/server/entryReissue.ts`](../apps/web/lib/server/entryReissue.ts)). 살아 있으면 새 쿠키를 실어 보내고,
+  죽었으면 화면을 그대로 엽니다. **쿠키만 보고 보내지 않습니다** — 죽은 refresh면 홈이 로그인으로 돌려보내고 로그인이
+  다시 홈으로 보내 끝없이 돕니다. 회전된 쿠키는 보내지 않는 응답에도 반드시 싣습니다.
+- 탈퇴 요청 계정은 보내지 않습니다(로그인 화면이 탈퇴 취소를 묻는 자리).
+- 프록시 재발급이 시간 초과 등으로 실패하면 로그인 화면의 `useRedirectIfAuthenticated`가 `/api/auth/session`의
+  `canRefresh`를 보고 한 번 더 해 봅니다.
 
 검색 노출 대상 공개 페이지는
 [`apps/web/app/sitemap.ts`](../apps/web/app/sitemap.ts)와 일치시킵니다

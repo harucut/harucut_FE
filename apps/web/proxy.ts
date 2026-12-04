@@ -7,6 +7,7 @@ import {
 } from "@/lib/guestTrialShared";
 import { isUnusableUserStatus } from "@/lib/authUserStatus";
 import { resolveRedirectTarget } from "@/lib/redirect";
+import { accessTokenFromSetCookies, reissueOnEntry } from "@/lib/server/entryReissue";
 import {
   isGuestAllowedPath,
   isBlockedAccountPath,
@@ -33,8 +34,8 @@ function restrictedShootUrl(req: NextRequest) {
   return url;
 }
 
-/** 로그인·가입 화면. 아래 matcher 와 같은 값을 쓴다. */
-const AUTH_ENTRIES = new Set(["/login", "/signup"]);
+/** 첫 화면·로그인·가입. 이미 로그인한 사람은 그리지 않고 보낸다. 아래 matcher 와 같은 값을 쓴다. */
+const AUTH_ENTRIES = new Set(["/", "/login", "/signup"]);
 
 function isAuthEntry(pathname: string) {
   return AUTH_ENTRIES.has(pathname);
@@ -70,7 +71,11 @@ function hasLiveAccessToken(req: NextRequest) {
 }
 
 function readAccessClaims(req: NextRequest): { exp?: unknown; status?: unknown } | null {
-  const payload = req.cookies.get("accessToken")?.value.split(".")[1];
+  return readClaims(req.cookies.get("accessToken")?.value);
+}
+
+function readClaims(token: string | null | undefined): { exp?: unknown; status?: unknown } | null {
+  const payload = token?.split(".")[1];
   if (!payload) return null;
 
   try {
@@ -136,23 +141,38 @@ export async function proxy(req: NextRequest) {
   }
 
   /*
-    **이미 로그인해 있으면 로그인·가입 화면을 그리지 않고 곧바로 보낸다.**
+    **이미 로그인해 있으면 첫 화면·로그인·가입을 그리지 않고 곧바로 보낸다.**
 
-    예전에는 화면이 다 뜬 뒤에야 브라우저가 세션을 묻고(useRedirectIfAuthenticated → /api/auth/session → 백엔드)
-    그다음 홈으로 옮겼다. 로그인한 사람이 「로그인」을 누르면 폼을 보며 왕복 두 번을 기다렸다(2026-12-04 사용자 지적).
-    살아 있는 access 는 여기서 바로 읽힌다(hasLiveAccessToken) — 백엔드를 부르지 않는다.
+    예전에는 로그인 화면이 다 뜬 뒤에야 브라우저가 세션을 묻고(useRedirectIfAuthenticated → /api/auth/session → 백엔드)
+    그다음 홈으로 옮겼다. 로그인한 사람이 「로그인」을 누르면 폼을 보며 기다렸고, access(30분)가 지나 refresh(14일)만
+    남은 사람은 아예 넘어가지 않았다(2026-12-04 사용자 지적).
 
-    탈퇴 요청 계정은 보내지 않는다 — 로그인 화면이 탈퇴 취소를 묻는 자리다(app/login/page.tsx).
-    access 가 만료돼 refresh 만 남은 사람은 화면이 재발급을 해 보고 보낸다(useRedirectIfAuthenticated).
+    - 살아 있는 access: 여기서 바로 읽힌다 — 백엔드를 부르지 않는다.
+    - refresh 만 있음: 여기서 한 번 재발급한다(lib/server/entryReissue.ts). 살아 있으면 보내고, 죽었으면 화면을 그대로 연다.
+      쿠키만 보고 보내지 않는 이유는 그 파일 머리말 — 죽은 refresh 면 홈과 로그인 사이를 끝없이 돈다.
+    - 탈퇴 요청 계정은 보내지 않는다 — 로그인 화면이 탈퇴 취소를 묻는 자리다(app/login/page.tsx).
   */
   if (isAuthEntry(pathname)) {
-    const claims = readAccessClaims(req);
+    let claims = readAccessClaims(req);
+    let rotated: string[] = [];
+    if (!isLiveAccess(claims) && req.cookies.get("refreshToken")?.value) {
+      rotated = await reissueOnEntry(req);
+      claims = readClaims(accessTokenFromSetCookies(rotated));
+    }
     const status = typeof claims?.status === "string" ? claims.status : null;
-    if (!isLiveAccess(claims) || isUnusableUserStatus(status)) return NextResponse.next();
+    const signedIn = isLiveAccess(claims) && !isUnusableUserStatus(status);
 
-    const target = resolveRedirectTarget(req.nextUrl.searchParams.get("redirectTo"));
-    const response = NextResponse.redirect(new URL(target, req.url));
-    response.headers.set("Cache-Control", "private, no-store");
+    const response = signedIn
+      ? NextResponse.redirect(
+          new URL(
+            resolveRedirectTarget(pathname === "/" ? null : req.nextUrl.searchParams.get("redirectTo")),
+            req.url,
+          ),
+        )
+      : NextResponse.next();
+    // 재발급한 쿠키는 어느 응답이든 싣는다 — 버리면 회전된 refresh 를 잃는다.
+    for (const cookie of rotated) response.headers.append("set-cookie", cookie);
+    if (signedIn || rotated.length > 0) response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
 
@@ -250,6 +270,7 @@ export const config = {
     // 위 SOCIAL_LOGIN_CALLBACK 과 같은 값이어야 한다(proxy.test.ts 가 확인한다).
     "/oauth2/callback",
     // 보호 경로는 아니지만, 이미 로그인한 사람을 화면을 그리기 전에 보낸다(위 isAuthEntry).
+    "/",
     "/login",
     "/signup",
   ],
