@@ -439,3 +439,25 @@ describe("TermsConsentPanel", () => {
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 });
+
+describe("필수 약관 (2026-12-04)", () => {
+  it("필수 약관은 그리지 않고 거둘 수 있는 선택 약관만 보인다", async () => {
+    mockFetchMine.mockResolvedValue([
+      { code: "tos", title: "서비스 이용약관", required: true, status: "AGREED", latestVersion: 1 },
+      refundPolicy,
+    ]);
+    render(<TermsConsentPanel />);
+
+    expect(await screen.findByText("환불 정책 동의")).toBeInTheDocument();
+    expect(screen.queryByText("서비스 이용약관")).not.toBeInTheDocument();
+  });
+
+  it("선택 약관이 없으면 아무것도 그리지 않는다", async () => {
+    mockFetchMine.mockResolvedValue([
+      { code: "tos", title: "서비스 이용약관", required: true, status: "AGREED", latestVersion: 1 },
+    ]);
+    const { container } = render(<TermsConsentPanel />);
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+});

@@ -161,15 +161,22 @@ export function TermsConsentPanel() {
     );
   }
 
+  /*
+    필수 약관은 여기 그리지 않는다(2026-12-04). 철회할 수 없어 체크칸이 잠긴 채 보일 뿐이고, 전문은 마이페이지 아래
+    「서비스 이용약관 · 개인정보처리방침」 줄이 이미 연다 — 같은 이름이 두 번 보였다. 개정된 필수 약관의 재동의는
+    TermsConsentBridge 가 어느 화면에서든 받는다. 여기는 거둘 수 있는 선택 약관(마케팅 수신)만 남긴다.
+  */
+  const optional = consents.filter((item) => !item.required);
+
+  if (optional.length === 0 && !error) return null;
+
   return (
     <div className="flex flex-col gap-4">
-      {consents.length === 0 ? (
-        <p className="text-[13px] leading-6 text-(--hc-muted)">
-          {error ?? "표시할 약관이 없어요."}
-        </p>
+      {optional.length === 0 ? (
+        <p className="text-[13px] leading-6 text-(--hc-muted)">{error}</p>
       ) : (
         <div className="flex flex-col gap-2">
-          {consents.map((item) => {
+          {optional.map((item) => {
             const href = termsContentHref(item.code);
             const agreed = item.status === "AGREED";
             return (
@@ -247,13 +254,9 @@ export function TermsConsentPanel() {
         </div>
       )}
 
-      {error && consents.length > 0 ? (
+      {error && optional.length > 0 ? (
         <p className="text-[12px] text-(--hc-danger)">{error}</p>
       ) : null}
-
-      <p className="text-[12px] leading-5 text-(--hc-muted)">
-        <Sentences text="필수 약관은 서비스 이용에 반드시 필요해 철회할 수 없어요. 동의를 거두시려면 아래 회원 탈퇴를 이용해 주세요." />
-      </p>
     </div>
   );
 }

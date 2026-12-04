@@ -72,7 +72,7 @@ type Stats = {
 
 const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
   plan: { title: "요금제", sub: "플랜 및 결제 관리" },
-  notif: { title: "알림·약관 동의", sub: "마케팅 수신 동의, 푸시" },
+  notif: { title: "알림", sub: "마케팅 정보 수신" },
   frames: { title: "내 프레임", sub: "보관한 프레임" },
   pref: { title: "설정", sub: "화면 모드" },
 };
