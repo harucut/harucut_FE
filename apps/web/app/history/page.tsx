@@ -140,6 +140,18 @@ function sortMedia(items: UserMedia[]) {
   return [...items].sort((a, b) => getItemTime(b) - getItemTime(a));
 }
 
+/** YYYY-MM 키에서 delta 달만큼 옮긴 키. */
+function shiftMonth(key: string, delta: number) {
+  const [year, month] = key.split("-").map(Number);
+  const date = new Date(year, month - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function currentMonthKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
 /** YYYY-MM 키 (createdAt 기준). 날짜 정보가 없으면 null. */
 function monthKey(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
@@ -348,10 +360,11 @@ export default function HistoryPage() {
     return [...keys].sort((a, b) => (a < b ? 1 : -1));
   }, [items]);
 
-  const activeMonth = useMemo(() => {
-    if (monthCursor && calendarMonths.includes(monthCursor)) return monthCursor;
-    return calendarMonths[0] ?? null;
-  }, [monthCursor, calendarMonths]);
+  /*
+    기록이 없는 달로도 넘어간다(2026-12-04 「달력은 없어도 돌아갈 수 있고」). 예전에는 기록이 있는 달끼리만 오갔다.
+    처음 열면 가장 최근에 남긴 달, 기록이 하나도 없으면 이번 달이다. 미래로는 가지 않는다(CalendarView).
+  */
+  const activeMonth = monthCursor ?? calendarMonths[0] ?? currentMonthKey();
 
   /*
     크게 볼 때 넘겨 보는 목록. 찍은 순서대로 — 최근 것이 뒷번호다(2026-12-03 「최근에 찍은게 뒷번호여야」).
@@ -609,7 +622,6 @@ export default function HistoryPage() {
         ) : view === "calendar" ? (
           <CalendarView
             items={items}
-            months={calendarMonths}
             activeMonth={activeMonth}
             onChangeMonth={setMonthCursor}
             onOpenPhoto={openPhoto}
@@ -757,26 +769,24 @@ export default function HistoryPage() {
  */
 function CalendarView({
   items,
-  months,
   activeMonth,
   onChangeMonth,
   onOpenPhoto,
 }: {
   items: UserMedia[];
-  months: string[];
-  activeMonth: string | null;
+  activeMonth: string;
   onChangeMonth: (key: string) => void;
   onOpenPhoto: (item: UserMedia, day: string) => void;
 }) {
-  if (!activeMonth) {
-    return (
-      <div className="hc-surface-card flex flex-col items-center gap-3 rounded-[20px] border p-8 text-center">
-        <p className="text-[13px] text-(--hc-muted)">
-          달력으로 볼 기록이 아직 없어요.
-        </p>
-      </div>
-    );
-  }
+  /*
+    손으로 넘긴다(2026-12-04 「손으로 달력 스와이프 해도 되도록」). 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달.
+    가로로 충분히(48px) 그리고 세로보다 확실히 많이 움직였을 때만 넘긴다 — 세로 스크롤이나 날짜 칸 누르기와 섞이지 않게.
+  */
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const goOlder = () => onChangeMonth(shiftMonth(activeMonth, -1));
+  const goNewer = () => {
+    if (hasNewer) onChangeMonth(shiftMonth(activeMonth, 1));
+  };
 
   const [year, month] = activeMonth.split("-").map(Number);
   const monthItems = items.filter((item) => monthKey(item) === activeMonth);
@@ -797,9 +807,8 @@ function CalendarView({
   for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
   for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
 
-  const monthIndex = months.indexOf(activeMonth);
-  const hasOlder = monthIndex < months.length - 1;
-  const hasNewer = monthIndex > 0;
+  // 이전 달은 언제나 갈 수 있다. 다음 달은 이번 달까지만.
+  const hasNewer = activeMonth < currentMonthKey();
 
   const now = new Date();
   const today =
@@ -813,8 +822,7 @@ function CalendarView({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            disabled={!hasOlder}
-            onClick={() => hasOlder && onChangeMonth(months[monthIndex + 1])}
+            onClick={goOlder}
             className="hc-button-secondary grid h-9 w-9 place-items-center rounded-full border disabled:opacity-40"
             aria-label="이전 달"
           >
@@ -826,7 +834,7 @@ function CalendarView({
           <button
             type="button"
             disabled={!hasNewer}
-            onClick={() => hasNewer && onChangeMonth(months[monthIndex - 1])}
+            onClick={goNewer}
             className="hc-button-secondary grid h-9 w-9 place-items-center rounded-full border disabled:opacity-40"
             aria-label="다음 달"
           >
@@ -838,7 +846,24 @@ function CalendarView({
         </span>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+      <div
+        className="grid touch-pan-y grid-cols-7 gap-1.5 sm:gap-2.5"
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          swipeStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+        }}
+        onTouchEnd={(event) => {
+          const start = swipeStart.current;
+          swipeStart.current = null;
+          const touch = event.changedTouches[0];
+          if (!start || !touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+          if (dx < 0) goNewer();
+          else goOlder();
+        }}
+      >
         {WEEKDAYS.map((label, index) => (
           <div
             key={label}
