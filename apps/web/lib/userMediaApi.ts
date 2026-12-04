@@ -41,9 +41,25 @@ export async function listRecentMedia(limit = 4) {
  * 보관함 전체를 받은 뒤에야 첫 장을 그렸다. `total` 은 서버의 totalElements — 다 받았는지는 받은 장수와 비교한다
  * (지운 뒤에도 맞게, 페이지 번호가 아니라 장수로 본다).
  */
-export async function listMyMediaPage(page: number, size: number, month?: string) {
+/**
+ * 목록 조건(BE #89 month, #91 title·startDate·endDate). 모두 AND 다.
+ * - title: 이름 부분 일치(대소문자 무시). 빈 값은 조건 없음
+ * - startDate·endDate: YYYY-MM-DD, 한국 날짜, 양 끝 포함. 시작이 끝보다 늦으면 서버가 400 GEN-002
+ */
+export type MediaListFilter = {
+  month?: string;
+  title?: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+export async function listMyMediaPage(page: number, size: number, filter?: string | MediaListFilter) {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const { month, title, startDate, endDate } = typeof filter === "string" ? { month: filter } : (filter ?? {});
   if (month) params.set("month", month);
+  if (title?.trim()) params.set("title", title.trim());
+  if (startDate) params.set("startDate", startDate);
+  if (endDate) params.set("endDate", endDate);
   const res = await clientApi.get<
     ApiEnvelope<{ content?: UserMedia[]; totalElements?: number } | UserMedia[] | null>
   >(`/api/client/user/media?${params.toString()}`);

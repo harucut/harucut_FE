@@ -901,3 +901,105 @@ describe("기록을 나눠 받는다", () => {
     expect(screen.getByText(/이번 달 \d+컷/)).toBeInTheDocument();
   });
 });
+
+describe("기록 찾기(돋보기)", () => {
+  const all = Array.from({ length: 5 }, (_, index) => ({
+    mediaId: 500 + index,
+    s3Key: `media/${500 + index}.png`,
+    displayName: index % 2 === 0 ? `바다${index}` : `산${index}`,
+    createdAt: new Date(Date.UTC(2026, 10, 30, 3) - index * 86_400_000).toISOString(),
+  }));
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockListMyMedia.mockImplementation(
+      async (page: number, size: number, filter?: { title?: string; startDate?: string; endDate?: string }) => {
+        const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
+        return { items: found.slice(page * size, page * size + size), total: found.length };
+      },
+    );
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  async function openSearch() {
+    render(<HistoryPage />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "기록 찾기" }));
+  }
+
+  it("제목을 치고 잠시 멈추면 서버에 이름으로 묻고, 결과만 보여 준다", async () => {
+    await openSearch();
+    fireEvent.change(screen.getByRole("searchbox", { name: "제목으로 찾기" }), { target: { value: " 바다 " } });
+    // 글자마다 부르지 않는다.
+    expect(mockListMyMedia).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await act(async () => {});
+
+    expect(mockListMyMedia).toHaveBeenLastCalledWith(0, 30, { title: "바다", startDate: "", endDate: "" });
+    const results = screen.getByRole("region", { name: "검색 결과" });
+    expect(within(results).getByText("3컷")).toBeInTheDocument();
+    expect(within(results).getByRole("button", { name: /^바다0 / })).toBeInTheDocument();
+    expect(within(results).queryByRole("button", { name: /^산1 / })).not.toBeInTheDocument();
+  });
+
+  it("기간을 고르면 날짜를 YYYY-MM-DD 로 넘긴다", async () => {
+    await openSearch();
+    fireEvent.change(screen.getByLabelText("시작일"), { target: { value: "2026-11-27" } });
+    fireEvent.change(screen.getByLabelText("종료일"), { target: { value: "2026-11-30" } });
+    await act(async () => {});
+
+    expect(mockListMyMedia).toHaveBeenLastCalledWith(0, 30, {
+      title: "",
+      startDate: "2026-11-27",
+      endDate: "2026-11-30",
+    });
+  });
+
+  it("시작일이 종료일보다 늦으면 칸을 빨갛게 하고 서버에 묻지 않는다", async () => {
+    await openSearch();
+    const calls = mockListMyMedia.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("시작일"), { target: { value: "2026-11-30" } });
+    await act(async () => {});
+    const afterStart = mockListMyMedia.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("종료일"), { target: { value: "2026-11-01" } });
+    await act(async () => {});
+
+    expect(afterStart).toBe(calls + 1);
+    expect(mockListMyMedia).toHaveBeenCalledTimes(afterStart);
+    expect(screen.getByLabelText("시작일")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("region", { name: "검색 결과" })).not.toBeInTheDocument();
+  });
+
+  it("찾는 기록이 없으면 그렇게 말한다", async () => {
+    await openSearch();
+    fireEvent.change(screen.getByRole("searchbox", { name: "제목으로 찾기" }), { target: { value: "없는이름" } });
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await act(async () => {});
+
+    expect(screen.getByText("찾는 기록이 없어요.")).toBeInTheDocument();
+  });
+
+  it("결과에서 연 사진은 결과끼리 넘겨 보고, 닫기를 누르면 검색을 비우고 그리드로 돌아간다", async () => {
+    await openSearch();
+    fireEvent.change(screen.getByRole("searchbox", { name: "제목으로 찾기" }), { target: { value: "바다" } });
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await act(async () => {});
+
+    fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다0 / }));
+    const viewer = screen.getByRole("dialog", { name: "바다0" });
+    expect(within(viewer).getByText("3 / 3")).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole("button", { name: "닫기" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "찾기 닫기" }));
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^산1 / })).toBeInTheDocument();
+  });
+});
