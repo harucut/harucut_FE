@@ -336,8 +336,12 @@ export default function HistoryPage() {
     [searchTitle, searchStart, searchEnd],
   );
   const rangeReversed = isReversedRange(searchQuery);
-  // 검색 결과에서 연 사진이면 검색 결과끼리 넘겨 본다.
-  const [photoFromSearch, setPhotoFromSearch] = useState(false);
+  /*
+    검색 결과에서 연 사진이면 그때의 검색 조건(searchKeyOf). 그 조건의 결과끼리 넘겨 본다. 방문 기록에도 실어
+    앞으로가기에서 되살리고, 지금 조건과 다르면(그새 검색어를 바꿨거나 닫았다) 그리드 목록에서 찾는다(Codex CLI 리뷰 #657).
+  */
+  const [photoSearchKey, setPhotoSearchKey] = useState<string | null>(null);
+  const searchKey = searchKeyOf(searchQuery);
 
   // 뒤로·앞으로 가면 주소를 다시 읽는다.
   useEffect(() => {
@@ -345,7 +349,8 @@ export default function HistoryPage() {
       setPhotoId(readPhotoParam());
       setPhotoDay(readDayParam());
       // 검색 결과에서 연 사진이었는지도 기록에서 되살린다. 그새 검색을 닫았으면 아래 viewFromSearch 가 그리드로 돌린다.
-      setPhotoFromSearch(window.history.state?.fromSearch === true);
+      const fromSearch: unknown = window.history.state?.fromSearch;
+      setPhotoSearchKey(typeof fromSearch === "string" ? fromSearch : null);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -462,7 +467,7 @@ export default function HistoryPage() {
   const search = useMediaSearch(searchQuery, reconcile);
   const searching = searchOpen && search.enabled;
   // 검색 결과에서 연 사진이라도 검색이 닫혔으면(앞으로가기 등) 그리드 목록에서 찾는다(Codex CLI 리뷰 #657).
-  const viewFromSearch = photoFromSearch && searching;
+  const viewFromSearch = searching && photoSearchKey === searchKey;
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;
@@ -652,9 +657,10 @@ export default function HistoryPage() {
     setFeedback(null);
     setPhotoId(item.mediaId);
     setPhotoDay(day);
-    setPhotoFromSearch(fromSearch);
-    window.history.pushState({ historyPhoto: true, fromSearch }, "", photoSearch(item.mediaId, day));
-  }, []);
+    const key = fromSearch ? searchKey : null;
+    setPhotoSearchKey(key);
+    window.history.pushState({ historyPhoto: true, fromSearch: key }, "", photoSearch(item.mediaId, day));
+  }, [searchKey]);
 
   const showPhotoAt = useCallback(
     (index: number) => {
@@ -665,7 +671,7 @@ export default function HistoryPage() {
       window.history.replaceState(
         {
           historyPhoto: window.history.state?.historyPhoto === true,
-          fromSearch: window.history.state?.fromSearch === true,
+          fromSearch: window.history.state?.fromSearch ?? null,
         },
         "",
         photoSearch(item.mediaId, photoDay),
@@ -677,7 +683,7 @@ export default function HistoryPage() {
   const closePhoto = useCallback(() => {
     setPhotoId(null);
     setPhotoDay(null);
-    setPhotoFromSearch(false);
+    setPhotoSearchKey(null);
     // 이 화면에서 연 것이면 쌓은 기록을 되돌린다 — 닫기와 뒤로가기가 같은 자리에 닿게.
     // `?photo=` 주소로 바로 들어왔으면 되돌릴 기록이 이 화면 것이 아니니 주소만 지운다.
     if (window.history.state?.historyPhoto === true) window.history.back();
@@ -1117,6 +1123,11 @@ export default function HistoryPage() {
 }
 
 /** 기록 카드 — 사진·이름·날짜뿐이고, 누르면 크게 본다. 그리드와 검색 결과가 같이 쓴다. */
+/** 검색 조건을 한 줄로 — 사진을 연 조건과 지금 조건이 같은지 견준다. */
+function searchKeyOf(query: { title: string; startDate: string; endDate: string }) {
+  return JSON.stringify([query.title, query.startDate, query.endDate]);
+}
+
 function MediaCard({ item, onOpen }: { item: UserMedia; onOpen: () => void }) {
   return (
     <article

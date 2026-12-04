@@ -1184,4 +1184,36 @@ describe("기록 찾기 — 페이지 경계", () => {
     expect(within(viewer).getByText("2 / 5")).toBeInTheDocument();
     window.history.replaceState({}, "", window.location.pathname);
   });
+
+  it("검색에서 연 사진으로 앞으로가기했는데 그새 검색어가 바뀌었으면, 그리드 목록에서 연다", async () => {
+    const all = make(5, (index) => `바다${index}`);
+    mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
+      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
+      return { items: found.slice(page * size, page * size + size), total: found.length };
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다3");
+    fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다3 / }));
+    const openedState = window.history.state;
+    const openedUrl = `${window.location.pathname}${window.location.search}`;
+
+    await act(async () => {
+      window.history.replaceState({}, "", window.location.pathname);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    fireEvent.change(screen.getByRole("searchbox", { name: "제목으로 찾기" }), { target: { value: "바다1" } });
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await act(async () => {});
+    await act(async () => {
+      window.history.replaceState(openedState, "", openedUrl);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await act(async () => {});
+
+    expect(within(screen.getByRole("dialog", { name: "바다3" })).getByText("2 / 5")).toBeInTheDocument();
+    window.history.replaceState({}, "", window.location.pathname);
+  });
 });
