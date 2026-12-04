@@ -12,6 +12,8 @@ import { installCanvasCamera, shootUntilSelect, storedDraftShotCount } from "./f
   그대로라 다시 저장도 같은 단추다(「저장 누르면 사진이 저장되었어요. 홈으로 가기 이런 거」, 「버튼 크기 달라지고」).
 */
 test("비회원은 API 없이 결과를 만들고 같은 JPEG를 반복 다운로드한다", async ({ page }, info) => {
+  // 여덟 장 촬영 + 합성 + 다운로드를 한 시험에서 한다. 느린 CI 러너에서도 기본 60초에 묶이지 않게 한도를 세 배로 둔다.
+  test.slow();
   const apiRequests: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());

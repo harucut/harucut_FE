@@ -40,12 +40,21 @@ export async function installCanvasCamera(page: Page) {
   });
 }
 
-/** 다 찍을 때까지 셔터를 누른다 — 여덟 장이 차면 사진 고르기로 넘어간다. */
+/**
+ * 다 찍을 때까지 셔터를 누른다 — 여덟 장이 차면 사진 고르기로 넘어간다.
+ *
+ * 셔터가 눌릴 수 있을 때만 누른다. 예전에는 「눌러 보고 2초 기다리기」를 40번 했는데, 한 컷을 처리하는 동안
+ * 셔터가 잠겨 있으면 그 2초가 통째로 버려졌다. 느린 CI 러너에서 여덟 장이 60초 시험 한도를 넘겨
+ * 「통신이 끊겨도 끝까지 만든다」 시험이 가끔 시간 초과로 깨졌다(2026-12-04 #650, 로컬 빌드 16/16 통과).
+ * 이제는 눌릴 수 있는지 짧게 보고 곧바로 누른다. 전체 한도는 40초다.
+ */
 export async function shootUntilSelect(page: Page) {
   const shutter = page.getByRole("button", { name: "바로 찍기", exact: true });
-  for (let attempt = 0; attempt < 40 && !/\/create\/select$/.test(page.url()); attempt++) {
-    await shutter.click({ timeout: 2_000 }).catch(() => undefined);
-    await page.waitForTimeout(250);
+  const deadline = Date.now() + 40_000;
+  while (!/\/create\/select$/.test(page.url()) && Date.now() < deadline) {
+    const ready = await shutter.isEnabled({ timeout: 200 }).catch(() => false);
+    if (ready) await shutter.click({ timeout: 1_000 }).catch(() => undefined);
+    await page.waitForTimeout(ready ? 100 : 150);
   }
   await page.waitForURL(/\/create\/select$/);
 }
