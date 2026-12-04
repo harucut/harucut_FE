@@ -525,7 +525,8 @@ export default function HistoryPage() {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, moreError, loadMore, view]);
+    // 검색을 열고 닫으면 그리드의 끝 표시가 새로 그려진다 — 다시 붙인다(Codex CLI 리뷰 #657).
+  }, [hasMore, moreError, loadMore, view, searchOpen, rangeReversed, searching]);
 
   // 검색 결과 끝에서도 다음 페이지를 부른다. 크게 보며 받은 것 중 가장 오래된 결과에 닿아도 미리 받는다.
   const searchSentinelRef = useRef<HTMLDivElement>(null);
@@ -721,11 +722,21 @@ export default function HistoryPage() {
   const handleSaveName = async (item: UserMedia, nextName: string) => {
     setSavingNameId(item.mediaId);
     setRenameError(null);
+    // 검색 결과 안의 사진이면, 새 이름이 검색어에서 빠질 수 있다 — 그 사이 받는 다음 페이지가 경계를 놓치지 않게 센다.
+    const inSearch = searchItems.some((current) => current.mediaId === item.mediaId);
+    if (inSearch) search.beginChange();
 
     try {
       const updated = await updateMediaDisplayName(item.mediaId, nextName);
       const resolvedName = updated.displayName?.trim() || nextName;
       renamedRef.current.set(item.mediaId, resolvedName);
+      /*
+        검색어와 맞지 않는 이름이 됐으면 서버의 검색 결과에서 빠진다 — 다음 자리를 한 칸 당긴다(Codex CLI 리뷰 #657).
+        화면에서는 바로 지우지 않는다 — 방금 이름을 바꾼 사진이 눈앞에서 사라지면 무슨 일인지 모른다. 다음 검색부터 빠진다.
+      */
+      if (inSearch && !search.matchesTitle(updated.displayName?.trim() || resolvedName)) {
+        search.update((list) => list, true);
+      }
 
       updateMedia((list) =>
         list.map((currentItem) =>
@@ -743,6 +754,7 @@ export default function HistoryPage() {
         getUserFacingApiErrorMessage(error_, "이름을 바꾸지 못했어요."),
       );
     } finally {
+      if (inSearch) search.settleChange();
       setSavingNameId(null);
     }
   };
@@ -764,6 +776,8 @@ export default function HistoryPage() {
       if (photoId === item.mediaId) closePhoto();
     };
     deleteStartedRef.current += 1;
+    const inSearch = searchItems.some((current) => current.mediaId === item.mediaId);
+    if (inSearch) search.beginChange();
     try {
       await deleteMedia(item.mediaId);
       deletedIdsRef.current.add(item.mediaId);
@@ -820,6 +834,7 @@ export default function HistoryPage() {
       });
     } finally {
       deleteSettledRef.current += 1;
+      if (inSearch) search.settleChange();
       setDeletingId(null);
     }
   };

@@ -43,7 +43,13 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
   const [retryKey, setRetryKey] = useState(0);
   const requestRef = useRef(0);
   const loadingMoreRef = useRef(false);
-  const deletedRef = useRef(0);
+  /*
+    결과를 바꾸는 일(지우기·검색어에서 빠지는 이름 바꾸기)을 시작한 수와 끝난 수. 다음 페이지를 받는 동안 진행 중이던
+    것까지 세어 그만큼 앞에서 다시 받는다 — 서버가 먼저 반영하고 응답 순서가 뒤집혀도 경계의 한 장을 빠뜨리지 않게
+    (그리드와 같은 규칙, app/history/page.tsx #653).
+  */
+  const changeStartedRef = useRef(0);
+  const changeSettledRef = useRef(0);
 
   useEffect(() => {
     const request = ++requestRef.current;
@@ -58,7 +64,8 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
       setError(false);
       setMoreError(false);
       setLoadingMore(false);
-      deletedRef.current = 0;
+      changeStartedRef.current = 0;
+      changeSettledRef.current = 0;
       if (!enabled) {
         setLoading(false);
         return;
@@ -88,7 +95,7 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
     setLoadingMore(true);
     setMoreError(false);
     const pageIndex = Math.floor(offset / SEARCH_PAGE_SIZE);
-    const deletedBefore = deletedRef.current;
+    const settledBefore = changeSettledRef.current;
     try {
       const page = await listMyMediaPage(pageIndex, SEARCH_PAGE_SIZE, { title, startDate, endDate });
       if (request !== requestRef.current) return;
@@ -97,7 +104,7 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
         const seen = new Set(current.map((item) => item.mediaId));
         return [...current, ...incoming.filter((item) => !seen.has(item.mediaId))];
       });
-      const deletedMeanwhile = deletedRef.current - deletedBefore;
+      const deletedMeanwhile = changeStartedRef.current - settledBefore;
       const next =
         deletedMeanwhile > 0
           ? Math.max(0, pageIndex * SEARCH_PAGE_SIZE - deletedMeanwhile)
@@ -115,15 +122,29 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
     }
   }, [hasMore, offset, title, startDate, endDate, reconcile]);
 
-  /** 지우기·이름 바꾸기를 검색 결과에도 건다. `removed` 면 다음 자리와 전체 장수를 하나 당긴다. */
-  const update = useCallback((change: (list: UserMedia[]) => UserMedia[], removed = false) => {
+  /**
+   * 지우기·이름 바꾸기를 검색 결과에도 건다. `leftServer` 면 그 사진이 서버의 검색 결과에서 빠졌다는 뜻이라
+   * 다음 자리와 전체 장수를 하나 당긴다(지웠거나, 검색어와 맞지 않는 이름으로 바꿨다).
+   */
+  const update = useCallback((change: (list: UserMedia[]) => UserMedia[], leftServer = false) => {
     setItems(change);
-    if (removed) {
-      deletedRef.current += 1;
+    if (leftServer) {
       setTotal((current) => Math.max(0, current - 1));
       setOffset((current) => Math.max(0, current - 1));
     }
   }, []);
+  /** 결과를 바꿀 수 있는 요청(지우기·이름 바꾸기)을 시작할 때와 끝날 때(성공·실패 무관) 부른다. */
+  const beginChange = useCallback(() => {
+    changeStartedRef.current += 1;
+  }, []);
+  const settleChange = useCallback(() => {
+    changeSettledRef.current += 1;
+  }, []);
+  /** 이 이름이 지금 검색어에 걸리는가(서버와 같은 규칙: 부분 일치, 대소문자 무시). 검색어가 없으면 늘 걸린다. */
+  const matchesTitle = useCallback(
+    (name: string) => !title.trim() || name.toLowerCase().includes(title.trim().toLowerCase()),
+    [title],
+  );
 
   const retry = useCallback(() => setRetryKey((current) => current + 1), []);
   const retryMore = useCallback(() => {
@@ -131,5 +152,21 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
     void loadMore();
   }, [loadMore]);
 
-  return { enabled, items, total, loading, error, loadingMore, moreError, hasMore, loadMore, retry, retryMore, update };
+  return {
+    enabled,
+    items,
+    total,
+    loading,
+    error,
+    loadingMore,
+    moreError,
+    hasMore,
+    loadMore,
+    retry,
+    retryMore,
+    update,
+    beginChange,
+    settleChange,
+    matchesTitle,
+  };
 }

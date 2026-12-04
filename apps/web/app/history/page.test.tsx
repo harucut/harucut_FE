@@ -1003,3 +1003,145 @@ describe("기록 찾기(돋보기)", () => {
     expect(screen.getByRole("button", { name: /^산1 / })).toBeInTheDocument();
   });
 });
+
+describe("기록 찾기 — 페이지 경계", () => {
+  // 31장 이상이라 검색 결과도 두 페이지다. 최신이 0번.
+  const make = (count: number, name: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => ({
+      mediaId: 700 + index,
+      s3Key: `media/${700 + index}.png`,
+      displayName: name(index),
+      createdAt: new Date(Date.UTC(2026, 10, 30, 12) - index * 3_600_000).toISOString(),
+    }));
+
+  let observers: Map<Element, IntersectionObserverCallback>;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    observers = new Map();
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(node: Element) {
+        observers.set(node, this.callback);
+      }
+      disconnect() {
+        for (const [node, callback] of observers) if (callback === this.callback) observers.delete(node);
+      }
+    };
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  /** 화면에 붙어 있는 끝 표시를 모두 보인 것으로 친다. */
+  async function scrollToEnd(rounds = 4) {
+    for (let round = 0; round < rounds; round += 1) {
+      await act(async () => {
+        for (const [node, callback] of [...observers]) {
+          if (node.isConnected) callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        }
+      });
+    }
+  }
+
+  async function searchFor(text: string) {
+    fireEvent.click(screen.getByRole("button", { name: "기록 찾기" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "제목으로 찾기" }), { target: { value: text } });
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await act(async () => {});
+  }
+
+  it("검색을 열었다 닫아도 그리드의 이어 받기가 멈추지 않는다", async () => {
+    const all = make(45, (index) => `기록${index}`);
+    mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
+      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
+      return { items: found.slice(page * size, page * size + size), total: found.length };
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("기록1");
+    fireEvent.click(screen.getByRole("button", { name: "찾기 닫기" }));
+    await act(async () => {});
+    await scrollToEnd(2);
+
+    expect(screen.getByRole("button", { name: /^기록44 / })).toBeInTheDocument();
+  });
+
+  it("검색 결과에서 검색어와 맞지 않는 이름으로 바꿔도, 다음 페이지 경계의 한 장을 빠뜨리지 않는다", async () => {
+    let server = make(40, (index) => `바다${index}`);
+    mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
+      const found = filter?.title ? server.filter((item) => item.displayName.includes(filter.title!)) : server;
+      return { items: found.slice(page * size, page * size + size), total: found.length };
+    });
+    const { updateMediaDisplayName } = jest.requireMock("@/lib/userMediaApi") as { updateMediaDisplayName: jest.Mock };
+    updateMediaDisplayName.mockImplementation(async (mediaId: number, name: string) => {
+      server = server.map((item) => (item.mediaId === mediaId ? { ...item, displayName: name } : item));
+      return { mediaId, displayName: name };
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다");
+
+    const results = () => screen.getByRole("region", { name: "검색 결과" });
+    fireEvent.click(within(results()).getByRole("button", { name: /^바다0 / }));
+    const viewer = screen.getByRole("dialog", { name: "바다0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "이름 바꾸기" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "기록 이름" }), { target: { value: "산책" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "산책" })).getByRole("button", { name: "닫기" }));
+    await scrollToEnd();
+
+    // 서버 검색 결과에서 한 장 빠져 31번째(바다30)가 첫 페이지 끝으로 당겨졌다 — 그래도 받는다.
+    expect(within(results()).getByRole("button", { name: /^바다30 / })).toBeInTheDocument();
+    expect(within(results()).getByRole("button", { name: /^바다39 / })).toBeInTheDocument();
+  });
+
+  it("다음 검색 페이지를 받는 동안 지우고 응답 순서가 뒤집혀도, 경계의 한 장을 빠뜨리지 않는다", async () => {
+    let server = make(40, (index) => `바다${index}`);
+    let holdPage: (() => void) | null = null;
+    let holdDelete: (() => void) | null = null;
+    mockListMyMedia.mockImplementation((page: number, size: number, filter?: { title?: string }) => {
+      const answer = () => {
+        const found = filter?.title ? server.filter((item) => item.displayName.includes(filter.title!)) : server;
+        return { items: found.slice(page * size, page * size + size), total: found.length };
+      };
+      if (filter?.title && page === 1 && holdPage === null) {
+        return new Promise((resolve) => (holdPage = () => resolve(answer())));
+      }
+      return Promise.resolve(answer());
+    });
+    mockDeleteMedia.mockImplementation((mediaId: number) => {
+      server = server.filter((item) => item.mediaId !== mediaId);
+      return new Promise<void>((resolve) => (holdDelete = () => resolve()));
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다");
+    await scrollToEnd(1);
+
+    const results = () => screen.getByRole("region", { name: "검색 결과" });
+    fireEvent.click(within(results()).getByRole("button", { name: /^바다0 / }));
+    const viewer = screen.getByRole("dialog", { name: "바다0" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+    });
+    await act(async () => {
+      holdPage?.();
+    });
+    await act(async () => {
+      holdDelete?.();
+    });
+    await scrollToEnd();
+
+    expect(within(results()).getByRole("button", { name: /^바다30 / })).toBeInTheDocument();
+    expect(within(results()).getByRole("button", { name: /^바다39 / })).toBeInTheDocument();
+    expect(within(results()).queryByRole("button", { name: /^바다0 / })).not.toBeInTheDocument();
+  });
+});
