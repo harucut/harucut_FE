@@ -45,6 +45,12 @@ matcher에는 보호 라우트가 아닌 `/oauth2/callback`도 들어 있습니�
 [`apps/web/proxy.test.ts`](../apps/web/proxy.test.ts)의
 "콜백 경로가 matcher 에 들어 있다"가 그 일치를 고정합니다.
 
+`/login`·`/signup`도 matcher에 있습니다(2026-12-04). **이미 로그인한 사람을 화면을 그리기 전에 보내려고**
+넣었습니다. 살아 있는 access면 `redirectTo`(안전한 내부 경로만, 없으면 `/home`)로 307을 보내고,
+탈퇴 요청 계정·만료된 access·refresh만 남은 사람은 화면을 그대로 엽니다. refresh만 남은 사람(access 30분이
+지났지만 refresh 14일 안)은 로그인 화면의 `useRedirectIfAuthenticated`가 `/api/auth/session`의
+`canRefresh`를 보고 재발급을 한 번 해 본 뒤 보냅니다.
+
 검색 노출 대상 공개 페이지는
 [`apps/web/app/sitemap.ts`](../apps/web/app/sitemap.ts)와 일치시킵니다
 (인증 페이지는 noindex라 sitemap에서 제외 — 지금 sitemap은 위 공개 목록에서

@@ -332,3 +332,48 @@ describe("공개 촬영 진입", () => {
     expect(response.cookies.get(GUEST_TRIAL_COOKIE)?.value).toBe("1");
   });
 });
+
+describe("이미 로그인한 사람의 로그인·가입 화면", () => {
+  function accessWith(claims: Record<string, unknown>) {
+    const payload = Buffer.from(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600, ...claims }),
+    ).toString("base64url");
+    return `accessToken=header.${payload}.signature`;
+  }
+
+  test("살아 있는 access 면 화면을 그리지 않고 홈으로 보낸다", async () => {
+    for (const path of ["/login", "/signup"]) {
+      const response = await proxy(request(path, accessToken(600)));
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).toBe(`${ORIGIN}/home`);
+    }
+  });
+
+  test("돌아갈 곳이 있으면 그리로 보낸다 — 밖으로는 보내지 않는다", async () => {
+    const inside = await proxy(request("/login?redirectTo=%2Fhistory", accessToken(600)));
+    expect(inside.headers.get("location")).toBe(`${ORIGIN}/history`);
+
+    const outside = await proxy(request("/login?redirectTo=%2F%2Fevil.test", accessToken(600)));
+    expect(outside.headers.get("location")).toBe(`${ORIGIN}/home`);
+  });
+
+  test("만료된 access·refresh 만 있는 사람·처음 온 사람은 화면을 그대로 연다", async () => {
+    for (const cookie of [accessToken(-60), "refreshToken=alive", STALE_AUTH, undefined]) {
+      const response = await proxy(request("/login", cookie));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    }
+  });
+
+  test("탈퇴 요청 계정은 보내지 않는다 — 로그인 화면이 탈퇴 취소를 묻는다", async () => {
+    const response = await proxy(request("/login", accessWith({ status: "DELETED_REQUESTED" })));
+
+    expect(response.status).toBe(200);
+  });
+
+  test("로그인·가입 경로가 matcher 에 들어 있다", () => {
+    expect(config.matcher).toEqual(expect.arrayContaining(["/login", "/signup"]));
+  });
+});

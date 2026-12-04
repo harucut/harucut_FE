@@ -35,7 +35,7 @@ describe("GET /api/auth/session", () => {
 
     const body = await (await GET(sessionRequest())).json();
 
-    expect(body).toEqual({ authenticated: true, userStatus: "ACTIVE" });
+    expect(body).toEqual({ authenticated: true, userStatus: "ACTIVE" , canRefresh: false });
   });
 
   // 백엔드는 탈퇴요청 계정에도 /api/auth/status 만은 200 을 준다(복구 진입로를 남기려고).
@@ -51,6 +51,7 @@ describe("GET /api/auth/session", () => {
     expect(body).toEqual({
       authenticated: false,
       userStatus: "DELETED_REQUESTED",
+      canRefresh: false,
     });
   });
 
@@ -88,7 +89,7 @@ describe("GET /api/auth/session", () => {
 
     const body = await (await GET(sessionRequest())).json();
 
-    expect(body).toEqual({ authenticated: true, userStatus: null });
+    expect(body).toEqual({ authenticated: true, userStatus: null , canRefresh: false });
   });
 
   it("is unauthenticated when the backend rejects the request", async () => {
@@ -101,6 +102,29 @@ describe("GET /api/auth/session", () => {
 
     const body = await (await GET(sessionRequest())).json();
 
-    expect(body).toEqual({ authenticated: false, userStatus: null });
+    expect(body).toEqual({ authenticated: false, userStatus: null , canRefresh: false });
+  });
+
+  // access(30분)가 만료돼 401 이어도 refresh(14일)가 남아 있으면 화면이 재발급을 해 본다.
+  it("tells the page it can refresh when status is 401 and a refresh cookie is present", async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 401 }));
+    const req = new Request("http://localhost:3000/api/auth/session", {
+      headers: { cookie: "accessToken=old; refreshToken=alive" },
+    });
+
+    const body = await (await GET(req)).json();
+
+    expect(body).toEqual({ authenticated: false, userStatus: null, canRefresh: true });
+  });
+
+  it("does not offer a refresh without a refresh cookie", async () => {
+    global.fetch = jest.fn().mockResolvedValue(new Response("{}", { status: 401 }));
+    const req = new Request("http://localhost:3000/api/auth/session", {
+      headers: { cookie: "accessToken=old; refreshToken=" },
+    });
+
+    const body = await (await GET(req)).json();
+
+    expect(body.canRefresh).toBe(false);
   });
 });

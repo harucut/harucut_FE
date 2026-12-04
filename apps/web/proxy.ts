@@ -5,6 +5,8 @@ import {
   GUEST_TRIAL_COOKIE_MAX_AGE,
   PUBLIC_SHOOT_ENTRY,
 } from "@/lib/guestTrialShared";
+import { isUnusableUserStatus } from "@/lib/authUserStatus";
+import { resolveRedirectTarget } from "@/lib/redirect";
 import {
   isGuestAllowedPath,
   isBlockedAccountPath,
@@ -29,6 +31,13 @@ function restrictedShootUrl(req: NextRequest) {
   if (frame) url.searchParams.set("frame", frame);
 
   return url;
+}
+
+/** 로그인·가입 화면. 아래 matcher 와 같은 값을 쓴다. */
+const AUTH_ENTRIES = new Set(["/login", "/signup"]);
+
+function isAuthEntry(pathname: string) {
+  return AUTH_ENTRIES.has(pathname);
 }
 
 /** 소셜 로그인 콜백 경로. 아래 matcher 와 같은 값을 쓴다. */
@@ -127,6 +136,27 @@ export async function proxy(req: NextRequest) {
   }
 
   /*
+    **이미 로그인해 있으면 로그인·가입 화면을 그리지 않고 곧바로 보낸다.**
+
+    예전에는 화면이 다 뜬 뒤에야 브라우저가 세션을 묻고(useRedirectIfAuthenticated → /api/auth/session → 백엔드)
+    그다음 홈으로 옮겼다. 로그인한 사람이 「로그인」을 누르면 폼을 보며 왕복 두 번을 기다렸다(2026-12-04 사용자 지적).
+    살아 있는 access 는 여기서 바로 읽힌다(hasLiveAccessToken) — 백엔드를 부르지 않는다.
+
+    탈퇴 요청 계정은 보내지 않는다 — 로그인 화면이 탈퇴 취소를 묻는 자리다(app/login/page.tsx).
+    access 가 만료돼 refresh 만 남은 사람은 화면이 재발급을 해 보고 보낸다(useRedirectIfAuthenticated).
+  */
+  if (isAuthEntry(pathname)) {
+    const claims = readAccessClaims(req);
+    const status = typeof claims?.status === "string" ? claims.status : null;
+    if (!isLiveAccess(claims) || isUnusableUserStatus(status)) return NextResponse.next();
+
+    const target = resolveRedirectTarget(req.nextUrl.searchParams.get("redirectTo"));
+    const response = NextResponse.redirect(new URL(target, req.url));
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
+  /*
     체험 쿠키는 **로그인이 끝나는 자리에서** 걷는다.
 
     콜백 페이지는 성공하면 `window.location.href` 로 문서를 새로 받아 zustand 에 남은
@@ -219,5 +249,8 @@ export const config = {
     // matcher 는 Next 가 빌드 때 읽으므로 문자열을 그대로 적는다 —
     // 위 SOCIAL_LOGIN_CALLBACK 과 같은 값이어야 한다(proxy.test.ts 가 확인한다).
     "/oauth2/callback",
+    // 보호 경로는 아니지만, 이미 로그인한 사람을 화면을 그리기 전에 보낸다(위 isAuthEntry).
+    "/login",
+    "/signup",
   ],
 };
