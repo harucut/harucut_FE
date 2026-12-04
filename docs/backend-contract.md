@@ -165,7 +165,7 @@ TERMS   001 002 003
 | 항목 | 우리 가정 | 실제 |
 |---|---|---|
 | `UserInfoResponse.id` | `number` | **`string`** (`"kf5gic0WyJsx"`) |
-| `GET /api/auth/user/media` | — | **페이지 래퍼** `{content,totalElements,totalPages,number,size}`. `month=YYYY-MM`(KST) 필터는 BE #89(2026-12-04, 운영 반영 전) — 모르는 서버는 무시하고 FE 가 그 달만 고른다 |
+| `GET /api/auth/user/media` | — | **페이지 래퍼** `{content,totalElements,totalPages,number,size}`. `month=YYYY-MM`(KST) 필터는 BE #89(2026-12-04 운영) — 모르는 서버는 무시하고 FE 가 그 달만 고른다. 검색 `title`(이름 부분 일치, 대소문자 무시)·`startDate`·`endDate`(YYYY-MM-DD, KST, 양 끝 포함)는 BE #91(2026-12-04 운영), 모두 AND. 시작>종료 400 `GEN-002`, 날짜 형식 오류 400 **`GEN-005`**(FE 는 보내기 전에 막는다) |
 | `GET /api/notices` | — | 같은 페이지 래퍼 |
 | `GET /api/auth/user/frame` | — | 평평한 배열 |
 | `UserMediaResponse` | — | `thumbnailUrl`·`viewUrl` **신규**. `displayname`(소문자)·`originalFileName` 은 계약에 **없다** |

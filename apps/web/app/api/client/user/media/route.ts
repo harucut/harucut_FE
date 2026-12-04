@@ -16,6 +16,13 @@ export async function GET(req: Request) {
   // 기록 달력의 한 달 필터(YYYY-MM). 형식이 틀리면 백엔드가 GEN-002 로 막으니 맞는 것만 넘긴다.
   const month = searchParams.get("month")?.trim();
   if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) url.searchParams.set("month", month);
+  // 기록 검색(BE #91). 이름은 앞뒤 공백을 떼고 넘긴다. 날짜는 YYYY-MM-DD 만 — 형식이 틀리면 백엔드가 GEN-005 로 막는다.
+  const title = searchParams.get("title")?.trim().slice(0, 100);
+  if (title) url.searchParams.set("title", title);
+  for (const key of ["startDate", "endDate"]) {
+    const value = searchParams.get(key)?.trim();
+    if (value && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value)) url.searchParams.set(key, value);
+  }
 
   const upstream = await forward(req, {
     method: "GET",
