@@ -33,6 +33,7 @@ import {
 import {
   deleteMedia,
   getMediaDownloadUrl,
+  listMyMediaOfMonth,
   listMyMediaPage,
   updateMediaDisplayName,
 } from "@/lib/userMediaApi";
@@ -152,6 +153,16 @@ function currentMonthKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** 달력이 보여 줄 달 — 고른 달, 없으면 가장 최근 기록의 달(목록은 최신순), 기록이 없으면 이번 달. */
+function activeMonthFor(cursor: string | null, items: UserMedia[]) {
+  if (cursor) return cursor;
+  for (const item of items) {
+    const key = monthKey(item);
+    if (key) return key;
+  }
+  return currentMonthKey();
+}
+
 /** YYYY-MM 키 (createdAt 기준). 날짜 정보가 없으면 null. */
 function monthKey(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
@@ -251,6 +262,11 @@ export default function HistoryPage() {
   // 서버에 있는 전체 장수(totalElements). 받은 장수가 이보다 적으면 더 받을 것이 있다.
   const [total, setTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  /*
+    달력이 받은 달들. 그리드 목록(items)과 따로 둔다 — 그리드는 최신부터 이어 받은 앞부분이라, 지난달 것을
+    섞으면 다음 페이지 번호가 어긋난다. 지우기·이름 바꾸기는 양쪽에 같이 반영한다(updateMedia).
+  */
+  const [monthMedia, setMonthMedia] = useState<Record<string, UserMedia[] | "loading" | "error">>({});
   const [moreError, setMoreError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -393,15 +409,13 @@ export default function HistoryPage() {
 
   /*
     더 받아야 하는 때.
-    - 달력: 그 달 사진만 받는 방법이 아직 없어 끝까지 받는다(BE 에 month 파라미터를 부탁해 둠).
     - `?photo=`·`#media-` 로 들어왔는데 그 사진이 아직 안 왔다.
     - 크게 보며 가장 오래된 받은 사진에 닿았다 — 앞 사진을 미리 받아 둔다.
     실패하면 저절로 다시 부르지 않는다(아래 「다시 불러오기」).
   */
   const hashMediaId = typeof window === "undefined" ? null : window.location.hash.match(/^#media-(\d+)$/)?.[1];
   const needMore =
-    view === "calendar" ||
-    (photoId !== null && !items.some((item) => item.mediaId === photoId)) ||
+    (photoId !== null && photoDay === null && !items.some((item) => item.mediaId === photoId)) ||
     (hashMediaId != null && !items.some((item) => String(item.mediaId) === hashMediaId)) ||
     (photoId !== null && photoDay === null && items[items.length - 1]?.mediaId === photoId);
   useEffect(() => {
@@ -427,23 +441,50 @@ export default function HistoryPage() {
     return () => observer.disconnect();
   }, [hasMore, moreError, loadMore, view]);
 
-  const groups = useMemo(() => groupByMonth(items), [items]);
+  /** 그리드 목록과 달력이 받은 달들에 같은 변경을 건다(지우기·이름 바꾸기). */
+  const updateMedia = useCallback((change: (list: UserMedia[]) => UserMedia[]) => {
+    setItems(change);
+    setMonthMedia((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([key, value]) => [key, Array.isArray(value) ? change(value) : value]),
+      ),
+    );
+  }, []);
 
-  // 달력용: 날짜가 있는 월만 모아 정렬한다.
-  const calendarMonths = useMemo(() => {
-    const keys = new Set<string>();
-    for (const item of items) {
-      const key = monthKey(item);
-      if (key) keys.add(key);
-    }
-    return [...keys].sort((a, b) => (a < b ? 1 : -1));
-  }, [items]);
+  /*
+    달력은 보는 달만 받는다(BE month 필터). `?photo=&day=` 로 들어오면 그날의 달을 받는다.
+    한 번 받은 달은 다시 받지 않는다 — 다시 불러오기를 누르거나 화면을 새로 열 때만.
+  */
+  const calendarMonth = view === "calendar" ? activeMonthFor(monthCursor, items) : null;
+  const neededMonth = photoDay ? photoDay.slice(0, 7) : calendarMonth;
+  // 같은 달을 두 번 부르지 않는다(개발 모드의 이펙트 두 번 실행 포함). 다시 불러오기는 지우고 부른다.
+  const monthRequestsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!neededMonth || loading || error || monthMedia[neededMonth] !== undefined) return;
+    if (monthRequestsRef.current.has(neededMonth)) return;
+    monthRequestsRef.current.add(neededMonth);
+    const month = neededMonth;
+    void (async () => {
+      await Promise.resolve();
+      setMonthMedia((current) => ({ ...current, [month]: "loading" }));
+      try {
+        const list = sortMedia(await listMyMediaOfMonth(month));
+        setMonthMedia((current) => ({ ...current, [month]: list }));
+      } catch (loadError) {
+        console.error(loadError);
+        monthRequestsRef.current.delete(month);
+        setMonthMedia((current) => ({ ...current, [month]: "error" }));
+      }
+    })();
+  }, [neededMonth, loading, error, monthMedia]);
+
+  const groups = useMemo(() => groupByMonth(items), [items]);
 
   /*
     기록이 없는 달로도 넘어간다(2026-12-04 「달력은 없어도 돌아갈 수 있고」). 예전에는 기록이 있는 달끼리만 오갔다.
     처음 열면 가장 최근에 남긴 달, 기록이 하나도 없으면 이번 달이다. 미래로는 가지 않는다(CalendarView).
   */
-  const activeMonth = monthCursor ?? calendarMonths[0] ?? currentMonthKey();
+  const activeMonth = activeMonthFor(monthCursor, items);
 
   /*
     크게 볼 때 넘겨 보는 목록. 찍은 순서대로 — 최근 것이 뒷번호다(2026-12-03 「최근에 찍은게 뒷번호여야」).
@@ -451,9 +492,13 @@ export default function HistoryPage() {
     달력에서 열었으면 그날 사진만 넘긴다.
   */
   const viewerItems = useMemo(() => {
-    const scoped = photoDay ? items.filter((item) => dayKey(item) === photoDay) : items;
+    // 달력에서 연 날은 그 달을 받아 둔 목록에서 고른다(그리드 목록에는 지난달이 아직 없을 수 있다).
+    const monthList = photoDay ? monthMedia[photoDay.slice(0, 7)] : undefined;
+    const scoped = photoDay
+      ? (Array.isArray(monthList) ? monthList : []).filter((item) => dayKey(item) === photoDay)
+      : items;
     return [...scoped].reverse();
-  }, [items, photoDay]);
+  }, [items, photoDay, monthMedia]);
 
   // 없는 사진(지워졌거나 아직 목록이 안 왔다)을 가리키면 보기 화면을 그리지 않는다.
   const photoIndex =
@@ -550,8 +595,8 @@ export default function HistoryPage() {
       const updated = await updateMediaDisplayName(item.mediaId, nextName);
       const resolvedName = updated.displayName?.trim() || nextName;
 
-      setItems((current) =>
-        current.map((currentItem) =>
+      updateMedia((list) =>
+        list.map((currentItem) =>
           currentItem.mediaId === item.mediaId
             ? { ...currentItem, displayName: resolvedName }
             : currentItem,
@@ -588,8 +633,8 @@ export default function HistoryPage() {
     };
     try {
       await deleteMedia(item.mediaId);
-      setItems((current) =>
-        current.filter((currentItem) => currentItem.mediaId !== item.mediaId),
+      updateMedia((list) =>
+        list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
       );
       setTotal((current) => Math.max(0, current - 1));
       setDeleteTarget(null);
@@ -616,8 +661,8 @@ export default function HistoryPage() {
 
       const { status } = getApiErrorDetails(error_);
       if (status === 404) {
-        setItems((current) =>
-          current.filter((currentItem) => currentItem.mediaId !== item.mediaId),
+        updateMedia((list) =>
+          list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         );
         setTotal((current) => Math.max(0, current - 1));
         setDeleteTarget(null);
@@ -702,7 +747,14 @@ export default function HistoryPage() {
           <LoadFailed message={error} onRetry={() => setReloadKey((prev) => prev + 1)} />
         ) : view === "calendar" ? (
           <CalendarView
-            items={items}
+            monthData={monthMedia[activeMonth]}
+            onRetryMonth={() =>
+              setMonthMedia((current) => {
+                const next = { ...current };
+                delete next[activeMonth];
+                return next;
+              })
+            }
             activeMonth={activeMonth}
             onChangeMonth={setMonthCursor}
             onOpenPhoto={openPhoto}
@@ -871,12 +923,15 @@ export default function HistoryPage() {
  * 그러데이션에 흰 숫자다. 칸을 누르면 그날 사진만 크게 보고(첫 장부터, 2026-12-03), 하루 여러 장이면 「+N」을 붙인다.
  */
 function CalendarView({
-  items,
+  monthData,
+  onRetryMonth,
   activeMonth,
   onChangeMonth,
   onOpenPhoto,
 }: {
-  items: UserMedia[];
+  /** 그 달 사진. 받는 중이면 "loading", 실패면 "error", 아직 안 불렀으면 undefined. */
+  monthData: UserMedia[] | "loading" | "error" | undefined;
+  onRetryMonth: () => void;
   activeMonth: string;
   onChangeMonth: (key: string) => void;
   onOpenPhoto: (item: UserMedia, day: string) => void;
@@ -892,7 +947,8 @@ function CalendarView({
   };
 
   const [year, month] = activeMonth.split("-").map(Number);
-  const monthItems = items.filter((item) => monthKey(item) === activeMonth);
+  const monthItems = Array.isArray(monthData) ? monthData : [];
+  const monthReady = Array.isArray(monthData);
 
   const byDay = new Map<number, UserMedia[]>();
   for (const item of monthItems) {
@@ -944,9 +1000,19 @@ function CalendarView({
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <span className="text-[13px] text-(--hc-muted)">
-          이번 달 {monthItems.length}컷
-        </span>
+        {monthData === "error" ? (
+          <button
+            type="button"
+            onClick={onRetryMonth}
+            className="h-11 text-[13px] font-semibold text-(--hc-danger) underline underline-offset-4"
+          >
+            다시 불러오기
+          </button>
+        ) : (
+          <span className="text-[13px] text-(--hc-muted)">
+            {monthReady ? `이번 달 ${monthItems.length}컷` : "불러오는 중"}
+          </span>
+        )}
       </div>
 
       <div

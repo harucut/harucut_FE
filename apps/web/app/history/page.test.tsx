@@ -21,6 +21,7 @@ import HistoryPage from "@/app/history/page";
 import { sentenceText } from "@/tests/sentenceText";
 
 const mockListMyMedia = jest.fn();
+const mockListMyMediaOfMonth = jest.fn();
 const mockGetMyUserInfo = jest.fn();
 const mockDeleteMedia = jest.fn();
 const mockGetMediaDownloadUrl = jest.fn();
@@ -35,6 +36,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/lib/userMediaApi", () => ({
   // 화면은 페이지로 받는다. 기존 시험은 한 페이지에 다 들어오는 목록으로 본다.
+  listMyMediaOfMonth: (...args: unknown[]) => mockListMyMediaOfMonth(...args),
   listMyMediaPage: async (...args: unknown[]) => {
     const result = (await mockListMyMedia(...args)) as unknown[] | { items: unknown[]; total: number };
     return Array.isArray(result) ? { items: result, total: result.length } : result;
@@ -184,6 +186,12 @@ beforeEach(() => {
   // 크게 보는 사진은 주소(?photo=)에 남는다. 앞 테스트의 주소로 시작하지 않게 되돌린다.
   window.history.replaceState(null, "", "/history");
   mockListMyMedia.mockResolvedValue([ITEM]);
+  // 달력의 한 달 조회 — 기본은 같은 목록에서 그 달 것만 고른다.
+  mockListMyMediaOfMonth.mockImplementation(async (month: string) => {
+    const result = (await mockListMyMedia(0, 1000)) as Array<{ createdAt: string }> | { items: Array<{ createdAt: string }> };
+    const list = Array.isArray(result) ? result : result.items;
+    return list.filter((item) => item.createdAt.startsWith(month));
+  });
   mockGetMyUserInfo.mockResolvedValue({ planTier: "BASIC" });
   mockGetImageUrlByKey.mockResolvedValue("https://cdn.example.com/media/7.png");
   mockGetMediaDownloadUrl.mockResolvedValue(
@@ -506,7 +514,11 @@ describe("기록을 크게 보는 화면", () => {
     const SAME_DAY_LATER = { ...ITEM, mediaId: 8, displayName: "저녁에", createdAt: "2026-08-14T20:00:00" };
     mockListMyMedia.mockResolvedValue([SAME_DAY_LATER, ITEM, OLDER]);
     await renderHistory();
-    fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    // 달력은 그 달을 따로 받는다 — 받은 뒤에 칸이 채워진다.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
 
     fireEvent.click(screen.getByRole("button", { name: "8월 15일 기록 2컷" }));
 
@@ -541,6 +553,9 @@ describe("기록을 나눠 받는다", () => {
   beforeEach(() => {
     observed = null;
     mockListMyMedia.mockImplementation(async (page: number, size: number) => pages(page, size));
+    mockListMyMediaOfMonth.mockImplementation(async (month: string) =>
+      many.filter((item) => item.createdAt.startsWith(month)),
+    );
     (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
       constructor(callback: IntersectionObserverCallback) {
         observed = callback;
@@ -602,13 +617,43 @@ describe("기록을 나눠 받는다", () => {
     expect(within(screen.getByRole("dialog", { name: "기록0" })).getByText("31 / 31")).toBeInTheDocument();
   });
 
-  it("달력은 끝까지 받는다 — 그 달만 받는 방법이 아직 없다", async () => {
+  it("달력은 그리드 페이지를 더 받지 않고 보는 달만 받는다", async () => {
     render(<HistoryPage />);
     await act(async () => {});
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "달력" }));
     });
     await act(async () => {});
-    expect(mockListMyMedia).toHaveBeenLastCalledWith(1, 30);
+    expect(mockListMyMedia).toHaveBeenCalledTimes(1);
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledWith("2026-08");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenLastCalledWith("2026-07");
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+
+    // 받아 둔 달로 돌아오면 다시 부르지 않는다.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+    });
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+  });
+
+  it("그 달을 못 받으면 「다시 불러오기」로 다시 부른다", async () => {
+    mockListMyMediaOfMonth.mockRejectedValueOnce(new Error("network"));
+    render(<HistoryPage />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "달력" }));
+    });
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    });
+    await act(async () => {});
+    expect(mockListMyMediaOfMonth).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/이번 달 \d+컷/)).toBeInTheDocument();
   });
 });

@@ -167,7 +167,7 @@ COUPON  001 002 003 004 005 006 007 008
 | 항목 | 우리 가정 | 실제 |
 |---|---|---|
 | `UserInfoResponse.id` | `number` | **`string`** (`"kf5gic0WyJsx"`) |
-| `GET /api/auth/user/media` | — | **페이지 래퍼** `{content,totalElements,totalPages,number,size}` |
+| `GET /api/auth/user/media` | — | **페이지 래퍼** `{content,totalElements,totalPages,number,size}`. `month=YYYY-MM`(KST) 필터는 BE #89(2026-12-04, 운영 반영 전) — 모르는 서버는 무시하고 FE 가 그 달만 고른다 |
 | `GET /api/notices` | — | 같은 페이지 래퍼 |
 | `GET /api/auth/user/frame` | — | 평평한 배열 |
 | `UserMediaResponse` | — | `thumbnailUrl`·`viewUrl` **신규**. `displayname`(소문자)·`originalFileName` 은 계약에 **없다** |

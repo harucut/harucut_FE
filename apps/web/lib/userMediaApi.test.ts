@@ -4,7 +4,7 @@
  * 목록은 **페이지 래퍼**({content,totalPages,number})로 오지만 배열로 올 수도 있어
  * 양쪽을 방어한다. 삭제는 되돌릴 수 없어서 호출 경로가 정확해야 한다.
  */
-import { deleteMedia, getMediaDownloadUrl, listRecentMedia, listMyMedia, listMyMediaPage, findMyMedia } from "@/lib/userMediaApi";
+import { deleteMedia, getMediaDownloadUrl, listRecentMedia, listMyMedia, listMyMediaPage, listMyMediaOfMonth, findMyMedia } from "@/lib/userMediaApi";
 import { EmptyResponseError } from "@/lib/apiEnvelope";
 
 const mockGet = jest.fn();
@@ -92,5 +92,27 @@ describe("listMyMediaPage", () => {
     expect(page.total).toBe(41);
     // 오프셋 없는 시각은 KST 로 고친다(normalizeMedia).
     expect(page.items[0].createdAt).toBe("2026-12-03T13:00:00+09:00");
+  });
+});
+
+describe("listMyMediaOfMonth", () => {
+  it("month 를 붙여 부르고, 서버가 month 를 모르고 전체를 줘도 그 달(KST) 것만 남긴다", async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          content: [
+            { mediaId: 1, createdAt: "2026-12-01T00:30:00" },
+            // KST 로 11월 30일 23시 — 12월이 아니다.
+            { mediaId: 2, createdAt: "2026-11-30T23:00:00" },
+          ],
+          totalElements: 2,
+        },
+      },
+    });
+
+    const list = await listMyMediaOfMonth("2026-12");
+
+    expect(mockGet).toHaveBeenCalledWith("/api/client/user/media?page=0&size=100&month=2026-12");
+    expect(list.map((item) => item.mediaId)).toEqual([1]);
   });
 });

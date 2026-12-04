@@ -41,8 +41,9 @@ export async function listRecentMedia(limit = 4) {
  * 보관함 전체를 받은 뒤에야 첫 장을 그렸다. `total` 은 서버의 totalElements — 다 받았는지는 받은 장수와 비교한다
  * (지운 뒤에도 맞게, 페이지 번호가 아니라 장수로 본다).
  */
-export async function listMyMediaPage(page: number, size: number) {
+export async function listMyMediaPage(page: number, size: number, month?: string) {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (month) params.set("month", month);
   const res = await clientApi.get<
     ApiEnvelope<{ content?: UserMedia[]; totalElements?: number } | UserMedia[] | null>
   >(`/api/client/user/media?${params.toString()}`);
@@ -50,6 +51,27 @@ export async function listMyMediaPage(page: number, size: number) {
   if (Array.isArray(data)) return { items: data.map(normalizeMedia), total: data.length };
   const items = (data?.content ?? []).map(normalizeMedia);
   return { items, total: data?.totalElements ?? page * size + items.length };
+}
+
+/**
+ * 한 달(YYYY-MM, KST) 사진 전부. 기록 달력이 넘긴 달마다 부른다(BE `month` 필터, 2026-12-04).
+ *
+ * `month` 를 모르는 서버(이 필터가 운영에 들어가기 전)는 파라미터를 무시하고 전체를 준다 — 그래도 끝까지
+ * 받고 그 달 것만 고르므로 답은 같고, 느릴 뿐이다.
+ */
+export async function listMyMediaOfMonth(month: string) {
+  const out: UserMedia[] = [];
+  for (let page = 0; page < 100; page += 1) {
+    const result = await listMyMediaPage(page, 100, month);
+    out.push(...result.items);
+    if (result.items.length === 0 || out.length >= result.total) break;
+  }
+  return out.filter((item) => {
+    const date = new Date(item.createdAt ?? "");
+    if (Number.isNaN(date.getTime())) return false;
+    const kst = new Date(date.getTime() + 9 * 3_600_000);
+    return `${kst.getUTCFullYear()}-${String(kst.getUTCMonth() + 1).padStart(2, "0")}` === month;
+  });
 }
 
 export async function listMyMedia() {
