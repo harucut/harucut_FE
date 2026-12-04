@@ -29,10 +29,6 @@ jest.mock("@/lib/userApi", () => ({
 jest.mock("@/constants/company", () => ({ ...jest.requireActual("@/constants/company"), PRICING_VISIBLE: true }));
 jest.mock("@/lib/userMediaApi", () => ({ listMyMedia: jest.fn(async () => []) }));
 jest.mock("@/lib/remoteFrameApi", () => ({ listMyFrames: jest.fn(async () => []) }));
-jest.mock("@/lib/couponApi", () => ({
-  listMyCoupons: jest.fn(async () => []),
-  redeemCoupon: jest.fn(),
-}));
 
 // 화면 껍데기와 곁다리 패널은 이 테스트가 보는 것과 무관하고, 각자 자기 조회를 돈다.
 jest.mock("@/components/layout/AppNav", () => ({ AppNav: () => null }));
@@ -96,7 +92,7 @@ describe("마이페이지 요금제 표시", () => {
     const { sub, body } = await renderWithPlanTier("STUDIO");
 
     expect(sub.textContent).not.toContain("무료");
-    // 서버가 준 등급을 그대로 적는다 — 쿠폰 안내(handleRedeemCoupon)와 같은 처리다.
+    // 서버가 준 등급을 그대로 적는다.
     expect(sub.textContent).toBe("STUDIO");
     expect(body.textContent).toContain("STUDIO");
   });

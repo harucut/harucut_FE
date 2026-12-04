@@ -37,11 +37,8 @@ import { TermsConsentPanel } from "@/components/terms/TermsConsentPanel";
 import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { getPlanDisplayName } from "@/constants/plans";
 import { UploadValidationError } from "@/lib/presignedUploadApi";
-import { listMyCoupons, redeemCoupon } from "@/lib/couponApi";
 import { resolvePlanInfo } from "@/constants/planLimits";
-import type { MyCoupon,
-  Subscription,
-  SubscriptionUsage } from "@/lib/api-types";
+import type { Subscription, SubscriptionUsage } from "@/lib/api-types";
 import { clientApi, reissueAccessToken } from "@/lib/clientApi";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { uploadProfileImage } from "@/lib/profileImageApi";
@@ -74,8 +71,7 @@ type Stats = {
 };
 
 const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
-  // 요금제를 숨긴 동안(PRICING_VISIBLE)은 같은 칸을 「쿠폰」으로 보인다 — 받은 쿠폰을 등록할 길은 여기뿐이다.
-  plan: PRICING_VISIBLE ? { title: "요금제", sub: "플랜 및 결제 관리" } : { title: "쿠폰", sub: "쿠폰 등록" },
+  plan: { title: "요금제", sub: "플랜 및 결제 관리" },
   notif: { title: "알림·약관 동의", sub: "마케팅 수신 동의, 푸시" },
   frames: { title: "내 프레임", sub: "보관한 프레임" },
   pref: { title: "설정", sub: "화면 모드" },
@@ -92,7 +88,8 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
  *
  * 덤으로 이 파일이 `isDesktop` 뒤에 들고 있던 레이아웃 두 벌이 한 벌이 됐다.
  */
-const SECTIONS: SectionId[] = ["plan", "notif", "frames", "pref"];
+// 요금제를 숨긴 동안(PRICING_VISIBLE)은 요금제 칸을 통째로 뺀다. 쿠폰은 2026-12-04 기능째 지웠다.
+const SECTIONS: SectionId[] = PRICING_VISIBLE ? ["plan", "notif", "frames", "pref"] : ["notif", "frames", "pref"];
 
 /** MY 아래의 약관·정책 줄. 법무 화면(app/terms, app/privacy)을 연다. */
 const POLICY_LINKS = [
@@ -142,11 +139,6 @@ export default function MyPage() {
   // 구독(결제 주기·자동갱신)과 사용량(보관 한도)은 다른 엔드포인트다. 둘 다 실패해도
   // 화면은 떠야 하므로 null 로 눕히고, 그때는 해당 줄을 아예 그리지 않는다.
   const [subscription, setSubscription] = useState<Subscription | null>(null);
-  const [coupons, setCoupons] = useState<MyCoupon[]>([]);
-  const [couponCode, setCouponCode] = useState("");
-  const [couponBusy, setCouponBusy] = useState(false);
-  const [couponError, setCouponError] = useState<string | null>(null);
-  const [couponNotice, setCouponNotice] = useState<string | null>(null);
 
   /**
    * 좁은 화면에서 펼쳐 둔 섹션. 넓은 화면은 전부 펼쳐 두므로 이 값을 보지 않는다.
@@ -194,7 +186,7 @@ export default function MyPage() {
   // 조회에 실패하면 0이 아니라 statsError로 구분해 '기록이 사라진 것처럼' 보이지 않게 한다.
   const loadStats = async () => {
     try {
-      const [media, frames, nextUsage, nextSubscription, nextCoupons] =
+      const [media, frames, nextUsage, nextSubscription] =
         await Promise.all([
           listMyMedia(),
           listMyFrames(),
@@ -202,7 +194,6 @@ export default function MyPage() {
           getSubscriptionUsage().catch(() => null),
           // 구독 행이 없으면 404(SUBS-004). 정상 흐름에서는 안 생기지만 화면은 떠야 한다.
           getMySubscription().catch(() => null),
-          listMyCoupons().catch(() => []),
         ]);
 
       const now = new Date();
@@ -222,7 +213,6 @@ export default function MyPage() {
       });
       setUsage(nextUsage);
       setSubscription(nextSubscription);
-      setCoupons(nextCoupons);
       setStatsError(null);
     } catch (error) {
       console.error(error);
@@ -418,11 +408,11 @@ export default function MyPage() {
 
     **"무료"는 BASIC 을 확인했을 때만 쓴다.** `getPlanDisplayName` 은 모르는 등급에 일부러
     null 을 주는데(packages/shared/src/plans.ts), 그 자리를 "무료"로 메우면 새 등급이나
-    쿠폰으로 받은 유료 등급이 곧바로 무료로 표시된다 — 이 화면에서 가장 눈에 띄는 한 줄이
+    서버가 준 유료 등급이 곧바로 무료로 표시된다 — 이 화면에서 가장 눈에 띄는 한 줄이
     사용자에게 거짓을 말하는 셈이다.
 
     모르는 값이라고 다 같지 않아 둘로 가른다. 서버가 등급을 주긴 했는데 이름을 우리가
-    모르면 받은 값을 그대로 적고(아래 쿠폰 안내 `handleRedeemCoupon` 과 같은 처리),
+    모르면 받은 값을 그대로 적고,
     등급 자체가 안 왔으면 확인이 안 됐다고 말한다. 앞은 "무엇인지는 서버가 안다"이고
     뒤는 "아무도 모른다"라 사용자가 할 일이 다르다.
   */
@@ -624,76 +614,13 @@ export default function MyPage() {
   // 설정은 화면 모드 하나다(2026-12-04). 「화질·언어 추가 예정」 안내는 뺐고, 앱 알림 켜기는 「알림·약관 동의」로 옮겼다.
   const prefSection = <ColorThemePreferencePanel />;
 
-  /**
-   * 쿠폰을 등록한다.
-   *
-   * `applied === false` 는 **실패가 아니다.** 이미 유료 사용자라 지금 덮어쓰지 않고
-   * 현재 구독이 끝난 뒤 시작하도록 예약한 것이다(lib/couponApi.ts). 두 경우의 안내가
-   * 달라야 해서 문구를 갈라 놓는다 — "지금부터"와 "언제부터"는 사용자에게 다른 소식이다.
-   */
-  const handleRedeemCoupon = async () => {
-    const code = couponCode.trim();
-    if (!code || couponBusy) return;
-
-    setCouponBusy(true);
-    setCouponError(null);
-    setCouponNotice(null);
-
-    try {
-      const result = await redeemCoupon(code);
-      const tierName = getPlanDisplayName(result.grantTier) ?? result.grantTier;
-
-      if (result.applied) {
-        setCouponNotice(`${tierName} 플랜이 지금부터 적용됐어요.`);
-      } else {
-        const startsAt = parseServerDateTime(result.startsAt);
-        setCouponNotice(
-          startsAt
-            ? `지금 쓰는 플랜이 끝나는 ${startsAt.toLocaleDateString("ko-KR", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}부터 ${tierName} 플랜이 시작돼요.`
-            : `지금 쓰는 플랜이 끝난 뒤 ${tierName} 플랜이 시작돼요.`,
-        );
-      }
-
-      setCouponCode("");
-    } catch (error) {
-      console.error(error);
-      setCouponError(
-        getUserFacingApiErrorMessage(error, "쿠폰을 등록하지 못했어요."),
-      );
-      return;
-    } finally {
-      setCouponBusy(false);
-    }
-
-    /*
-      화면 갱신은 **성공을 확정한 뒤 따로** 한다.
-
-      등급·쿠폰 목록이 바뀌었으니 부제와 프레임 한도도 맞춰야 하는데, 이 조회를 위 try 안에
-      두면 조회 하나가 실패했을 때 바깥 catch 로 떨어져 "쿠폰을 등록하지 못했어요" 가 뜬다.
-      쿠폰은 이미 서버에 적용됐는데도 그렇다 — 사용자는 성공 안내와 실패 안내를 함께 보고,
-      일회용 쿠폰을 다시 입력하려 든다.
-
-      조회가 실패해도 쿠폰은 적용된 것이 맞다. 화면이 잠깐 옛 값을 보일 뿐이라 조용히 넘긴다.
-    */
-    await Promise.all([
-      refreshUser().catch(() => undefined),
-      loadStats().catch(() => undefined),
-    ]);
-  };
-
   const periodEnd = parseServerDateTime(subscription?.currentPeriodEnd);
 
   /*
     요금제 줄은 오래 "누르면 /pricing 으로 나가는" 링크였다. 펼칠 내용이 없었기 때문이다.
-    지금은 있다 — 구독 만료일·자동갱신 여부(GET /api/auth/subscriptions)와 쿠폰 등록이다.
-    특히 쿠폰은 결제가 닫힌 지금 **유료 등급을 얻는 유일한 길**이라 들어갈 자리가 있어야 한다.
+    지금은 있다 — 구독 만료일·자동갱신 여부(GET /api/auth/subscriptions)와 구매 복원이다.
     가격표로 나가는 길은 아래 버튼으로 남긴다.
   */
-  // 요금제를 숨긴 동안(PRICING_VISIBLE)은 등급·가격·요금제 보기를 빼고 쿠폰 등록만 남긴다. 코드는 그대로 둔다.
   const planSection = (
     <div className="flex flex-col gap-4">
       {PRICING_VISIBLE ? (
@@ -739,71 +666,6 @@ export default function MyPage() {
           void refreshUser().catch(() => undefined);
         }}
       />
-
-      <div className="flex flex-col gap-2">
-        <label
-          htmlFor="mypage-coupon-code"
-          className="text-[13px] font-bold"
-        >
-          쿠폰 등록
-        </label>
-        <div className="flex gap-2">
-          <input
-            id="mypage-coupon-code"
-            value={couponCode}
-            onChange={(event) => setCouponCode(event.target.value)}
-            // 서버가 대소문자·앞뒤 공백을 맞춰 주므로 여기서 강제로 대문자로 바꾸지 않는다.
-            // 입력하는 대로 보이는 편이 오타를 찾기 쉽다.
-            placeholder="쿠폰 코드"
-            maxLength={32}
-            disabled={couponBusy}
-            className="hc-input h-11 min-w-0 flex-1 rounded-full border px-4 text-[13px] disabled:opacity-60"
-          />
-          <button
-            type="button"
-            onClick={() => void handleRedeemCoupon()}
-            disabled={couponBusy || !couponCode.trim()}
-            className="hc-button-primary h-11 shrink-0 rounded-full px-5 text-[13px] font-semibold disabled:opacity-50"
-          >
-            {couponBusy ? "등록 중" : "등록"}
-          </button>
-        </div>
-        {couponError ? (
-          <p role="alert" className="text-[12px] font-medium text-(--hc-danger)">
-            <Sentences text={couponError} />
-          </p>
-        ) : null}
-        {couponNotice ? (
-          <p className="text-[12px] font-medium text-(--hc-primary-strong)">
-            {couponNotice}
-          </p>
-        ) : null}
-      </div>
-
-      {coupons.length > 0 ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-[13px] font-bold">등록한 쿠폰</p>
-          <ul className="flex flex-col gap-1.5">
-            {coupons.map((coupon) => (
-              <li
-                key={coupon.publicId}
-                className="flex items-center justify-between gap-3 text-[12px]"
-              >
-                <span className="min-w-0 truncate text-(--hc-text)">
-                  {coupon.couponName}
-                </span>
-                {/* RESERVED 는 "아직 안 쓴 것"이 아니라 "다음 차례를 기다리는 것"이다.
-                    그냥 '대기'라고 하면 사용자가 뭔가 더 해야 하는 줄 안다. */}
-                <span className="shrink-0 text-(--hc-muted)">
-                  {coupon.status === "REDEEMED"
-                    ? "적용 중"
-                    : "다음 차례에 시작"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
 
       {PRICING_VISIBLE ? (
         <button
@@ -1033,7 +895,7 @@ export default function MyPage() {
                       }
                       className="flex w-full items-center gap-3.5 px-5 py-4 text-left"
                     >
-                      {/* 이름은 보이는 글자 그대로다(WCAG 2.5.3). 쉼표가 없으면 「쿠폰쿠폰 등록」으로 붙어 읽힌다. */}
+                      {/* 이름은 보이는 글자 그대로다(WCAG 2.5.3). 쉼표가 없으면 「요금제플랜 및 결제 관리」으로 붙어 읽힌다. */}
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-bold">
                           {meta.title}

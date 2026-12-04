@@ -180,28 +180,3 @@ export type Subscription = {
   storeAccountToken?: string;
 };
 
-// GET /api/auth/coupons 응답 한 건.
-export type MyCoupon = {
-  /** 사용 이력의 ID다. 쿠폰 자체의 ID 가 아니다. */
-  publicId: string;
-  couponName: string;
-  grantTier: PlanTierCode;
-  /** REDEEMED 적용 완료 · RESERVED 현재 구독이 끝나면 시작될 예약분. */
-  status: "RESERVED" | "REDEEMED";
-  /** 코드를 입력한 시각. 적용이 시작된 시각이 아니다. */
-  redeemedAt?: string | null;
-};
-
-// POST /api/auth/coupons/redeem 응답.
-export type CouponRedeemResult = {
-  /**
-   * true 지금 바로 적용됐다 · false 현재 구독이 끝난 뒤 시작하도록 **예약**됐다.
-   * ⚠️ false 는 실패가 아니다 — 200 이고 쿠폰은 정상 등록됐다.
-   */
-  applied: boolean;
-  grantTier: PlanTierCode;
-  /** applied=false 면 현재 결제 주기가 끝나는 시각이다. */
-  startsAt?: string | null;
-  /** 항상 startsAt + 1개월. 쿠폰마다 기간을 정할 수 없다. */
-  endsAt?: string | null;
-};

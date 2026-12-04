@@ -657,8 +657,7 @@ required 와 항목의 키를 맞춘다 — `POST /api/auth/terms/consents` 가 
 실제로 그렇게 틀려졌다 — 8-28 판은 쿠폰·구독·사진삭제를 「안 쓴다」고 적어 뒀는데
 셋 다 이미 프록시가 있고 화면이 부른다:
 
-- 쿠폰 — `apps/web/lib/couponApi.ts` → `/api/client/coupons`·`/api/client/coupons/redeem`
-  → `app/mypage/page.tsx:175,635`
+- 쿠폰 — **2026-12-04 FE 에서 지웠다**(마이페이지 등록 칸·couponApi·프록시 둘). BE 쪽 삭제·테이블 DROP 은 BE 에 요청함.
 - 구독 — `apps/web/lib/userApi.ts:41` → `/api/client/subscriptions`
 - 사진 삭제 — `app/api/client/user/media/[mediaId]/route.ts` 의 DELETE → `app/history/page.tsx:380`
 
