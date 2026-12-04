@@ -344,6 +344,8 @@ export default function HistoryPage() {
     const onPopState = () => {
       setPhotoId(readPhotoParam());
       setPhotoDay(readDayParam());
+      // 검색 결과에서 연 사진이었는지도 기록에서 되살린다. 그새 검색을 닫았으면 아래 viewFromSearch 가 그리드로 돌린다.
+      setPhotoFromSearch(window.history.state?.fromSearch === true);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -459,6 +461,8 @@ export default function HistoryPage() {
   );
   const search = useMediaSearch(searchQuery, reconcile);
   const searching = searchOpen && search.enabled;
+  // 검색 결과에서 연 사진이라도 검색이 닫혔으면(앞으로가기 등) 그리드 목록에서 찾는다(Codex CLI 리뷰 #657).
+  const viewFromSearch = photoFromSearch && searching;
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;
@@ -499,7 +503,7 @@ export default function HistoryPage() {
     실패하면 저절로 다시 부르지 않는다(아래 「다시 불러오기」).
   */
   const hashMediaId = typeof window === "undefined" ? null : window.location.hash.match(/^#media-(\d+)$/)?.[1];
-  const gridPhotoId = photoFromSearch ? null : photoId;
+  const gridPhotoId = viewFromSearch ? null : photoId;
   const needMore =
     (gridPhotoId !== null && photoDay === null && !items.some((item) => item.mediaId === gridPhotoId)) ||
     (hashMediaId != null && !items.some((item) => String(item.mediaId) === hashMediaId)) ||
@@ -544,7 +548,7 @@ export default function HistoryPage() {
     return () => observer.disconnect();
   }, [searchHasMore, searchMoreError, loadMoreSearch, searching]);
   const searchNeedsMore =
-    photoFromSearch && photoId !== null && search.items[search.items.length - 1]?.mediaId === photoId;
+    viewFromSearch && photoId !== null && search.items[search.items.length - 1]?.mediaId === photoId;
   useEffect(() => {
     if (!searchNeedsMore || !searchHasMore || searchMoreError || search.loadingMore) return;
     void (async () => {
@@ -622,13 +626,13 @@ export default function HistoryPage() {
   const viewerItems = useMemo(() => {
     // 달력에서 연 날은 그 달을 받아 둔 목록에서 고른다(그리드 목록에는 지난달이 아직 없을 수 있다).
     const monthList = photoDay ? monthMedia[photoDay.slice(0, 7)] : undefined;
-    const scoped = photoFromSearch
+    const scoped = viewFromSearch
       ? searchItems
       : photoDay
         ? (Array.isArray(monthList) ? monthList : []).filter((item) => dayKey(item) === photoDay)
         : items;
     return [...scoped].reverse();
-  }, [items, photoDay, monthMedia, photoFromSearch, searchItems]);
+  }, [items, photoDay, monthMedia, viewFromSearch, searchItems]);
 
   // 없는 사진(지워졌거나 아직 목록이 안 왔다)을 가리키면 보기 화면을 그리지 않는다.
   const photoIndex =
@@ -649,7 +653,7 @@ export default function HistoryPage() {
     setPhotoId(item.mediaId);
     setPhotoDay(day);
     setPhotoFromSearch(fromSearch);
-    window.history.pushState({ historyPhoto: true }, "", photoSearch(item.mediaId, day));
+    window.history.pushState({ historyPhoto: true, fromSearch }, "", photoSearch(item.mediaId, day));
   }, []);
 
   const showPhotoAt = useCallback(
@@ -659,7 +663,10 @@ export default function HistoryPage() {
       setPhotoId(item.mediaId);
       // 이 화면에서 쌓은 기록인지는 그대로 들고 간다 — 닫을 때 되돌릴지 고르는 표시다.
       window.history.replaceState(
-        { historyPhoto: window.history.state?.historyPhoto === true },
+        {
+          historyPhoto: window.history.state?.historyPhoto === true,
+          fromSearch: window.history.state?.fromSearch === true,
+        },
         "",
         photoSearch(item.mediaId, photoDay),
       );
@@ -1032,14 +1039,14 @@ export default function HistoryPage() {
           index={photoIndex}
           // 그리드에서 열었으면 아직 안 받은 오래된 사진까지 센다 — 「3 / 10」이 몇 번째로 남긴 기록인지 맞게.
           total={
-            photoFromSearch
+            viewFromSearch
               ? Math.max(search.total, viewerItems.length)
               : photoDay === null
                 ? Math.max(total, viewerItems.length)
                 : undefined
           }
           onRetryOlder={
-            photoFromSearch
+            viewFromSearch
               ? search.moreError && photoIndex === 0
                 ? search.retryMore
                 : undefined

@@ -1143,5 +1143,45 @@ describe("기록 찾기 — 페이지 경계", () => {
     expect(within(results()).getByRole("button", { name: /^바다30 / })).toBeInTheDocument();
     expect(within(results()).getByRole("button", { name: /^바다39 / })).toBeInTheDocument();
     expect(within(results()).queryByRole("button", { name: /^바다0 / })).not.toBeInTheDocument();
+    // 다시 받은 경계의 장은 끝이 아니라 제자리(29 와 31 사이)에 놓인다.
+    const order = within(results())
+      .getAllByRole("button")
+      .map((button) => /바다(\d+)/.exec(button.textContent ?? "")?.[1])
+      .filter(Boolean)
+      .map(Number);
+    expect(order).toHaveLength(39);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+  });
+
+  it("검색에서 연 사진으로 앞으로가기했는데 검색이 닫혀 있으면, 그리드 목록에서 연다", async () => {
+    const all = make(5, (index) => `바다${index}`);
+    mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
+      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
+      return { items: found.slice(page * size, page * size + size), total: found.length };
+    });
+    render(<HistoryPage />);
+    await act(async () => {});
+    await searchFor("바다3");
+    fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다3 / }));
+    expect(screen.getByRole("dialog", { name: "바다3" })).toBeInTheDocument();
+    const openedState = window.history.state;
+    const openedUrl = `${window.location.pathname}${window.location.search}`;
+
+    // 뒤로가기 → 검색 닫기 → 앞으로가기(기록이 되살린 사진 주소와 상태).
+    await act(async () => {
+      window.history.replaceState({}, "", window.location.pathname);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "찾기 닫기" }));
+    await act(async () => {
+      window.history.replaceState(openedState, "", openedUrl);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await act(async () => {});
+
+    // 그리드 목록 다섯 장 중 넷째로 연다.
+    const viewer = screen.getByRole("dialog", { name: "바다3" });
+    expect(within(viewer).getByText("2 / 5")).toBeInTheDocument();
+    window.history.replaceState({}, "", window.location.pathname);
   });
 });

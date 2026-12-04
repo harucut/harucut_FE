@@ -3,6 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UserMedia } from "@/lib/api-types";
 import { listMyMediaPage } from "@/lib/userMediaApi";
+import { serverDateTimeToMillis } from "@harucut/shared";
+
+/** 겹친 것은 한 번만 두고 서버와 같은 순서(최신 먼저, 같으면 번호 큰 것 먼저)로 다시 세운다. */
+function mergeResults(current: UserMedia[], incoming: UserMedia[]) {
+  const seen = new Set(current.map((item) => item.mediaId));
+  return [...current, ...incoming.filter((item) => !seen.has(item.mediaId))].sort(
+    (a, b) => serverDateTimeToMillis(b.createdAt) - serverDateTimeToMillis(a.createdAt) || b.mediaId - a.mediaId,
+  );
+}
 
 export type MediaSearchQuery = {
   title: string;
@@ -100,10 +109,8 @@ export function useMediaSearch(query: MediaSearchQuery, reconcile: (list: UserMe
       const page = await listMyMediaPage(pageIndex, SEARCH_PAGE_SIZE, { title, startDate, endDate });
       if (request !== requestRef.current) return;
       const incoming = reconcile(page.items);
-      setItems((current) => {
-        const seen = new Set(current.map((item) => item.mediaId));
-        return [...current, ...incoming.filter((item) => !seen.has(item.mediaId))];
-      });
+      // 경계를 되찾으려 앞에서 다시 받은 장은 끝이 아니라 제자리에 들어가야 한다(Codex CLI 리뷰 #657).
+      setItems((current) => mergeResults(current, incoming));
       const deletedMeanwhile = changeStartedRef.current - settledBefore;
       const next =
         deletedMeanwhile > 0
