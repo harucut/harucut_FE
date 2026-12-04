@@ -41,6 +41,13 @@ function isAuthEntry(pathname: string) {
   return AUTH_ENTRIES.has(pathname);
 }
 
+/** Next 링크 미리 불러오기·브라우저 추측 로드인가. */
+function isPrefetch(req: NextRequest) {
+  if (req.headers.has("next-router-prefetch")) return true;
+  const purpose = `${req.headers.get("sec-purpose") ?? ""} ${req.headers.get("purpose") ?? ""}`;
+  return /prefetch|prerender/i.test(purpose);
+}
+
 /** 소셜 로그인 콜백 경로. 아래 matcher 와 같은 값을 쓴다. */
 const SOCIAL_LOGIN_CALLBACK = "/oauth2/callback";
 
@@ -155,7 +162,9 @@ export async function proxy(req: NextRequest) {
   if (isAuthEntry(pathname)) {
     let claims = readAccessClaims(req);
     let rotated: string[] = [];
-    if (!isLiveAccess(claims) && req.cookies.get("refreshToken")?.value) {
+    // 링크 미리 불러오기(prefetch)에서는 재발급하지 않는다 — refresh 는 회전하므로, 미리 불러오기 여럿이나 화면의
+    // 재발급과 겹치면 한쪽이 무효 refresh 를 남긴다(clientApi.ts pendingReissue 머리말). 실제로 들어올 때 한다.
+    if (!isLiveAccess(claims) && !isPrefetch(req) && req.cookies.get("refreshToken")?.value) {
       rotated = await reissueOnEntry(req);
       claims = readClaims(accessTokenFromSetCookies(rotated));
     }

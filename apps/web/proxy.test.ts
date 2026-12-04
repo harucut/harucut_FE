@@ -450,6 +450,18 @@ describe("이미 로그인한 사람의 로그인·가입 화면", () => {
       expect(response.headers.getSetCookie().join("\n")).toContain("refreshToken=rotated");
     });
 
+    test("링크 미리 불러오기에서는 재발급하지 않는다 — refresh 회전이 겹치지 않게", async () => {
+      global.fetch = jest.fn().mockResolvedValue(reissued());
+
+      for (const headers of [{ "next-router-prefetch": "1" }, { "sec-purpose": "prefetch" }, { purpose: "prefetch" }]) {
+        const response = await proxy(
+          new NextRequest(new URL("/login", ORIGIN), { headers: { cookie: "refreshToken=alive", ...headers } }),
+        );
+        expect(response.status).toBe(200);
+      }
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
     test("살아 있는 access 가 있으면 재발급하지 않는다", async () => {
       global.fetch = jest.fn();
 
