@@ -6,6 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
+  Search,
+  X,
 } from "lucide-react";
 import { parseServerDateTime, serverDateTimeToMillis } from "@harucut/shared";
 import { getImageUrlByKey } from "@/lib/presignedUploadApi";
@@ -40,6 +42,7 @@ import {
 import type { UserMedia } from "@/lib/api-types";
 import { SegmentButton } from "@/components/ui/SegmentButton";
 import { usePreparedPhotoFile } from "@/hooks/usePreparedPhotoFile";
+import { isReversedRange, useMediaSearch } from "@/hooks/useMediaSearch";
 import { PhotoShareSheet } from "@/components/share/PhotoShareSheet";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 
@@ -315,11 +318,39 @@ export default function HistoryPage() {
     typeof window === "undefined" ? null : readDayParam(),
   );
 
+  /*
+    기록 검색(BE #91, 2026-12-04 돋보기로 여는 검색). 열어도 조건이 없으면 그리드가 그대로 보인다.
+    이름은 입력이 멈추고 0.3초 뒤에 찾는다 — 글자마다 서버를 부르지 않게.
+  */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchTitle, setSearchTitle] = useState("");
+  const [searchStart, setSearchStart] = useState("");
+  const [searchEnd, setSearchEnd] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTitle(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+  const searchQuery = useMemo(
+    () => ({ title: searchTitle, startDate: searchStart, endDate: searchEnd }),
+    [searchTitle, searchStart, searchEnd],
+  );
+  const rangeReversed = isReversedRange(searchQuery);
+  /*
+    검색 결과에서 연 사진이면 그때의 검색 조건(searchKeyOf). 그 조건의 결과끼리 넘겨 본다. 방문 기록에도 실어
+    앞으로가기에서 되살리고, 지금 조건과 다르면(그새 검색어를 바꿨거나 닫았다) 그리드 목록에서 찾는다(Codex CLI 리뷰 #657).
+  */
+  const [photoSearchKey, setPhotoSearchKey] = useState<string | null>(null);
+  const searchKey = searchKeyOf(searchQuery);
+
   // 뒤로·앞으로 가면 주소를 다시 읽는다.
   useEffect(() => {
     const onPopState = () => {
       setPhotoId(readPhotoParam());
       setPhotoDay(readDayParam());
+      // 검색 결과에서 연 사진이었는지도 기록에서 되살린다. 그새 검색을 닫았으면 아래 viewFromSearch 가 그리드로 돌린다.
+      const fromSearch: unknown = window.history.state?.fromSearch;
+      setPhotoSearchKey(typeof fromSearch === "string" ? fromSearch : null);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -433,6 +464,11 @@ export default function HistoryPage() {
         }),
     [],
   );
+  const search = useMediaSearch(searchQuery, reconcile);
+  const searching = searchOpen && search.enabled;
+  // 검색 결과에서 연 사진이라도 검색이 닫혔으면(앞으로가기 등) 그리드 목록에서 찾는다(Codex CLI 리뷰 #657).
+  const viewFromSearch = searching && photoSearchKey === searchKey;
+
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;
     loadingMoreRef.current = true;
@@ -455,7 +491,8 @@ export default function HistoryPage() {
           ? Math.max(0, pageIndex * PAGE_SIZE - deletedMeanwhile)
           : pageIndex * PAGE_SIZE + page.items.length;
       setServerOffset(nextOffset);
-      setTotal(page.items.length === 0 ? nextOffset : page.total);
+      // 단 받는 동안 지웠으면 빈 것은 앞으로 당겨진 탓일 수 있다 — 서버 장수를 믿고 앞에서 다시 받는다(Codex CLI 리뷰 #657).
+      setTotal(page.items.length === 0 && deletedMeanwhile <= 0 ? nextOffset : page.total);
     } catch (loadError) {
       console.error(loadError);
       setMoreError(true);
@@ -472,10 +509,11 @@ export default function HistoryPage() {
     실패하면 저절로 다시 부르지 않는다(아래 「다시 불러오기」).
   */
   const hashMediaId = typeof window === "undefined" ? null : window.location.hash.match(/^#media-(\d+)$/)?.[1];
+  const gridPhotoId = viewFromSearch ? null : photoId;
   const needMore =
-    (photoId !== null && photoDay === null && !items.some((item) => item.mediaId === photoId)) ||
+    (gridPhotoId !== null && photoDay === null && !items.some((item) => item.mediaId === gridPhotoId)) ||
     (hashMediaId != null && !items.some((item) => String(item.mediaId) === hashMediaId)) ||
-    (photoId !== null && photoDay === null && items[items.length - 1]?.mediaId === photoId);
+    (gridPhotoId !== null && photoDay === null && items[items.length - 1]?.mediaId === gridPhotoId);
   useEffect(() => {
     if (!needMore || !hasMore || moreError || loadingMore) return;
     // 비동기 IIFE 로 감싼다 — 이펙트 본문에서 곧바로 setState 하는 모양이면 react-hooks/set-state-in-effect 가 잡는다.
@@ -484,10 +522,14 @@ export default function HistoryPage() {
     })();
   }, [needMore, hasMore, moreError, loadingMore, loadMore]);
 
-  // 그리드 끝이 보이기 조금 전에 다음 페이지를 부른다.
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  /*
+    그리드 끝이 보이기 조금 전에 다음 페이지를 부른다.
+    끝 표시는 상태 ref 로 받는다 — 검색을 열고 닫거나 첫 목록이 늦게 와서 그 요소가 새로 그려질 때마다 관찰자를 다시
+    붙여야 하는데, 그 시점을 의존성으로 하나하나 맞추면 빠뜨린다(Codex CLI 리뷰 #657).
+  */
+  const [gridSentinel, setGridSentinel] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const node = sentinelRef.current;
+    const node = gridSentinel;
     if (!node || !hasMore || moreError || typeof IntersectionObserver === "undefined") return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -497,17 +539,47 @@ export default function HistoryPage() {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, moreError, loadMore, view]);
+  }, [gridSentinel, hasMore, moreError, loadMore]);
 
-  /** 그리드 목록과 달력이 받은 달들에 같은 변경을 건다(지우기·이름 바꾸기). */
-  const updateMedia = useCallback((change: (list: UserMedia[]) => UserMedia[]) => {
+  // 검색 결과 끝에서도 다음 페이지를 부른다. 크게 보며 받은 것 중 가장 오래된 결과에 닿아도 미리 받는다.
+  const [searchSentinel, setSearchSentinel] = useState<HTMLDivElement | null>(null);
+  const { hasMore: searchHasMore, moreError: searchMoreError, loadMore: loadMoreSearch } = search;
+  useEffect(() => {
+    const node = searchSentinel;
+    if (!node || !searchHasMore || searchMoreError || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadMoreSearch();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [searchSentinel, searchHasMore, searchMoreError, loadMoreSearch]);
+  // 그리드의 needMore 와 같다 — 연 사진이 아직 안 왔거나(앞으로가기로 되살린 둘째 페이지 사진), 가장 오래된 받은 결과다.
+  const searchNeedsMore =
+    viewFromSearch &&
+    photoId !== null &&
+    (!search.items.some((item) => item.mediaId === photoId) ||
+      search.items[search.items.length - 1]?.mediaId === photoId);
+  useEffect(() => {
+    if (!searchNeedsMore || !searchHasMore || searchMoreError || search.loadingMore) return;
+    void (async () => {
+      await loadMoreSearch();
+    })();
+  }, [searchNeedsMore, searchHasMore, searchMoreError, search.loadingMore, loadMoreSearch]);
+
+  /** 그리드 목록·달력이 받은 달들·검색 결과에 같은 변경을 건다(지우기·이름 바꾸기). 지웠으면 그 사진 번호를 준다. */
+  const { update: updateSearch, items: searchItems } = search;
+  const updateMedia = useCallback((change: (list: UserMedia[]) => UserMedia[], removedId?: number) => {
+    updateSearch(change, removedId !== undefined && searchItems.some((item) => item.mediaId === removedId));
     setItems(change);
     setMonthMedia((current) =>
       Object.fromEntries(
         Object.entries(current).map(([key, value]) => [key, Array.isArray(value) ? change(value) : value]),
       ),
     );
-  }, []);
+  }, [searchItems, updateSearch]);
 
   /*
     달력은 보는 달만 받는다(BE month 필터). `?photo=&day=` 로 들어오면 그날의 달을 받는다.
@@ -567,11 +639,13 @@ export default function HistoryPage() {
   const viewerItems = useMemo(() => {
     // 달력에서 연 날은 그 달을 받아 둔 목록에서 고른다(그리드 목록에는 지난달이 아직 없을 수 있다).
     const monthList = photoDay ? monthMedia[photoDay.slice(0, 7)] : undefined;
-    const scoped = photoDay
-      ? (Array.isArray(monthList) ? monthList : []).filter((item) => dayKey(item) === photoDay)
-      : items;
+    const scoped = viewFromSearch
+      ? searchItems
+      : photoDay
+        ? (Array.isArray(monthList) ? monthList : []).filter((item) => dayKey(item) === photoDay)
+        : items;
     return [...scoped].reverse();
-  }, [items, photoDay, monthMedia]);
+  }, [items, photoDay, monthMedia, viewFromSearch, searchItems]);
 
   // 없는 사진(지워졌거나 아직 목록이 안 왔다)을 가리키면 보기 화면을 그리지 않는다.
   const photoIndex =
@@ -586,13 +660,15 @@ export default function HistoryPage() {
   const viewingFile = usePreparedPhotoFile(viewingItem?.viewUrl?.trim() || null, viewingFilename);
 
   /** `day` 를 주면 그날 사진만 넘겨 본다(달력). */
-  const openPhoto = useCallback((item: UserMedia, day: string | null = null) => {
+  const openPhoto = useCallback((item: UserMedia, day: string | null = null, fromSearch = false) => {
     // 목록에서 남은 지난 결과를 사진 위로 끌고 가지 않는다.
     setFeedback(null);
     setPhotoId(item.mediaId);
     setPhotoDay(day);
-    window.history.pushState({ historyPhoto: true }, "", photoSearch(item.mediaId, day));
-  }, []);
+    const key = fromSearch ? searchKey : null;
+    setPhotoSearchKey(key);
+    window.history.pushState({ historyPhoto: true, fromSearch: key }, "", photoSearch(item.mediaId, day));
+  }, [searchKey]);
 
   const showPhotoAt = useCallback(
     (index: number) => {
@@ -601,7 +677,10 @@ export default function HistoryPage() {
       setPhotoId(item.mediaId);
       // 이 화면에서 쌓은 기록인지는 그대로 들고 간다 — 닫을 때 되돌릴지 고르는 표시다.
       window.history.replaceState(
-        { historyPhoto: window.history.state?.historyPhoto === true },
+        {
+          historyPhoto: window.history.state?.historyPhoto === true,
+          fromSearch: window.history.state?.fromSearch ?? null,
+        },
         "",
         photoSearch(item.mediaId, photoDay),
       );
@@ -612,6 +691,7 @@ export default function HistoryPage() {
   const closePhoto = useCallback(() => {
     setPhotoId(null);
     setPhotoDay(null);
+    setPhotoSearchKey(null);
     // 이 화면에서 연 것이면 쌓은 기록을 되돌린다 — 닫기와 뒤로가기가 같은 자리에 닿게.
     // `?photo=` 주소로 바로 들어왔으면 되돌릴 기록이 이 화면 것이 아니니 주소만 지운다.
     if (window.history.state?.historyPhoto === true) window.history.back();
@@ -663,11 +743,21 @@ export default function HistoryPage() {
   const handleSaveName = async (item: UserMedia, nextName: string) => {
     setSavingNameId(item.mediaId);
     setRenameError(null);
+    // 검색 결과 안의 사진이면, 새 이름이 검색어에서 빠질 수 있다 — 그 사이 받는 다음 페이지가 경계를 놓치지 않게 센다.
+    const inSearch = searchItems.some((current) => current.mediaId === item.mediaId);
+    if (inSearch) search.beginChange();
 
     try {
       const updated = await updateMediaDisplayName(item.mediaId, nextName);
       const resolvedName = updated.displayName?.trim() || nextName;
       renamedRef.current.set(item.mediaId, resolvedName);
+      /*
+        검색어와 맞지 않는 이름이 됐으면 서버의 검색 결과에서 빠진다 — 다음 자리를 한 칸 당긴다(Codex CLI 리뷰 #657).
+        화면에서는 바로 지우지 않는다 — 방금 이름을 바꾼 사진이 눈앞에서 사라지면 무슨 일인지 모른다. 다음 검색부터 빠진다.
+      */
+      if (inSearch && !search.matchesTitle(updated.displayName?.trim() || resolvedName)) {
+        search.update((list) => list, true);
+      }
 
       updateMedia((list) =>
         list.map((currentItem) =>
@@ -685,6 +775,7 @@ export default function HistoryPage() {
         getUserFacingApiErrorMessage(error_, "이름을 바꾸지 못했어요."),
       );
     } finally {
+      if (inSearch) search.settleChange();
       setSavingNameId(null);
     }
   };
@@ -706,11 +797,14 @@ export default function HistoryPage() {
       if (photoId === item.mediaId) closePhoto();
     };
     deleteStartedRef.current += 1;
+    const inSearch = searchItems.some((current) => current.mediaId === item.mediaId);
+    if (inSearch) search.beginChange();
     try {
       await deleteMedia(item.mediaId);
       deletedIdsRef.current.add(item.mediaId);
-      updateMedia((list) =>
-        list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
+      updateMedia(
+        (list) => list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
+        item.mediaId,
       );
       setTotal((current) => Math.max(0, current - 1));
       setServerOffset((current) => Math.max(0, current - 1));
@@ -739,8 +833,9 @@ export default function HistoryPage() {
       const { status } = getApiErrorDetails(error_);
       if (status === 404) {
         deletedIdsRef.current.add(item.mediaId);
-        updateMedia((list) =>
-          list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
+        updateMedia(
+          (list) => list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
+          item.mediaId,
         );
         setTotal((current) => Math.max(0, current - 1));
         setServerOffset((current) => Math.max(0, current - 1));
@@ -760,6 +855,7 @@ export default function HistoryPage() {
       });
     } finally {
       deleteSettledRef.current += 1;
+      if (inSearch) search.settleChange();
       setDeletingId(null);
     }
   };
@@ -774,11 +870,40 @@ export default function HistoryPage() {
           {/* 부제는 두지 않는다 — 개수는 달마다 붙은 「N컷」이 이미 말하고, 보관 기간은
               정작 필요한 자리(기록이 없을 때)에서 따로 안내한다. 늘 떠 있으면 자기
               사진을 보러 온 화면 맨 위에서 요금제부터 읽게 된다. */}
+          {searchOpen ? (
+            <SearchBar
+              value={searchInput}
+              onChange={setSearchInput}
+              startDate={searchStart}
+              endDate={searchEnd}
+              rangeReversed={rangeReversed}
+              onChangeStart={setSearchStart}
+              onChangeEnd={setSearchEnd}
+              onClose={() => {
+                setSearchOpen(false);
+                setSearchInput("");
+                setSearchTitle("");
+                setSearchStart("");
+                setSearchEnd("");
+              }}
+            />
+          ) : (
           <h1 className="text-[34px] font-extrabold leading-tight tracking-[-0.03em]">
             기록
           </h1>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${searchOpen ? "hidden lg:flex" : ""}`}>
+            {searchOpen ? null : (
+              <button
+                type="button"
+                aria-label="기록 찾기"
+                onClick={() => setSearchOpen(true)}
+                className="grid h-11 w-11 place-items-center rounded-full text-(--hc-text) active:opacity-60"
+              >
+                <Search className="h-5.5 w-5.5" />
+              </button>
+            )}
             <div className="hc-surface-well inline-flex items-center gap-1 rounded-full p-1">
               {(
                 [
@@ -839,6 +964,15 @@ export default function HistoryPage() {
         ) : error ? (
           // 조회 실패를 빈 상태로 위장하지 않는다. 실패 문구 + 재시도 버튼(홈·저장한 프레임과 같은 모양).
           <LoadFailed message={error} onRetry={() => setReloadKey((prev) => prev + 1)} />
+        ) : searchOpen && rangeReversed ? (
+          // 기간이 거꾸로면 찾지 않는다. 그 칸이 빨갛고, 아래에는 검색과 무관한 그리드를 보여 주지 않는다.
+          null
+        ) : searching ? (
+          <SearchResults
+            search={search}
+            sentinelRef={setSearchSentinel}
+            onOpenPhoto={(item) => openPhoto(item, null, true)}
+          />
         ) : view === "calendar" ? (
           <CalendarView
             monthData={monthMedia[activeMonth]}
@@ -878,37 +1012,13 @@ export default function HistoryPage() {
 
                 <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
                   {group.items.map((item) => (
-                    <article
-                      key={item.mediaId}
-                      // 홈의 「최근 기록」 카드가 `/history#media-<id>` 로 들어온다.
-                      id={`media-${item.mediaId}`}
-                      className="min-w-0 scroll-mt-24 target:rounded-2xl target:outline-2 target:outline-offset-4 target:outline-(--hc-primary)"
-                    >
-                      {/* 카드는 사진·이름·날짜뿐이고, 누르면 크게 본다(2026-11-09, 기록 카드 시안 C안).
-                          저장·공유·지우기·이름 바꾸기는 보기 화면으로 옮겼다 — 카드마다 버튼 세 개가 줄을
-                          채워, 기록이 쌓이면 사진보다 버튼이 많았다. */}
-                      <button
-                        type="button"
-                        onClick={() => openPhoto(item)}
-                        className="flex w-full flex-col gap-2.5 rounded-2xl text-left"
-                      >
-                        <MediaThumb item={item} />
-                        <span className="flex flex-col gap-1">
-                          <span className="truncate text-[14px] font-bold tracking-tight">
-                            {getUserMediaTitle(item)}
-                          </span>
-                          <span className="font-mono text-[11px] tabular-nums text-(--hc-muted)">
-                            {stripDate(item) ?? "날짜 없음"}
-                          </span>
-                        </span>
-                      </button>
-                    </article>
+                    <MediaCard key={item.mediaId} item={item} onOpen={() => openPhoto(item)} />
                   ))}
                 </div>
               </section>
             ))}
             {hasMore ? (
-              <div ref={sentinelRef} className="flex min-h-11 items-center justify-center">
+              <div ref={setGridSentinel} className="flex min-h-11 items-center justify-center">
                 {moreError ? (
                   <button
                     type="button"
@@ -942,14 +1052,24 @@ export default function HistoryPage() {
           items={viewerItems}
           index={photoIndex}
           // 그리드에서 열었으면 아직 안 받은 오래된 사진까지 센다 — 「3 / 10」이 몇 번째로 남긴 기록인지 맞게.
-          total={photoDay === null ? Math.max(total, viewerItems.length) : undefined}
+          total={
+            viewFromSearch
+              ? Math.max(search.total, viewerItems.length)
+              : photoDay === null
+                ? Math.max(total, viewerItems.length)
+                : undefined
+          }
           onRetryOlder={
-            photoDay === null && moreError && photoIndex === 0
-              ? () => {
-                  setMoreError(false);
-                  void loadMore();
-                }
-              : undefined
+            viewFromSearch
+              ? search.moreError && photoIndex === 0
+                ? search.retryMore
+                : undefined
+              : photoDay === null && moreError && photoIndex === 0
+                ? () => {
+                    setMoreError(false);
+                    void loadMore();
+                  }
+                : undefined
           }
           notice={feedback}
           downloading={downloadingId === photoId}
@@ -1007,6 +1127,179 @@ export default function HistoryPage() {
         />
       ) : null}
     </main>
+  );
+}
+
+/** 기록 카드 — 사진·이름·날짜뿐이고, 누르면 크게 본다. 그리드와 검색 결과가 같이 쓴다. */
+/** 검색 조건을 한 줄로 — 사진을 연 조건과 지금 조건이 같은지 견준다. */
+function searchKeyOf(query: { title: string; startDate: string; endDate: string }) {
+  return JSON.stringify([query.title, query.startDate, query.endDate]);
+}
+
+function MediaCard({ item, onOpen }: { item: UserMedia; onOpen: () => void }) {
+  return (
+    <article
+      // 홈의 「최근 기록」 카드가 `/history#media-<id>` 로 들어온다.
+      id={`media-${item.mediaId}`}
+      className="min-w-0 scroll-mt-24 target:rounded-2xl target:outline-2 target:outline-offset-4 target:outline-(--hc-primary)"
+    >
+      {/* 카드는 사진·이름·날짜뿐이고, 누르면 크게 본다(2026-11-09, 기록 카드 시안 C안).
+          저장·공유·지우기·이름 바꾸기는 보기 화면으로 옮겼다 — 카드마다 버튼 세 개가 줄을
+          채워, 기록이 쌓이면 사진보다 버튼이 많았다. */}
+      <button type="button" onClick={onOpen} className="flex w-full flex-col gap-2.5 rounded-2xl text-left">
+        <MediaThumb item={item} />
+        <span className="flex flex-col gap-1">
+          <span className="truncate text-[14px] font-bold tracking-tight">{getUserMediaTitle(item)}</span>
+          <span className="font-mono text-[11px] tabular-nums text-(--hc-muted)">
+            {stripDate(item) ?? "날짜 없음"}
+          </span>
+        </span>
+      </button>
+    </article>
+  );
+}
+
+/**
+ * 돋보기를 누르면 제목 자리에 펼쳐지는 검색 칸(2026-12-04 사용자 선택: 돋보기로 여는 검색).
+ * 제목 한 칸과 기간 두 칸. 시작일이 종료일보다 늦으면 그 칸을 빨갛게 하고 찾지 않는다.
+ */
+function SearchBar({
+  value,
+  onChange,
+  startDate,
+  endDate,
+  rangeReversed,
+  onChangeStart,
+  onChangeEnd,
+  onClose,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  startDate: string;
+  endDate: string;
+  rangeReversed: boolean;
+  onChangeStart: (value: string) => void;
+  onChangeEnd: (value: string) => void;
+  onClose: () => void;
+}) {
+  const dateClass = (invalid: boolean) =>
+    // .hc-input 의 테두리색이 유틸리티보다 앞서므로 빨강은 !important 로 얹는다.
+    `hc-input h-11 min-w-0 flex-1 rounded-xl border px-2 text-[13px] tabular-nums ${
+      invalid ? "border-(--hc-danger)! text-(--hc-danger)! shadow-[0_0_0_1px_var(--hc-danger)]!" : ""
+    }`;
+  return (
+    <div className="flex w-full flex-col gap-2 lg:max-w-xl">
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="찾기 닫기"
+          onClick={onClose}
+          className="-ml-3 grid h-11 w-11 shrink-0 place-items-center text-(--hc-text) active:opacity-60"
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+        <input
+          type="search"
+          autoFocus
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="제목으로 찾기"
+          aria-label="제목으로 찾기"
+          maxLength={100}
+          enterKeyHint="search"
+          className="hc-input h-11 min-w-0 flex-1 rounded-xl border px-3 text-[15px]"
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 text-[13px] font-semibold text-(--hc-muted)">기간</span>
+        <input
+          type="date"
+          value={startDate}
+          max={endDate || undefined}
+          onChange={(event) => onChangeStart(event.target.value)}
+          aria-label="시작일"
+          aria-invalid={rangeReversed || undefined}
+          className={dateClass(rangeReversed)}
+        />
+        <span className="text-[13px] text-(--hc-muted)">~</span>
+        <input
+          type="date"
+          value={endDate}
+          min={startDate || undefined}
+          onChange={(event) => onChangeEnd(event.target.value)}
+          aria-label="종료일"
+          aria-invalid={rangeReversed || undefined}
+          className={dateClass(rangeReversed)}
+        />
+        {startDate || endDate ? (
+          <button
+            type="button"
+            aria-label="기간 지우기"
+            onClick={() => {
+              onChangeStart("");
+              onChangeEnd("");
+            }}
+            className="grid h-11 w-11 shrink-0 place-items-center text-(--hc-muted) active:opacity-60"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function SearchResults({
+  search,
+  sentinelRef,
+  onOpenPhoto,
+}: {
+  search: ReturnType<typeof useMediaSearch>;
+  sentinelRef: (node: HTMLDivElement | null) => void;
+  onOpenPhoto: (item: UserMedia) => void;
+}) {
+  if (search.loading) {
+    return (
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="aspect-3/4 animate-pulse rounded-[18px] bg-(--hc-surface-muted)" />
+        ))}
+      </div>
+    );
+  }
+  if (search.error) return <LoadFailed message="기록을 찾지 못했어요." onRetry={search.retry} />;
+  if (search.items.length === 0) {
+    return <p className="py-10 text-center text-[13px] text-(--hc-muted)">찾는 기록이 없어요.</p>;
+  }
+  return (
+    <section className="flex flex-col gap-4" aria-label="검색 결과">
+      <div className="flex items-baseline gap-2.5">
+        <h2 className="text-[18px] font-extrabold tracking-tight">검색 결과</h2>
+        <span className="font-mono text-[12px] tabular-nums text-(--hc-muted)">
+          {Math.max(search.total, search.items.length)}컷
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+        {search.items.map((item) => (
+          <MediaCard key={item.mediaId} item={item} onOpen={() => onOpenPhoto(item)} />
+        ))}
+      </div>
+      {search.hasMore ? (
+        <div ref={sentinelRef} className="flex min-h-11 items-center justify-center">
+          {search.moreError ? (
+            <button
+              type="button"
+              onClick={search.retryMore}
+              className="hc-button-secondary h-11 rounded-full border px-5 text-[13px] font-semibold"
+            >
+              다시 불러오기
+            </button>
+          ) : (
+            <span className="text-[12px] text-(--hc-muted)">{search.loadingMore ? "더 불러오는 중이에요." : ""}</span>
+          )}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
