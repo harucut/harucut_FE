@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FrameOutputOptionsPanel } from "@/components/frame/FrameOutputOptionsPanel";
 import { FramePreview } from "@/components/frame/FramePreview";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { RetryButton } from "@/components/ui/LoadFailed";
 import { useRemoteFrameThemeState } from "@/hooks/useRemoteFrameTheme";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
@@ -82,6 +83,7 @@ export default function ShootDecoratePage() {
   };
 
   if (!frameId || !complete) return null;
+  const layout = FRAME_LAYOUTS[frameId];
 
   return (
     <main className="hc-page-app min-h-dvh px-4 py-6 text-(--hc-text)">
@@ -108,19 +110,28 @@ export default function ShootDecoratePage() {
         ) : null}
 
         <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
-          {/* 완성될 모습. 폰에서는 첫 화면의 위 절반을 넘지 않게 높이로 묶고 폭은 비율이 정한다. */}
-          <section className="flex justify-center rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-3 lg:sticky lg:top-6">
-            <div className="flex h-[min(44dvh,420px)] justify-center lg:h-[min(70dvh,640px)]">
-              <FramePreview
-                frameId={frameId}
-                media={slotMedia}
-                theme={themeData}
-                borderColor={effectiveBorderColor}
-                outputFilter={outputFilter}
-                imageLoading="eager"
-                // 미리보기 부품의 1px 테두리는 완성본에 없다 — 꾸미기에서 보이면 저장될 선으로 착각한다(2026-12-04).
-                className="max-h-full w-auto max-w-full border-0!"
-              />
+          {/*
+            완성될 모습. 폰에서는 첫 화면의 위 절반을 넘지 않게 높이로 묶고, 그 상자 안에 잘리지 않게 맞춘다(object-contain).
+            높이만 묶고 폭을 비율에 맡기면 가로로 넓은 프레임이 칸 밖으로 넘쳐 옆 패널을 덮었다(2026-12-04 가로 화면).
+            상자 높이도 칸 폭으로 그릴 수 있는 만큼까지만 — 가로 프레임 위아래에 빈 칸이 크게 남지 않게.
+          */}
+          <section className="flex justify-center rounded-2xl border border-(--hc-border) bg-(--hc-surface) p-3 [container-type:inline-size] lg:sticky lg:top-6">
+            <div
+              className="flex h-[min(44dvh,420px,calc(100cqw/var(--frame-ratio)))] w-full items-center justify-center [container-type:size] lg:h-[min(70dvh,640px,calc(100cqw/var(--frame-ratio)))]"
+              style={{ "--frame-ratio": layout ? layout.totalWidth / layout.totalHeight : 1 } as React.CSSProperties}
+            >
+              <div className="w-[min(100cqw,calc(100cqh*var(--frame-ratio)))]">
+                <FramePreview
+                  frameId={frameId}
+                  media={slotMedia}
+                  theme={themeData}
+                  borderColor={effectiveBorderColor}
+                  outputFilter={outputFilter}
+                  imageLoading="eager"
+                  // 미리보기 부품의 1px 테두리는 완성본에 없다 — 꾸미기에서 보이면 저장될 선으로 착각한다(2026-12-04).
+                  className="w-full border-0!"
+                />
+              </div>
             </div>
           </section>
 
