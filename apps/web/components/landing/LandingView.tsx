@@ -7,6 +7,7 @@ import { MarketingNav } from "@/components/layout/MarketingNav";
 import { DEMO_DECORATED_THEME, DEMO_WEDDING_THEME } from "@/constants/demoTheme";
 import { FramePreview } from "@/components/frame/FramePreview";
 import { GuestTrialStartButton } from "@/components/guest/GuestTrialStartButton";
+import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { TapeStrip } from "@/components/ui/TapeStrip";
 import type { FrameId } from "@/constants/frames";
 import { DEMO_COUPLE_PHOTOS, DEMO_PHOTOS, DEMO_TRAVEL_PHOTOS, DEMO_WEDDING_PHOTOS } from "@/constants/demoPhotos";
@@ -134,6 +135,13 @@ function HeroEditorial() {
 }
 
 export function LandingView() {
+  /*
+    로그인해 있으면 첫 화면을 건너 홈으로 간다. 대개는 프록시가 화면을 그리기 전에 보낸다(proxy.ts isAuthEntry).
+    그래도 첫 화면이 뜨는 경우 — 브라우저가 주소창에서 미리 그려 둔 화면(prefetch·prerender 는 재발급하지 않는다),
+    뒤로 가기로 되살린 화면, 서버의 재발급이 실패한 때 — 에는 로그인 화면과 같은 확인을 화면에서 한 번 더 한다.
+    없으면 「로그인」을 눌러 로그인 화면에 가야만 홈으로 넘어갔다(2026-12-05 사용자 지적).
+  */
+  useRedirectIfAuthenticated("/home");
   return (
     <main className="hc-stage-dark min-h-dvh bg-[#0B0B0C] text-white">
       <MarketingNav cta="primary" />
