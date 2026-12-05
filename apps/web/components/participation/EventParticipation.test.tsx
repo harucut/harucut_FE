@@ -65,6 +65,7 @@ jest.mock("@/components/capture/useShootingCamera", () => {
         shutterAudioRef: { current: null },
         isCameraReady: true,
         isCheckingCameraPermission: false,
+        isSwitchingCamera: false,
         isShooting: false,
         countdown: null,
         shotCount: options.shotCount,
