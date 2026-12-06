@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { LandingView } from "@/components/landing/LandingView";
+import { LandingView, resetLandingEntryForTest } from "@/components/landing/LandingView";
 
 const redirectIfAuthenticated = jest.fn();
 
@@ -30,10 +30,27 @@ it.each([
 ])("%s 은 묻지 않음=%s", (_label, entry, skip) => {
   const original = performance.getEntriesByType;
   performance.getEntriesByType = (() => [entry]) as unknown as typeof performance.getEntriesByType;
+  resetLandingEntryForTest();
   try {
     render(<LandingView />);
     const skipCheck = redirectIfAuthenticated.mock.calls.at(-1)?.[2] as () => boolean;
     expect(skipCheck()).toBe(skip);
+  } finally {
+    performance.getEntriesByType = original;
+  }
+});
+
+// 첫 화면 → 앱 안에서 다른 화면 → 뒤로 가기로 다시 첫 화면. 내비게이션 기록은 처음 연 「/」 그대로라 그것만 보면 건너뛴다.
+it("첫 화면에서 다른 화면에 갔다가 앱 안에서 돌아오면 다시 묻는다", () => {
+  const original = performance.getEntriesByType;
+  performance.getEntriesByType = (() => [{ type: "navigate", name: "http://localhost/" }]) as unknown as typeof performance.getEntriesByType;
+  resetLandingEntryForTest();
+  try {
+    const first = render(<LandingView />);
+    expect((redirectIfAuthenticated.mock.calls.at(-1)?.[2] as () => boolean)()).toBe(true);
+    first.unmount();
+    render(<LandingView />);
+    expect((redirectIfAuthenticated.mock.calls.at(-1)?.[2] as () => boolean)()).toBe(false);
   } finally {
     performance.getEntriesByType = original;
   }

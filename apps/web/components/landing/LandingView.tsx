@@ -134,11 +134,24 @@ function HeroEditorial() {
   );
 }
 
+/** 이 문서에서 첫 화면이 이미 한 번 떴다. 그 뒤로 다시 뜬 것은 앱 안에서 돌아온 것이라 프록시를 거치지 않았다. */
+let landingShown = false;
+
+/** 시험용. */
+export function resetLandingEntryForTest() {
+  landingShown = false;
+}
+
 /**
  * 이 첫 화면을 방금 주소로 새로 받았는가 — 그러면 프록시가 그리기 전에 로그인을 이미 확인했다(proxy.ts isAuthEntry).
- * 뒤로 가기로 되살린 화면, 미리 그려 둔 화면(prerender), 앱 안에서 넘어온 화면(처음 연 주소가 다른 곳)은 아니다.
+ * 이 문서에서 **처음 뜬 첫 화면**만 그렇다. 뒤로 가기로 되살린 화면, 미리 그려 둔 화면(prerender), 앱 안에서 넘어온
+ * 화면(처음 연 주소가 다른 곳), 첫 화면에서 다른 화면에 갔다가 앱 안에서 돌아온 화면(내비게이션 기록은 처음 연 그대로다 —
+ * Codex CLI 리뷰 #663)은 아니다.
  */
 function freshlyCheckedByProxy() {
+  const first = !landingShown;
+  landingShown = true;
+  if (!first) return false;
   const entry = performance.getEntriesByType?.("navigation")[0] as
     | (PerformanceNavigationTiming & { activationStart?: number })
     | undefined;
