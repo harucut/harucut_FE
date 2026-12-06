@@ -182,6 +182,12 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
     const sourceTexture = makeTexture(gl);
     const maskTexture = makeTexture(gl);
     const meanTexture = makeTexture(gl);
+    // 얼굴이 없을 때도 마스크·평균 자리에 1×1 텍스처를 묶어 둔다 — 셰이더가 읽지 않는 분기여도 빈 자리를 오류로 보는
+    // 드라이버가 있다(Codex CLI 리뷰 #663). 그러면 draw 가 실패해 그 탭의 보정이 통째로 꺼진다.
+    for (const texture of [maskTexture, meanTexture]) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }
     const meanFramebuffer = gl.createFramebuffer();
     let meanWidth = 0;
     let meanHeight = 0;
@@ -231,8 +237,11 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
           gl.uniform1f(radiusScaleLocation, Math.max(1, Math.min(width, height) / BASE_SHORT_SIDE));
           gl.viewport(0, 0, width, height);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
-          gl.bindTexture(gl.TEXTURE_2D, meanTexture);
         }
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, meanTexture);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.useProgram(finalProgram);
