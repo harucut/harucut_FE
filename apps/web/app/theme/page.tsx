@@ -64,7 +64,7 @@ function ThemePageContent() {
   const editing = editingFrameId != null && frames.some((frame) => frame.frameId === editingFrameId);
 
   return (
-    <main className="hc-page-app flex min-h-dvh flex-col px-2 pb-0 pt-6 text-(--hc-text) sm:px-4 md:pb-6 lg:px-8 lg:py-10">
+    <main className="hc-page-app flex min-h-dvh flex-col px-4 pb-0 pt-6 text-(--hc-text) md:pb-6 lg:px-8 lg:py-10">
       {/* 주 버튼이 화면 아래에 붙도록 안쪽이 남은 높이를 채운다(FramePickerConfirm). */}
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 md:max-w-3xl lg:max-w-5xl lg:gap-6">
         <PageHeader

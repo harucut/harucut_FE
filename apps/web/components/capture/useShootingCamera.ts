@@ -109,6 +109,11 @@ export function useShootingCamera(options: ShootingCameraOptions) {
   });
   const [cameraFacingMode, setCameraFacingMode] =
     useState<CameraFacingMode>("user");
+  /*
+    전면·후면을 바꾸는 중. 바꾸려면 지금 카메라를 끄고 새로 켜야 해서(폰은 둘을 함께 못 연다) 잠깐 꺼진 상태를 지난다.
+    이미 허용한 사람에게 그 틈에 「카메라를 켜면… 허용해 주세요」와 「카메라 켜기」가 비쳤다(2026-12-05). 이 동안은 안내 대신 준비 중으로 본다.
+  */
+  const [isSwitchingCamera, setIsSwitchingCamera] = useState(false);
   // 타이머 간격은 "촬영 시작 전에만" 고를 수 있다(촬영 중에는 칩을 숨긴다 — 2026-11-15 「찍는 와중에는 시간 고르는 거 안 보이게」).
   const [timerSeconds, setTimerSeconds] = useState<TimerSeconds>(3);
 
@@ -646,7 +651,12 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     if (!canFlipCamera) return;
     const nextFacingMode =
       cameraFacingMode === "user" ? "environment" : "user";
-    await startCamera(nextFacingMode);
+    setIsSwitchingCamera(true);
+    try {
+      await startCamera(nextFacingMode);
+    } finally {
+      setIsSwitchingCamera(false);
+    }
   }, [cameraFacingMode, canFlipCamera, startCamera]);
 
   return {
@@ -656,6 +666,7 @@ export function useShootingCamera(options: ShootingCameraOptions) {
 
     isCameraReady,
     isCheckingCameraPermission,
+    isSwitchingCamera,
     isShooting: shooting.isShooting,
     countdown: shooting.countdown,
     shotCount,

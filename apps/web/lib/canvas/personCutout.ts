@@ -82,7 +82,7 @@ const DEFAULT_WASM_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@
 const DEFAULT_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite";
 
-const WASM_BASE =
+export const MEDIAPIPE_WASM_BASE =
   process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim() || DEFAULT_WASM_BASE;
 const MODEL_URL =
   process.env.NEXT_PUBLIC_SELFIE_SEGMENTER_URL?.trim() || DEFAULT_MODEL_URL;
@@ -271,7 +271,7 @@ function getSegmenter(): Promise<ImageSegmenter> {
     // 라이브러리·wasm·모델 셋 다 첫 사용 때 받는다. 정적 import 로 두면 촬영과 무관한
     // 화면까지 번들이 무거워진다 — `lib/backgroundRemoval.ts` 가 쓰는 방식과 같다.
     const vision = await import("@mediapipe/tasks-vision");
-    const fileset = await vision.FilesetResolver.forVisionTasks(WASM_BASE);
+    const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_BASE);
     return vision.ImageSegmenter.createFromOptions(fileset, SEGMENTER_OPTIONS);
   })().catch((cause) => {
     throw new PersonCutoutUnavailableError(

@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { ChevronLeft, Sparkles, SwitchCamera, Timer } from "lucide-react";
+import { ChevronLeft, SwitchCamera, Timer } from "lucide-react";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { useDarkStage } from "@/hooks/useDarkStage";
 import { useRotatableScreen } from "@/hooks/useRotatableScreen";
 import { useStageFit } from "@/hooks/useStageFit";
 import { MANUAL_TIMER, type CaptureSlot, type ShootingCamera } from "@/components/capture/useShootingCamera";
 import { BeautyPreview } from "@/components/capture/BeautyPreview";
-import { setCaptureBeauty, useCaptureBeauty } from "@/lib/captureBeauty";
+import { useCaptureBeautyOn } from "@/lib/captureBeauty";
 
 const subscribeNever = () => () => undefined;
 
@@ -20,6 +20,7 @@ export type CaptureScreenFlow = Pick<
   | "shutterAudioRef"
   | "isCameraReady"
   | "isCheckingCameraPermission"
+  | "isSwitchingCamera"
   | "isShooting"
   | "countdown"
   | "shotCount"
@@ -67,6 +68,7 @@ export function CaptureScreen({
     shutterAudioRef,
     isCameraReady,
     isCheckingCameraPermission,
+    isSwitchingCamera,
     isShooting,
     countdown,
     shotCount,
@@ -83,8 +85,8 @@ export function CaptureScreen({
   } = flow;
   const booth = size === "booth";
   const manual = timerSeconds === MANUAL_TIMER;
-  // 기본 보정(2026-12-03). 켜져 있으면 미리보기가 보정한 화면이고 셔터도 같은 보정으로 담는다(lib/beautyGpu.ts).
-  const beauty = useCaptureBeauty();
+  // 기본 보정은 늘 켠다(2026-12-05, lib/captureBeauty.ts). 미리보기가 보정한 화면이고 셔터도 같은 보정으로 담는다(lib/beautyGpu.ts).
+  const beautyOn = useCaptureBeautyOn();
 
   // 앱 셸 안인지는 클라이언트에서만 알 수 있다. 서버 스냅샷은 false 로 두어 하이드레이션이 어긋나지 않게 한다.
   const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
@@ -238,7 +240,7 @@ export function CaptureScreen({
                     }`}
                   />
                   {/* 보정을 켜면 같은 자리·같은 자르기·같은 반전으로 보정한 화면을 덮는다. 영상은 그 아래에서 계속 돈다. */}
-                  {beauty.on ? (
+                  {beautyOn ? (
                     <BeautyPreview
                       videoRef={videoRef}
                       className={`absolute inset-0 h-full w-full object-cover ${
@@ -253,7 +255,9 @@ export function CaptureScreen({
                 프리뷰 위에 얹는 것은 셋뿐이다 — 카메라가 꺼져 있을 때의 안내, 카운트다운, 찍힌 순간의 플래시.
                 간격 칩과 셔터는 얼굴 위가 아니라 프리뷰 밖에 있다.
               */}
-              {!isCameraReady ? (
+              {/* 전면·후면을 바꾸는 동안은 잠깐 꺼질 뿐이라 안내 없이 어둡게만 둔다(useShootingCamera isSwitchingCamera). */}
+              {!isCameraReady && isSwitchingCamera ? <div aria-hidden className="absolute inset-0 z-20 bg-black" /> : null}
+              {!isCameraReady && !isSwitchingCamera ? (
                 <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 px-6 text-center">
                   <p className={`font-semibold leading-[1.6] text-white ${booth ? "text-[clamp(1rem,2.4vmin,1.5rem)]" : "text-[13px]"}`}>
                     {isCheckingCameraPermission ? (
@@ -373,6 +377,7 @@ export function CaptureScreen({
             <button
               type="button"
               onClick={() => void switchCamera()}
+              disabled={isSwitchingCamera}
               aria-label="카메라 전환"
               title="카메라 전환"
               className="hc-button-icon absolute left-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border touch-landscape:left-1/2 touch-landscape:top-full touch-landscape:mt-4 touch-landscape:-translate-x-1/2 touch-landscape:translate-y-0"
@@ -381,29 +386,12 @@ export function CaptureScreen({
             </button>
           ) : null}
 
-          {/*
-            기본 보정 켬/끔. 카메라 전환의 맞은편(세로 배치는 셔터 오른쪽, 옆 배치는 셔터 위)이고, 전환처럼 찍기 전에만 둔다 —
-            한 번의 촬영 안에서 보정이 섞이지 않게. 이 기기가 보정을 못 그리면 단추도 없다.
-          */}
-          {beauty.supported && !stillSrc && !isShooting && shotCount === 0 ? (
-            <button
-              type="button"
-              onClick={() => setCaptureBeauty(!beauty.on)}
-              aria-pressed={beauty.on}
-              aria-label="기본 보정"
-              title={beauty.on ? "기본 보정 켜짐" : "기본 보정 꺼짐"}
-              className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border touch-landscape:left-1/2 touch-landscape:right-auto touch-landscape:top-auto touch-landscape:bottom-full touch-landscape:mb-4 touch-landscape:-translate-x-1/2 touch-landscape:translate-y-0 ${
-                beauty.on ? "border-(--hc-text) bg-(--hc-text) text-(--background)" : "hc-button-icon"
-              }`}
-            >
-              <Sparkles className="h-5 w-5" />
-            </button>
-          ) : null}
-
-          {isShooting || isCameraReady ? (
+          {isShooting || isCameraReady || isSwitchingCamera ? (
             <button
               type="button"
               onClick={isShooting ? handleShootNow : startShooting}
+              // 카메라를 바꾸는 동안에도 셔터 자리는 셔터다 — 「카메라 켜기」로 잠깐 바뀌지 않게. 다 켜질 때까지만 잠근다.
+              disabled={isSwitchingCamera && !isCameraReady}
               // 모양은 하나지만 하는 일은 상황마다 다르다. 화면에 글자가 없으니 보조기술에는 그 일을 말한다.
               aria-label={manual ? "찍기" : isShooting ? "바로 찍기" : "찍기 시작"}
               // 셔터는 손가락이 닿는 순간 눌려야 한다(apple-design §1). 눌림은 물리 피드백이라 살짝 줄어든다.
