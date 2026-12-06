@@ -1,11 +1,7 @@
 /**
- * 보정은 색 표(3D LUT) 하나로 미리보기·저장 모두에 입힌다(2026-12-03). 예전 세 보정(흑백·밝게·뽀샤시)은
- * 표로 바뀐 뒤에도 예전 크롬 `ctx.filter` 결과와 같은 색이어야 한다 — 이미 저장한 사진과 새 사진의 톤이 갈리면 안 된다.
- *
- * 기대값은 손으로 계산한 것이 아니라 **크롬 151 의 `ctx.filter` 를 실측한 값**이다
- * (2026-10-05 Playwright, 9×9 단색 칸의 가운데 픽셀). W3C filter-effects 행렬로 계산한 값과도
- * ±1 안에서 맞는다. 크롬은 brightness·contrast 를 8비트 표로 버림하고 여기는 반올림해서
- * 1 안팎으로 갈린다 — 그래서 허용치가 ±2 다.
+ * 보정은 색 표(3D LUT) 하나로 미리보기·저장 모두에 입힌다(2026-12-03). 색 계산은 2판(2026-12-06) — 피부색을 지키고
+ * 밝은 곳을 날리지 않는다. 1판은 크롬 `ctx.filter` 와 같은 색이었는데, 밝게가 피부를 하얗게 날리고 빈티지가 얼굴을
+ * 잿빛으로 만들어 사용자 요청으로 바꿨다(lib/frameFilters.ts 「색 계산 2판」).
  */
 import {
   applyFilterPixels,
@@ -13,7 +9,6 @@ import {
   filterColor,
   FOURCUT_FILTERS,
   getFourcutLut,
-  type FourcutFilterId,
 } from "@/lib/frameFilters";
 
 type Rgb = [number, number, number];
@@ -71,43 +66,10 @@ function within2(actual: Rgb, expected: Rgb) {
   );
 }
 
-// 원색 셋은 행렬의 행을, 회색은 brightness·contrast 를, 피부색은 섞인 경우를,
-// 검정은 contrast 의 더하는 값을 본다.
-const COLORS: Rgb[] = [
-  [255, 0, 0],
-  [0, 255, 0],
-  [0, 0, 255],
-  [128, 128, 128],
-  [224, 172, 140],
-  [0, 0, 0],
-];
-
-const CHROMIUM: Partial<Record<FourcutFilterId, Rgb[]>> = {
-  "B&W": [
-    [54, 54, 54],
-    [182, 182, 182],
-    [18, 18, 18],
-    [128, 128, 128],
-    [181, 181, 181],
-    [0, 0, 0],
-  ],
-  BRIGHT: [
-    [255, 0, 0],
-    [0, 255, 0],
-    [0, 0, 255],
-    [145, 145, 145],
-    [255, 197, 157],
-    [0, 0, 0],
-  ],
-  SOFT: [
-    [232, 11, 11],
-    [21, 242, 21],
-    [8, 8, 229],
-    [137, 137, 137],
-    [230, 182, 152],
-    [7, 7, 7],
-  ],
-};
+const SKIN: Rgb = [224, 172, 140];
+const COLOR_FILTERS = FOURCUT_FILTERS.map((filter) => filter.id).filter(
+  (id) => id !== "NONE" && id !== "B&W",
+);
 
 describe("보정 목록", () => {
   it("기본·밝게·뽀샤시·피치·맑게·필름·빈티지·흑백 순서다", () => {
@@ -119,7 +81,7 @@ describe("보정 목록", () => {
   it("기본은 표가 없고, 나머지는 모두 피부색을 바꾼다", () => {
     expect(getFourcutLut("NONE")).toBeNull();
     for (const { id } of FOURCUT_FILTERS.filter((filter) => filter.id !== "NONE")) {
-      expect(filterColor(id, [224, 172, 140])).not.toEqual([224, 172, 140]);
+      expect(filterColor(id, SKIN)).not.toEqual(SKIN);
     }
   });
 
@@ -139,37 +101,53 @@ describe("보정 목록", () => {
   );
 });
 
+describe("색 계산 2판", () => {
+  it("밝게는 밝은 살빛도 하얗게 날리지 않는다", () => {
+    const [r, g, b] = filterColor("BRIGHT", SKIN);
+    expect(r).toBeLessThan(255);
+    expect(r + g + b).toBeGreaterThan(224 + 172 + 140);
+  });
+
+  it.each(COLOR_FILTERS)("%s 는 살빛을 살빛으로 둔다 — 잿빛·누런빛으로 가지 않는다", (id) => {
+    const [r, g, b] = filterColor(id, SKIN);
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
+    expect(r - b).toBeGreaterThan(60);
+  });
+
+  it("흑백은 회색이다", () => {
+    for (const rgb of [SKIN, [255, 0, 0], [30, 90, 200]] as Rgb[]) {
+      const [r, g, b] = filterColor("B&W", rgb);
+      expect(g).toBe(r);
+      expect(b).toBe(r);
+    }
+  });
+
+  it("검정에서 흰색까지 밝기가 되돌아가지 않는다", () => {
+    for (const id of FOURCUT_FILTERS.map((filter) => filter.id)) {
+      let previous = -1;
+      for (let value = 0; value <= 255; value += 5) {
+        const [r, g, b] = filterColor(id, [value, value, value]);
+        const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        expect(luma).toBeGreaterThanOrEqual(previous - 1);
+        previous = luma;
+      }
+    }
+  });
+});
+
 describe("applyFilterPixels", () => {
-  it.each(Object.entries(CHROMIUM))(
-    "%s 는 크롬 ctx.filter 와 ±2 안에서 같은 색을 굽는다",
-    (filterId, expected) => {
-      const { ctx, pixels } = pixelCanvas(COLORS.length, 1);
-      COLORS.forEach((rgb, index) => pixels.set([...rgb, 255], index * 4));
+  it.each(FOURCUT_FILTERS.filter((filter) => filter.id !== "NONE").map((filter) => filter.id))(
+    "%s 는 알파를 건드리지 않는다",
+    (filterId) => {
+      const { ctx, pixels } = pixelCanvas(1, 1);
+      pixels.set([...SKIN, 128]);
 
-      applyFilterPixels(
-        ctx,
-        { x: 0, y: 0, width: COLORS.length, height: 1 },
-        filterId as FourcutFilterId,
-      );
+      applyFilterPixels(ctx, { x: 0, y: 0, width: 1, height: 1 }, filterId);
 
-      expected.forEach((want, index) => {
-        expect(within2(rgbAt(pixels, index), want)).toEqual(want);
-      });
+      expect(pixels[3]).toBe(128);
     },
   );
-
-  it.each(Object.keys(CHROMIUM))("%s 는 알파를 건드리지 않는다", (filterId) => {
-    const { ctx, pixels } = pixelCanvas(1, 1);
-    pixels.set([224, 172, 140, 128]);
-
-    applyFilterPixels(
-      ctx,
-      { x: 0, y: 0, width: 1, height: 1 },
-      filterId as FourcutFilterId,
-    );
-
-    expect(pixels[3]).toBe(128);
-  });
 
   it("고른 칸만 읽고 고친다 — 칸 밖(테두리·배경)은 그대로다", () => {
     const { ctx, pixels, reads } = pixelCanvas(4, 4);
@@ -180,7 +158,7 @@ describe("applyFilterPixels", () => {
     expect(reads).toEqual([[1, 1, 2, 2]]);
     for (let index = 0; index < 16; index += 1) {
       const inside = [5, 6, 9, 10].includes(index);
-      expect(rgbAt(pixels, index)).toEqual(inside ? [54, 54, 54] : [255, 0, 0]);
+      expect(rgbAt(pixels, index)).toEqual(inside ? filterColor("B&W", [255, 0, 0]) : [255, 0, 0]);
     }
   });
 
