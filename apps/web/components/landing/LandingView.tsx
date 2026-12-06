@@ -134,14 +134,30 @@ function HeroEditorial() {
   );
 }
 
+/**
+ * 이 첫 화면을 방금 주소로 새로 받았는가 — 그러면 프록시가 그리기 전에 로그인을 이미 확인했다(proxy.ts isAuthEntry).
+ * 뒤로 가기로 되살린 화면, 미리 그려 둔 화면(prerender), 앱 안에서 넘어온 화면(처음 연 주소가 다른 곳)은 아니다.
+ */
+function freshlyCheckedByProxy() {
+  const entry = performance.getEntriesByType?.("navigation")[0] as
+    | (PerformanceNavigationTiming & { activationStart?: number })
+    | undefined;
+  if (!entry) return false;
+  if (entry.type !== "navigate" && entry.type !== "reload") return false;
+  if ((entry.activationStart ?? 0) > 0) return false;
+  return new URL(entry.name, window.location.href).pathname === window.location.pathname;
+}
+
 export function LandingView() {
   /*
     로그인해 있으면 첫 화면을 건너 홈으로 간다. 대개는 프록시가 화면을 그리기 전에 보낸다(proxy.ts isAuthEntry).
-    그래도 첫 화면이 뜨는 경우 — 브라우저가 주소창에서 미리 그려 둔 화면(prefetch·prerender 는 재발급하지 않는다),
-    뒤로 가기로 되살린 화면, 서버의 재발급이 실패한 때 — 에는 로그인 화면과 같은 확인을 화면에서 한 번 더 한다.
+    그래도 첫 화면이 뜨는 경우 — 브라우저가 미리 그려 둔 화면(prefetch·prerender 는 재발급하지 않는다), 뒤로 가기로
+    되살린 화면, 앱 안에서 넘어온 화면 — 에는 로그인 화면과 같은 확인을 화면에서 한 번 더 한다.
     없으면 「로그인」을 눌러 로그인 화면에 가야만 홈으로 넘어갔다(2026-12-05 사용자 지적).
+    주소로 새로 연 첫 화면은 묻지 않는다 — 프록시가 이미 봤고, 묻으면 로그인하지 않은 방문자마다 서버에 로그인 여부를
+    묻게 된다(비회원은 서버를 부르지 않는다, tests/e2e/guest-download.spec.ts).
   */
-  useRedirectIfAuthenticated("/home");
+  useRedirectIfAuthenticated("/home", undefined, freshlyCheckedByProxy);
   return (
     <main className="hc-stage-dark min-h-dvh bg-[#0B0B0C] text-white">
       <MarketingNav cta="primary" />

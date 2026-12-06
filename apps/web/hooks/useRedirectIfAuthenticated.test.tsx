@@ -40,6 +40,16 @@ describe("useRedirectIfAuthenticated", () => {
     expect(mockReissue).toHaveBeenCalledTimes(1);
   });
 
+  it("묻지 않기로 한 화면은 세션을 묻지 않는다", async () => {
+    global.fetch = jest.fn();
+
+    renderHook(() => useRedirectIfAuthenticated("/home", undefined, () => true));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it("재발급이 안 되면 로그인 화면에 남는다", async () => {
     global.fetch = jest
       .fn()

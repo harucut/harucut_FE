@@ -13,12 +13,16 @@ import { reissueAccessToken } from "@/lib/clientApi";
 export function useRedirectIfAuthenticated(
   targetPath: string = "/home",
   onUnusableSession?: (userStatus: string) => void,
+  /** true 면 묻지 않는다(브라우저에서 한 번 본다). 첫 화면이 「프록시가 이미 확인한 새 화면」이면 묻지 않는 자리다. */
+  skipCheck?: () => boolean,
 ) {
   const router = useRouter();
   // 콜백은 렌더마다 새 함수라 effect 를 다시 돌리지 않게 Effect Event 로 읽는다.
   const onUnusable = useEffectEvent((userStatus: string) => onUnusableSession?.(userStatus));
+  const shouldSkip = useEffectEvent(() => skipCheck?.() ?? false);
 
   useEffect(() => {
+    if (shouldSkip()) return;
     let cancelled = false;
 
     const readSession = async () => {
