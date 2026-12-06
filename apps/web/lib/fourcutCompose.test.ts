@@ -19,6 +19,7 @@ import {
   SystemFrameMissingError,
 } from "@/lib/fourcutCompose";
 import { ComposeFailedError } from "@/lib/composeApi";
+import { filterColor } from "@/lib/frameFilters";
 
 const mockListAllFrames = jest.fn();
 const mockGetFrame = jest.fn();
@@ -387,7 +388,7 @@ describe("composeFourcutOnServer — 필터를 원본 픽셀에 굽는다", () =
       );
       // 빨강이 흑백 회색으로 바뀌어 같은 자리에 돌아간다.
       expect(ctx.putImageData).toHaveBeenCalledWith(
-        { data: Uint8ClampedArray.of(54, 54, 54, 255) },
+        { data: Uint8ClampedArray.of(...filterColor("B&W", [255, 0, 0]), 255) },
         0,
         0,
       );

@@ -23,68 +23,182 @@ export { DEFAULT_FOURCUT_FILTER };
 
 type Rgb = [number, number, number];
 
-/** 0..255 → 0..255. 한 단계 끝날 때마다 자르고 반올림한다(예전 8비트 굽기와 같은 꼴). */
-type ColorStep = (rgb: Rgb) => Rgb;
+/*
+  색 계산 2판(2026-12-06 「꾸미기 보정도 찾아서 고도화」). 1판은 brightness·saturate 같은 채널별 곱이라
+  밝게는 창·흰옷·피부가 하얗게 날아가고(피부 8.8%), 피치·필름은 배경까지 누렇게, 빈티지는 얼굴이 잿빛이 됐다.
+  뽀샤시는 기본·맑게와 거의 구분이 안 됐다. 한국인 인물 데모 18장에 1판·2판을 실제로 입혀 잰 값과 비교판은
+  2026-12-06 「꾸미기 보정 개선안 비교」 아티팩트에 있다.
 
-const clamp255 = (value: number) => Math.min(255, Math.max(0, Math.round(value)));
-const settle = ([r, g, b]: Rgb): Rgb => [clamp255(r), clamp255(g), clamp255(b)];
+  2판은 CIELAB 에서 고친다.
+  - 밝기: 점 7개를 지나는 단조 곡선. 흰색 앞에서 부드럽게 눌러 날아가지 않는다(곡선은 끝까지 오르기만 한다).
+  - 색: 채도·그림자/밝은 곳 색 얹기. 이미 진한 색은 채도를 덜 올린다.
+  - 피부색 보호: 피부 근처 색(색상각·채도·밝기로 고른 부드러운 가중치)은 위 색 대신 보정마다 정한 살빛으로 간다.
+    얼굴 인식이 아니다 — 같은 색의 배경도 같이 보호된다.
+  - 표시 범위 밖으로 나가는 색은 채널마다 자르지 않고 채도를 줄여 안으로 들인다.
+  모두 색 → 색 함수라 그대로 표 한 장에 굽힌다. 렌더러·보간·격자는 1판과 같다.
+*/
 
-// 휘도 계수. 같은 값인데 스펙이 grayscale 과 saturate(feColorMatrix)에 자릿수를 달리 적었다.
-const GRAYSCALE_LUMA = [0.2126, 0.7152, 0.0722] as const;
-const SATURATE_LUMA = [0.213, 0.715, 0.072] as const;
+const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
+const mix = (from: number, to: number, t: number) => from + (to - from) * t;
+const smooth = (edge0: number, edge1: number, value: number) => {
+  const t = clamp((value - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+};
 
-/* ---- 예전 네 보정: W3C filter-effects 정의 그대로(크롬 ctx.filter 실측과 ±2, frameFilters.test.ts) ---- */
+/* ---- sRGB ↔ CIELAB(D65) ---- */
 
-const brightness = (amount: number): ColorStep => ([r, g, b]) => [r * amount, g * amount, b * amount];
-const contrast = (amount: number): ColorStep => (rgb) =>
-  rgb.map((value) => value * amount + 127.5 * (1 - amount)) as Rgb;
-function matrixSaturate(luma: readonly [number, number, number], s: number): ColorStep {
-  const [lr, lg, lb] = luma;
-  return ([r, g, b]) => [
-    (lr + (1 - lr) * s) * r + (lg - lg * s) * g + (lb - lb * s) * b,
-    (lr - lr * s) * r + (lg + (1 - lg) * s) * g + (lb - lb * s) * b,
-    (lr - lr * s) * r + (lg - lg * s) * g + (lb + (1 - lb) * s) * b,
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toEncoded = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+const labF = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+const labFInverse = (t: number) => (t > 6 / 29 ? t * t * t : 3 * (6 / 29) ** 2 * (t - 4 / 29));
+
+function rgbToLab(rgb: Rgb): Rgb {
+  const [r, g, b] = rgb.map((c) => toLinear(c / 255));
+  const x = labF((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+  const y = labF(0.2126729 * r + 0.7151522 * g + 0.072175 * b);
+  const z = labF((0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/** Lab → 선형 sRGB(0..1 밖일 수 있다). */
+function labToLinear([l, a, b]: Rgb): Rgb {
+  const fy = (l + 16) / 116;
+  const x = 0.95047 * labFInverse(fy + a / 500);
+  const y = labFInverse(fy);
+  const z = 1.08883 * labFInverse(fy - b / 200);
+  return [
+    3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
+    -0.969266 * x + 1.8760108 * y + 0.041556 * z,
+    0.0556434 * x - 0.2040259 * y + 1.0572252 * z,
   ];
 }
-const saturate = (amount: number) => matrixSaturate(SATURATE_LUMA, amount);
-const grayscale = matrixSaturate(GRAYSCALE_LUMA, 0);
 
-/* ---- 새 보정: 0..1 로 생각하는 색 연산 ---- */
+/** 같은 밝기·색상각에서 채도만 줄여 표시 범위 안으로 들인다. 경계의 85% 부터 부드럽게 누른다. */
+function gamutMap(l: number, a: number, b: number): Rgb {
+  const fits = (rgb: Rgb) => rgb.every((c) => c >= 0 && c <= 1);
+  let low = 0;
+  let high = 3;
+  for (let i = 0; i < 16; i += 1) {
+    const middle = (low + high) / 2;
+    if (fits(labToLinear([l, a * middle, b * middle]))) low = middle;
+    else high = middle;
+  }
+  const knee = 0.85 * low;
+  const room = Math.max(0.15 * low, 1e-6);
+  const scale = 1 <= knee ? 1 : knee + room * (1 - Math.exp(-(1 - knee) / room));
+  return labToLinear([l, a * scale, b * scale]).map((c) => toEncoded(clamp(c)) * 255) as Rgb;
+}
 
-/** 0..1 공간 함수를 0..255 단계로 감싼다. */
-const unit = (fn: (rgb: Rgb) => Rgb): ColorStep => (rgb) =>
-  fn(rgb.map((value) => value / 255) as Rgb).map((value) => value * 255) as Rgb;
-/** 중간톤을 들어 올린다(끝값은 그대로). */
-const midLift = (amount: number) => unit((rgb) => rgb.map((c) => c + amount * c * (1 - c)) as Rgb);
-/** S 곡선. 0 이면 그대로, 1 이면 smoothstep. */
-const sCurve = (amount: number) => unit((rgb) => rgb.map((c) => c + amount * (c * c * (3 - 2 * c) - c)) as Rgb);
-/** 검정을 띄우고 흰색을 누른다(바랜 느낌). */
-const fade = (black: number, white: number) => unit((rgb) => rgb.map((c) => black + c * (white - black)) as Rgb);
-/** 채널별 곱·더하기. */
-const tint = (mul: Rgb, add: Rgb = [0, 0, 0]) => unit((rgb) => rgb.map((c, i) => c * mul[i] + add[i]) as Rgb);
-/** 그림자(어두운 곳)에만 색을 더한다. */
-const shadowTint = (add: Rgb) =>
-  unit((rgb) => {
-    const shade = (1 - (rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722)) ** 2;
-    return rgb.map((c, i) => c + add[i] * shade) as Rgb;
-  });
+/** 피부 근처 색이면 1 에 가깝다. 붉은~노란 색상각, 너무 연하지도 진하지도 않은 채도, 중간 밝기. */
+function skinWeight([l, a, b]: Rgb) {
+  const hue = (Math.atan2(b, a) * 180) / Math.PI;
+  const chroma = Math.hypot(a, b);
+  return (
+    smooth(0, 18, hue) * (1 - smooth(75, 105, hue)) *
+    smooth(3, 10, chroma) * (1 - smooth(55, 80, chroma)) *
+    smooth(12, 30, l) * (1 - smooth(90, 99, l))
+  );
+}
 
-const FILTER_STEPS: Record<FourcutFilterId, readonly ColorStep[]> = {
-  NONE: [],
-  BRIGHT: [brightness(1.14), saturate(1.04), contrast(1.02)],
-  // 예전 뽀샤시에는 blur(0.45px) 가 붙어 있었다. 크롬 `ctx.filter` 도 1px 미만은 번지게 하지 않아(실측, 크롬 151)
-  // 저장본에는 원래 없던 효과라 뺐다.
-  SOFT: [brightness(1.08), contrast(0.94), saturate(0.92)],
-  // 혈색: 중간톤을 올리고 빨강·초록을 조금 더해 살빛이 붉게 돈다.
-  PEACH: [midLift(0.14), tint([1.035, 1.0, 0.975], [0.012, 0.004, 0.012]), saturate(1.06)],
-  // 맑게: 조금 밝고 푸른 쪽, 채도 조금 올림, 약한 대비.
-  CLEAR: [brightness(1.05), tint([0.97, 1.0, 1.045]), saturate(1.1), sCurve(0.15)],
-  // 필름: 부드러운 대비 + 바랜 검정 + 따뜻한 쪽 + 채도 내림.
-  FILM: [sCurve(0.3), fade(0.04, 0.96), tint([1.04, 1.0, 0.9], [0.008, 0.004, 0.03]), saturate(0.88)],
-  // 빈티지: 채도를 크게 내리고 많이 띄운다. 그림자에 누런 녹색.
-  VINTAGE: [saturate(0.68), fade(0.09, 0.93), shadowTint([0.035, 0.02, -0.03]), sCurve(0.18)],
-  "B&W": [grayscale],
+/* ---- 보정마다의 값 ---- */
+
+type Recipe = {
+  /** TONE_X 에서의 출력 밝기(0..1). */
+  tone: readonly number[];
+  /** 채도 배율. 1 보다 크면 이미 진한 색은 덜 올린다. */
+  saturation: number;
+  /** 그림자·밝은 곳에 얹는 a*·b*. */
+  shadow: [number, number];
+  highlight: [number, number];
+  /** 피부: [a*·b* 배율, a* 더하기, b* 더하기]. */
+  skin: [number, number, number];
 };
+
+const TONE_X = [0, 0.12, 0.3, 0.5, 0.7, 0.85, 1] as const;
+const SKIN_PROTECT = 0.96;
+
+const RECIPES: Record<Exclude<FourcutFilterId, "NONE">, Recipe> = {
+  // 밝게: 중간을 올리고 흰색 앞에서 눌러 날아가지 않게. 피부는 붉거나 누렇게 짙어지지 않는다.
+  BRIGHT: { tone: [0, 0.16, 0.38, 0.6, 0.79, 0.895, 0.985], saturation: 1.045, shadow: [0, 0], highlight: [0, 0], skin: [1, 0, -0.4] },
+  // 뽀샤시: 검정을 띄운 파스텔, 대비를 낮추고 중립색은 살짝 보랏빛. 피부 혈색은 남긴다.
+  SOFT: { tone: [0.075, 0.235, 0.4, 0.57, 0.71, 0.81, 0.955], saturation: 0.78, shadow: [3, -3], highlight: [1.5, -2.5], skin: [0.99, 0.4, -1.1] },
+  // 피치: 노랑은 누르고 피부 분홍(혈색)을 올린다.
+  PEACH: { tone: [0.012, 0.145, 0.345, 0.55, 0.745, 0.87, 0.982], saturation: 1.025, shadow: [2.5, -1.5], highlight: [2.8, 0.8], skin: [1.02, 2.6, -0.9] },
+  // 맑게: 또렷한 곡선, 피부 밖 그림자·밝은 곳만 푸르게.
+  CLEAR: { tone: [0, 0.105, 0.3, 0.54, 0.76, 0.89, 0.988], saturation: 1.1, shadow: [-1.7, -4.5], highlight: [-0.7, -3.8], skin: [1.01, 0.1, -0.8] },
+  // 필름: 짙은 중간톤, 청록 그림자·크림빛 밝은 곳, 바랜 검정. 피부는 누렇게 가지 않는다.
+  FILM: { tone: [0.045, 0.105, 0.25, 0.455, 0.665, 0.8, 0.945], saturation: 0.82, shadow: [-2.8, -4], highlight: [2, 7], skin: [0.98, 0.6, 0.6] },
+  // 빈티지: 배경은 크게 바래고 누렇게, 피부 색은 지킨다(1판은 얼굴이 잿빛이었다).
+  VINTAGE: { tone: [0.085, 0.18, 0.335, 0.49, 0.65, 0.79, 0.925], saturation: 0.62, shadow: [3, 2], highlight: [2, 7.5], skin: [0.94, 1, 1] },
+  // 흑백: 얼굴을 조금 밝히는 중간 대비, 흰색은 부드럽게.
+  "B&W": { tone: [0.015, 0.11, 0.29, 0.53, 0.76, 0.89, 0.98], saturation: 0, shadow: [0, 0], highlight: [0, 0], skin: [0, 0, 0] },
+};
+
+/** 단조 3차 에르미트 곡선의 점마다 기울기(내부는 가중 조화평균 — 꺾이거나 되돌아가지 않는다). */
+function toneSlopes(tone: readonly number[]) {
+  const secants = TONE_X.slice(1).map((x, i) => (tone[i + 1] - tone[i]) / (x - TONE_X[i]));
+  const inner = secants.slice(1).map((next, i) => {
+    const prev = secants[i];
+    if (prev * next <= 0) return 0;
+    const h0 = TONE_X[i + 1] - TONE_X[i];
+    const h1 = TONE_X[i + 2] - TONE_X[i + 1];
+    const w1 = 2 * h1 + h0;
+    const w2 = h1 + 2 * h0;
+    return (w1 + w2) / (w1 / prev + w2 / next);
+  });
+  return [secants[0], ...inner, secants[secants.length - 1]];
+}
+
+const SLOPES = new Map(Object.values(RECIPES).map((recipe) => [recipe, toneSlopes(recipe.tone)]));
+
+function applyTone(x: number, recipe: Recipe) {
+  let i = 0;
+  while (i < TONE_X.length - 2 && x > TONE_X[i + 1]) i += 1;
+  const h = TONE_X[i + 1] - TONE_X[i];
+  const t = clamp((x - TONE_X[i]) / h);
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const m = SLOPES.get(recipe)!;
+  return (
+    (2 * t3 - 3 * t2 + 1) * recipe.tone[i] +
+    (t3 - 2 * t2 + t) * h * m[i] +
+    (-2 * t3 + 3 * t2) * recipe.tone[i + 1] +
+    (t3 - t2) * h * m[i + 1]
+  );
+}
+
+/** 한 색을 보정한다(표를 만들 때·시험에서). 반올림은 마지막 한 번. */
+export function filterColor(filterId: FourcutFilterId, rgb: Rgb): Rgb {
+  if (filterId === "NONE") return rgb;
+  const recipe = RECIPES[filterId];
+  const lab = rgbToLab(rgb);
+  const [l, a, b] = lab;
+  const skin = skinWeight(lab);
+  const u = l / 100;
+  const outL = applyTone(u, recipe) * 100;
+
+  if (filterId === "B&W") {
+    const lifted = clamp(outL + 1.8 * skin * 4 * u * (1 - u), 0, 100);
+    const gray = Math.round(clamp(toEncoded(labFInverse((lifted + 16) / 116))) * 255);
+    return [gray, gray, gray];
+  }
+
+  const shadow = (1 - smooth(0.12, 0.65, u)) * (0.35 + 0.65 * smooth(0, 0.12, u));
+  const highlight = smooth(0.35, 0.9, u);
+  const saturation =
+    recipe.saturation > 1
+      ? 1 + (recipe.saturation - 1) * (1 - 0.45 * smooth(35, 90, Math.hypot(a, b)))
+      : recipe.saturation;
+  const gradedA = a * saturation + recipe.shadow[0] * shadow + recipe.highlight[0] * highlight;
+  const gradedB = b * saturation + recipe.shadow[1] * shadow + recipe.highlight[1] * highlight;
+  const [skinScale, skinA, skinB] = recipe.skin;
+  const protect = skin * SKIN_PROTECT;
+  return gamutMap(
+    outL,
+    mix(gradedA, a * skinScale + skinA, protect),
+    mix(gradedB, b * skinScale + skinB, protect),
+  ).map((c) => Math.round(clamp(c, 0, 255))) as Rgb;
+}
 
 export type FourcutFilterOption = {
   id: FourcutFilterId;
@@ -100,11 +214,6 @@ export function getFourcutFilterOption(filterId: FourcutFilterId) {
   return FOURCUT_FILTERS.find((filter) => filter.id === filterId) ?? FOURCUT_FILTERS[0];
 }
 
-/** 한 색을 보정한다(표를 만들 때·시험에서). */
-export function filterColor(filterId: FourcutFilterId, rgb: Rgb): Rgb {
-  return FILTER_STEPS[filterId].reduce<Rgb>((color, step) => settle(step(color)), rgb);
-}
-
 /*
   격자 17. 처음엔 33 이었는데 실제 폰(갤럭시 A32, 2026-12-03)에서 표 7개를 만드는 데 0.8~1.3초가 걸려, 꾸미기에 들어가며
   보정 견본 8개를 그릴 때 화면이 1.1초 멎었다(긴 작업 1130ms 실측). 17 이면 계산이 약 7분의 1이다.
@@ -116,7 +225,7 @@ const luts = new Map<FourcutFilterId, Lut>();
 
 /** 보정의 색 표. NONE 은 null. 한 번 만들면 기억한다(17³ 표 하나 약 20KB). */
 export function getFourcutLut(filterId: FourcutFilterId): Lut | null {
-  if (FILTER_STEPS[filterId].length === 0) return null;
+  if (filterId === "NONE") return null;
   const cached = luts.get(filterId);
   if (cached) return cached;
   const size = LUT_SIZE;
@@ -192,7 +301,7 @@ export function applyFilterToImageData(image: ImageData, filterId: FourcutFilter
  * (호출처 둘 다 회전이 없다).
  */
 export function applyFilterPixels(ctx: CanvasRenderingContext2D, rect: Rect, filterId: FourcutFilterId) {
-  if (FILTER_STEPS[filterId].length === 0) return;
+  if (filterId === "NONE") return;
 
   const { a, d, e, f } = ctx.getTransform();
   const left = Math.round(rect.x * a + e);

@@ -100,6 +100,7 @@ const STILL_FLOW: CaptureScreenFlow = {
   shutterAudioRef: { current: null },
   isCameraReady: true,
   isCheckingCameraPermission: false,
+  isSwitchingCamera: false,
   isShooting: false,
   countdown: null,
   shotCount: 0,

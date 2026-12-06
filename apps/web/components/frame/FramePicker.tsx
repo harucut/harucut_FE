@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Check } from "lucide-react";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import { FRAME_CONFIGS, type FrameId } from "@/constants/frames";
@@ -34,6 +34,13 @@ export function FramePicker({ selectedFrameId, onChangeSelected }: FramePickerPr
   const cardRefs = useRef(new Map<FrameId, HTMLButtonElement>());
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firstCenter = useRef(true);
+  /*
+    밀고 있는 동안 가운데 온 카드. 고르기는 손을 떼고 멈춘 뒤에 하지만(SWIPE_SETTLE_MS), 진하게·크게 보이는 것과 점은
+    이것을 따라 밀면서 바로 바뀐다 — 예전에는 멈춘 뒤에야 바뀌어 넘어간 다음 한 박자 늦게 색이 변했다(2026-12-05).
+    `during` 은 밀기 시작할 때의 선택이다. 선택이 바뀌면(멈춰서 골랐거나 저장한 프레임을 눌렀거나) 낡은 값이라 버린다.
+  */
+  const [centered, setCentered] = useState<{ id: FrameId; during: FrameId | null } | null>(null);
+  const shownFrameId = centered && centered.during === selectedFrameId ? centered.id : selectedFrameId;
 
   // 선택이 바뀌면 그 카드를 가운데로 데려온다(저장한 프레임을 골라 컷 구성이 바뀐 경우 포함).
   useEffect(() => {
@@ -55,24 +62,36 @@ export function FramePicker({ selectedFrameId, onChangeSelected }: FramePickerPr
     [],
   );
 
+  /** 지금 가운데에 가장 가까운 카드. */
+  const nearestToCenter = useCallback(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return null;
+    const center = scroller.scrollLeft + scroller.clientWidth / 2;
+    let nearest: FrameId | null = null;
+    let nearestDistance = Infinity;
+    cardRefs.current.forEach((card, id) => {
+      const distance = Math.abs(card.offsetLeft + card.offsetWidth / 2 - center);
+      if (distance < nearestDistance) {
+        nearest = id;
+        nearestDistance = distance;
+      }
+    });
+    return nearest as FrameId | null;
+  }, []);
+
   const handleScroll = useCallback(() => {
+    const now = nearestToCenter();
+    if (now) {
+      setCentered((current) =>
+        current?.id === now && current.during === selectedFrameId ? current : { id: now, during: selectedFrameId },
+      );
+    }
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
-      const scroller = scrollerRef.current;
-      if (!scroller) return;
-      const center = scroller.scrollLeft + scroller.clientWidth / 2;
-      let nearest: FrameId | null = null;
-      let nearestDistance = Infinity;
-      cardRefs.current.forEach((card, id) => {
-        const distance = Math.abs(card.offsetLeft + card.offsetWidth / 2 - center);
-        if (distance < nearestDistance) {
-          nearest = id;
-          nearestDistance = distance;
-        }
-      });
+      const nearest = nearestToCenter();
       if (nearest && nearest !== selectedFrameId) onChangeSelected(nearest);
     }, SWIPE_SETTLE_MS);
-  }, [onChangeSelected, selectedFrameId]);
+  }, [nearestToCenter, onChangeSelected, selectedFrameId]);
 
   const handleArrowKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -103,7 +122,7 @@ export function FramePicker({ selectedFrameId, onChangeSelected }: FramePickerPr
           ref={scrollerRef}
           onScroll={handleScroll}
           onKeyDown={handleArrowKeys}
-          className="relative -mx-2 flex snap-x snap-mandatory overflow-x-auto py-2 scrollbar-none [-ms-overflow-style:none] sm:-mx-4 [&::-webkit-scrollbar]:hidden"
+          className="relative -mx-4 flex snap-x snap-mandatory overflow-x-auto py-2 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           // 첫 카드와 끝 카드도 가운데 올 수 있게 양옆을 비운다.
           style={{ paddingInline: "calc((100% - min(68vw, 280px)) / 2)" }}
         >
@@ -116,7 +135,7 @@ export function FramePicker({ selectedFrameId, onChangeSelected }: FramePickerPr
               }}
               frameId={frame.id}
               frameName={frame.name}
-              selected={frame.id === selectedFrameId}
+              selected={frame.id === shownFrameId}
               onClick={() => onChangeSelected(frame.id)}
               mode="carousel"
             />
@@ -127,7 +146,7 @@ export function FramePicker({ selectedFrameId, onChangeSelected }: FramePickerPr
           {FRAME_CONFIGS.map((frame) => (
             <span
               key={frame.id}
-              className={`size-1.5 rounded-full transition-colors ${frame.id === selectedFrameId ? "bg-(--hc-text)" : "bg-(--hc-border-strong)"}`}
+              className={`size-1.5 rounded-full transition-colors ${frame.id === shownFrameId ? "bg-(--hc-text)" : "bg-(--hc-border-strong)"}`}
             />
           ))}
         </div>
@@ -156,7 +175,7 @@ export function FramePickerConfirm({
   busy?: boolean;
 }) {
   return (
-    <div className="sticky bottom-0 z-20 -mx-2 mt-auto bg-linear-to-t from-(--background) from-70% to-transparent px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-6 sm:-mx-4 sm:px-4 md:static md:mx-0 md:flex md:flex-col md:items-end md:bg-none md:p-0">
+    <div className="sticky bottom-0 z-20 -mx-4 mt-auto bg-linear-to-t from-(--background) from-70% to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-6 md:static md:mx-0 md:flex md:flex-col md:items-end md:bg-none md:p-0">
       {notice ? (
         <p role="alert" className="mb-3 text-center text-[13px] leading-[1.6] text-(--hc-danger) md:text-right">
           <Sentences text={notice} />
