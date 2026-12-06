@@ -43,7 +43,7 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
   vec4 mask = texture(skinMask, uv);
   vec3 center = texture(source, uv).rgb;
-  if (mask.r < 0.001) { outColor = vec4(center, 1.0); return; }
+  if (mask.r < 0.001) { outColor = vec4(center, 0.0); return; }
   float radius = clamp(mask.g * size.x * 0.028, 2.0 * radiusScale, 8.0 * radiusScale);
   vec2 stepUv = vec2(radius) / size;
   vec3 ring[8];
@@ -59,18 +59,35 @@ void main() {
   vec3 reference = (ring[2] + ring[3] + ring[4] + ring[5]) * 0.25;
   vec3 sum = vec3(0.0);
   float total = 0.0;
+  float referenceLuma = luma(reference);
   for (int y = -2; y <= 2; y++) {
     for (int x = -2; x <= 2; x++) {
       vec2 o = vec2(float(x), float(y));
       vec2 q = uv + o * stepUv * 0.5;
       vec3 s = texture(source, q).rgb;
       vec3 d = s - reference;
-      float w = exp(-dot(o, o) / 4.5 - dot(d, d) / 0.02) * smoothstep(0.05, 0.5, texture(skinMask, q).r);
+      float inMask = smoothstep(0.05, 0.5, texture(skinMask, q).r);
+      float w = exp(-dot(o, o) / 4.5 - dot(d, d) / 0.02) * inMask;
       sum += s * w;
       total += w;
     }
   }
-  outColor = vec4(total > 1e-5 ? sum / total : center, 1.0);
+  /*
+    어두운 것이 점인가 선인가. 반경의 1.5배·1.9배 둘레(각 12점, 서로 15° 어긋나게)에서 가장 어두운 피부를 본다.
+    거기까지 어두우면 점이 아니라 선·가장자리다(안경테·머리카락·수염) — 덮지 않는다. 반경의 1.3배쯤 되는 큰 점까지는
+    둘레가 다 피부라 점으로 본다. 입술·눈썹 가장자리(마스크가 옅은 곳)는 세지 않는다 — 그 옆의 점까지 선으로 보게 된다.
+  */
+  float outerDark = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float a = float(i) * 0.26179938779;
+    vec2 q = uv + vec2(cos(a), sin(a)) * stepUv * (i % 2 == 0 ? 1.9 : 1.5);
+    outerDark = max(outerDark, (referenceLuma - luma(texture(source, q).rgb)) * smoothstep(0.6, 0.95, texture(skinMask, q).r));
+  }
+  // 알파 = 「외딴 어두운 점의 속」인 정도. 어둡지 않은 피부와, 어두운 것이 바깥까지 이어지는 선은 0 이다.
+  // 점의 가장자리는 건너편 가장자리가 둘레에 걸려 0 이 된다 — 2 차가 가까운 속(1)을 찾아 함께 덮는다.
+  float isolated = 1.0 - smoothstep(0.03, 0.09, outerDark);
+  float selfDark = smoothstep(0.018, 0.075, referenceLuma - luma(center));
+  outColor = vec4(total > 1e-5 ? sum / total : center, isolated * selfDark);
 }`;
 
 /* 2 차: 화면으로(위아래를 뒤집어 읽는다). 피부는 평균과 섞고, 그다음 화면 전체 톤. */
@@ -83,8 +100,12 @@ uniform sampler2D meanTex;
 uniform sampler2D skinMask;
 uniform bool useFace;
 uniform vec2 maskTexel;
+uniform vec2 size;
+uniform float radiusScale;
 const float SMOOTH = 0.35;
 const float SPOT = 0.85;
+const float MILD = 0.6;
+const float KEEP = 0.08;
 const float SKIN_LIFT = 0.065;
 const float LIFT = 0.10;
 const float EXPOSURE = 1.025;
@@ -99,9 +120,25 @@ void main() {
       for (int x = -1; x <= 1; x++) mask += texture(skinMask, p + vec2(float(x), float(y)) * maskTexel * 1.5).r;
     }
     mask /= 9.0;
-    vec3 mean = texture(meanTex, p).rgb;
-    float dark = dot(mean - color, vec3(0.2126, 0.7152, 0.0722));
-    vec3 skin = mix(color, mean, mix(SMOOTH, SPOT, smoothstep(0.018, 0.075, dark)));
+    vec4 meanSample = texture(meanTex, p);
+    vec3 mean = meanSample.rgb;
+    float darkness = dot(mean - color, vec3(0.2126, 0.7152, 0.0722));
+    float dark = smoothstep(0.018, 0.075, darkness);
+    // 이 근처(반경 안)에 외딴 점의 속이 있는가. 점은 속과 가장자리가 함께 1 이 되고, 선은 어디에도 속이 없어 0 이다.
+    float radius = clamp(texture(skinMask, p).g * size.x * 0.028, 2.0 * radiusScale, 8.0 * radiusScale);
+    float spot = meanSample.a;
+    for (int i = 0; i < 16; i++) {
+      float a = float(i / 2) * 0.78539816339;
+      spot = max(spot, texture(meanTex, p + vec2(cos(a), sin(a)) * radius * (i % 2 == 0 ? 0.5 : 1.0) / size).a);
+    }
+    /*
+      어두운 곳을 얼마나 덮나(실제 사람 사진 36장으로 맞춤, 2026-12-06).
+      - 외딴 점(점·뾰루지): 세게(SPOT).
+      - 이어진 옅은 어두움(주름·주근깨 무리·여드름 무리): 중간(MILD). 다 지우면 밀랍 같고, 그대로 두면 보정이 안 된 것 같다.
+      - 이어진 진한 선(안경테·머리카락·수염): 거의 그대로(KEEP). 예전에는 이것도 SPOT 으로 지웠다.
+    */
+    float connected = mix(MILD, KEEP, smoothstep(0.10, 0.22, darkness));
+    vec3 skin = mix(color, mean, mix(SMOOTH, mix(connected, SPOT, smoothstep(0.2, 0.6, spot)), dark));
     skin += SKIN_LIFT * skin * (1.0 - skin);
     color = mix(color, clamp(skin, 0.0, 1.0), mask);
   }
@@ -203,6 +240,8 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
     gl.uniform1i(gl.getUniformLocation(finalProgram, "meanTex"), 2);
     const useFaceLocation = gl.getUniformLocation(finalProgram, "useFace");
     const maskTexelLocation = gl.getUniformLocation(finalProgram, "maskTexel");
+    const finalSizeLocation = gl.getUniformLocation(finalProgram, "size");
+    const finalRadiusScaleLocation = gl.getUniformLocation(finalProgram, "radiusScale");
     const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
 
     return {
@@ -216,6 +255,7 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
 
         const useFace = Boolean(skinMask && skinMask.width > 0 && skinMask.height > 0);
+        const radiusScale = Math.max(1, Math.min(width, height) / BASE_SHORT_SIDE);
         if (useFace) {
           gl.activeTexture(gl.TEXTURE1);
           gl.bindTexture(gl.TEXTURE_2D, maskTexture);
@@ -234,7 +274,7 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
           gl.bindFramebuffer(gl.FRAMEBUFFER, meanFramebuffer);
           gl.useProgram(meanProgram);
           gl.uniform2f(sizeLocation, width, height);
-          gl.uniform1f(radiusScaleLocation, Math.max(1, Math.min(width, height) / BASE_SHORT_SIDE));
+          gl.uniform1f(radiusScaleLocation, radiusScale);
           gl.viewport(0, 0, width, height);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
@@ -246,7 +286,11 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.useProgram(finalProgram);
         gl.uniform1i(useFaceLocation, useFace ? 1 : 0);
-        if (useFace) gl.uniform2f(maskTexelLocation, 1 / skinMask!.width, 1 / skinMask!.height);
+        if (useFace) {
+          gl.uniform2f(maskTexelLocation, 1 / skinMask!.width, 1 / skinMask!.height);
+          gl.uniform2f(finalSizeLocation, width, height);
+          gl.uniform1f(finalRadiusScaleLocation, radiusScale);
+        }
         gl.viewport(0, 0, width, height);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         return gl.getError() === gl.NO_ERROR;

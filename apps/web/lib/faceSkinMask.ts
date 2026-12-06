@@ -53,7 +53,8 @@ export function preloadFaceBeauty(): Promise<boolean> {
         // GPU 는 누끼 모델에서 빈 결과를 줬다(lib/canvas/personCutout.ts). 실습도 CPU 가 더 빨랐다(22ms vs 72ms).
         baseOptions: { modelAssetBuffer: model, delegate: "CPU" },
         runningMode,
-        numFaces: 4,
+        // 단체 사진에서 일부만 보정되면 한 장 안에서 피부가 갈린다. 네 컷 칸에 들어오는 얼굴 수의 넉넉한 상한.
+        numFaces: 8,
         minFaceDetectionConfidence: 0.4,
         minFacePresenceConfidence: 0.4,
         outputFaceBlendshapes: false,
