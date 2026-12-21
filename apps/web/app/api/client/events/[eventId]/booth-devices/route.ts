@@ -1,23 +1,5 @@
-import { proxyJson, validatePublicId } from "@/app/api/client/_proxy";
+import { proxyRoute } from "@/app/api/client/_proxy";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+export const GET = proxyRoute("GET", "/api/auth/events/[eventId]/booth-devices");
 
-type RouteContext = { params: Promise<{ eventId: string }> };
-
-async function forward(req: Request, context: RouteContext, method: "GET" | "POST") {
-  const { eventId } = await context.params;
-  const invalidId = validatePublicId(eventId);
-  if (invalidId) return invalidId;
-  return proxyJson(req, {
-    method,
-    url: `${BASE_URL}/api/auth/events/${encodeURIComponent(eventId)}/booth-devices`,
-  });
-}
-
-export async function GET(req: Request, context: RouteContext) {
-  return forward(req, context, "GET");
-}
-
-export async function POST(req: Request, context: RouteContext) {
-  return forward(req, context, "POST");
-}
+export const POST = proxyRoute("POST", "/api/auth/events/[eventId]/booth-devices");

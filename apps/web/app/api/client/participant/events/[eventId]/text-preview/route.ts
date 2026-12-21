@@ -1,22 +1,8 @@
-import { proxyJson, validatePublicId } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-type RouteContext = {
-  params: Promise<{
-    eventId: string;
-  }>;
-};
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 자유 문구 미리보기(D06) — 최종 합성과 같은 서버 렌더 PNG. 참가자 자격(X-Participant-Token). 쿠키는 넘기지 않는다(ADR-0007). */
-export async function POST(req: Request, context: RouteContext) {
-  const { eventId } = await context.params;
-  const invalidEventId = validatePublicId(eventId);
-  if (invalidEventId) return invalidEventId;
-
-  return proxyJson(req, {
-    method: "POST",
-    url: `${BASE_URL}/api/participant/events/${encodeURIComponent(eventId)}/text-preview`,
-    eventCredential: "participant",
-  });
-}
+export const POST = proxyRoute(
+  "POST",
+  "/api/participant/events/[eventId]/text-preview",
+  { eventCredential: "participant" },
+);

@@ -65,17 +65,14 @@ describe("GET /api/auth/session", () => {
     expect(body.userStatus).toBe("BLOCKED");
   });
 
-  it.each(["DELETED"])(
-    "does not call a %s account authenticated",
-    async (userStatus) => {
-      global.fetch = jest.fn().mockResolvedValue(statusResponse(userStatus));
+  it("does not call a DELETED account authenticated", async () => {
+    global.fetch = jest.fn().mockResolvedValue(statusResponse("DELETED"));
 
-      const body = await (await GET(sessionRequest())).json();
+    const body = await (await GET(sessionRequest())).json();
 
-      expect(body.authenticated).toBe(false);
-      expect(body.userStatus).toBe(userStatus);
-    },
-  );
+    expect(body.authenticated).toBe(false);
+    expect(body.userStatus).toBe("DELETED");
+  });
 
   // 상태를 못 읽었다고 멀쩡한 사용자를 로그아웃시키면 안 된다 — 응답 형태가 조금만 바뀌어도
   // 전원이 로그인 화면으로 쫓겨난다. 모르면 예전처럼 200 을 믿는다.

@@ -1,8 +1,4 @@
-import { proxyJson } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 시스템 프레임 목록(ADMIN). */
-export async function GET(req: Request) {
-  return proxyJson(req, { method: "GET", url: `${BASE_URL}/api/admin/frames` });
-}
+export const GET = proxyRoute("GET", "/api/admin/frames");

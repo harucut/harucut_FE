@@ -1,13 +1,7 @@
-import { proxyJson } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 이용권 목록(ADMIN). */
-export async function GET(req: Request) {
-  return proxyJson(req, { method: "GET", url: `${BASE_URL}/api/admin/entitlements` });
-}
+export const GET = proxyRoute("GET", "/api/admin/entitlements");
 
 /** 수동 이용권 부여(ADMIN) — 사유 필수. */
-export async function POST(req: Request) {
-  return proxyJson(req, { method: "POST", url: `${BASE_URL}/api/admin/entitlements` });
-}
+export const POST = proxyRoute("POST", "/api/admin/entitlements");

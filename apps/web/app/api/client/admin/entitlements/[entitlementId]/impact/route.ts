@@ -1,21 +1,4 @@
-import { proxyJson, validatePublicId } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-type RouteContext = {
-  params: Promise<{
-    entitlementId: string;
-  }>;
-};
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 회수 영향 미리보기(ADMIN) — 운영 중 행사·열린 예약. */
-export async function GET(req: Request, context: RouteContext) {
-  const { entitlementId } = await context.params;
-  const invalidId = validatePublicId(entitlementId);
-  if (invalidId) return invalidId;
-
-  return proxyJson(req, {
-    method: "GET",
-    url: `${BASE_URL}/api/admin/entitlements/${encodeURIComponent(entitlementId)}/impact`,
-  });
-}
+export const GET = proxyRoute("GET", "/api/admin/entitlements/[entitlementId]/impact");

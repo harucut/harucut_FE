@@ -1,8 +1,4 @@
-import { proxyJson } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 플랫폼 CMS — 문의 목록(ADMIN). 권한은 백엔드가 /api/admin/** 전체에서 본다. */
-export async function GET(req: Request) {
-  return proxyJson(req, { method: "GET", url: `${BASE_URL}/api/admin/inquiries` });
-}
+export const GET = proxyRoute("GET", "/api/admin/inquiries");

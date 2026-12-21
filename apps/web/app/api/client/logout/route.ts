@@ -1,6 +1,4 @@
-import { buildResponse, forward } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /**
  * 로그아웃 프록시.
@@ -10,16 +8,4 @@ const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
  * 만드는 쿠키는 없다. 그래서 상류에 닿지 못하면 인증 쿠키는 그대로 남는다 — 호출부는 성공을
  * 확인한 뒤에 이동해야 한다(`components/terms/TermsReconsentDialog.tsx` 의 handleLogout).
  */
-export async function DELETE(req: Request) {
-  try {
-    const upstream = await forward(req, {
-      method: "DELETE",
-      url: `${BASE_URL}/api/harucut/logout`,
-      forwardBody: false,
-    });
-
-    return buildResponse(upstream, req);
-  } catch {
-    return Response.json({ ok: false }, { status: 500 });
-  }
-}
+export const DELETE = proxyRoute("DELETE", "/api/harucut/logout");

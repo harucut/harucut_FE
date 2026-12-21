@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { clientIpFrom } from "@/lib/server/clientIp";
+import { bffIdentityHeaders, clientIpFrom } from "@/lib/server/clientIp";
 import {
   adaptSetCookiesForRequest,
   getRequestUrl,
@@ -9,9 +9,8 @@ import {
 type ProxyOptions = {
   url: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** 기본값: GET·DELETE 는 본문을 안 보내고 나머지는 보낸다. 본문 없는 POST 에만 false 를 적는다. */
   forwardBody?: boolean;
-  contentType?: string;
-  extraHeaders?: Record<string, string>;
   /**
    * 로그인/회원가입 등 비인증 엔드포인트로 프록시할 때 true.
    * 브라우저에 남아있는 만료/무효 accessToken·refreshToken 쿠키를 함께 보내면
@@ -75,8 +74,7 @@ const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
  * 가 화면별 폴백을 그대로 돌려주고, 로그인 화면이라면 백엔드가 죽은 것을
  * "이메일 또는 비밀번호가 올바르지 않아요" 라고 말한다. 코드를 바꿀 때는 표도 같이 고친다.
  *
- * 상수를 import 하지 않고 문자열로 둔다. 처음 이유(route 가 전부 edge 라 shared 배럴이
- * edge 번들에 딸려 온다)는 2026-11-23 Node 로 옮기며 사라졌다 — 짝은 `_proxy.test.ts` 가 지킨다.
+ * 코드는 문자열로 적는다 — 문구표와의 짝은 `_proxy.test.ts` 가 지킨다.
  *
  * 영문 `message` 는 그대로 둔다 — 화면에는 안 나가고(apiError.ts 가 버린다) 로그가 읽는 값이다.
  */
@@ -152,10 +150,8 @@ export async function forward(
     options.forwardBody ?? (options.method !== "GET" && options.method !== "DELETE");
   const body = shouldForwardBody ? await req.text() : undefined;
 
-  const headers: Record<string, string> = { ...(options.extraHeaders ?? {}) };
-  if (body !== undefined) {
-    headers["Content-Type"] = options.contentType ?? "application/json";
-  }
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   if (cookie) headers.cookie = cookie;
   const credentialHeader = options.eventCredential
     ? EVENT_CREDENTIAL_HEADER[options.eventCredential]
@@ -176,11 +172,7 @@ export async function forward(
     쓰고, 틀리거나 없으면 접속 IP 로 판정한다. 값은 위 headers 에 여기서 직접 쓴다 — 브라우저가 보낸 같은 이름의 헤더는
     옮기지 않으므로 위조할 수 없다. 비밀은 서버 전용 env 다(NEXT_PUBLIC_ 금지).
   */
-  const bffSecret = process.env.BFF_SHARED_SECRET;
-  if (bffSecret && clientIp) {
-    headers["x-harucut-bff-secret"] = bffSecret;
-    headers["x-harucut-client-ip"] = clientIp;
-  }
+  Object.assign(headers, bffIdentityHeaders(req.headers));
 
   let upstream: Response;
   try {
@@ -247,19 +239,89 @@ export async function proxyJson(req: Request, options: ProxyOptions) {
   return res;
 }
 
+const invalidId = () =>
+  buildResponse(buildProxyErrorResult(400, "CLIENT-006", "Invalid resource ID."));
+
 /** 행사 경로의 공개 식별자(event·asset·captureRun·device public id). 백엔드에 가기 전에 문법만 본다. */
 export function validatePublicId(id: string): NextResponse | null {
-  if (/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
-  return buildResponse(buildProxyErrorResult(400, "CLIENT-006", "Invalid resource ID."));
+  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? null : invalidId();
 }
 
 /** 행사 slug(ADR-0007: 소문자·숫자·하이픈 3~40자). */
 export function validateEventSlug(slug: string): NextResponse | null {
-  if (/^[a-z0-9-]{3,40}$/.test(slug)) return null;
-  return buildResponse(buildProxyErrorResult(400, "CLIENT-006", "Invalid resource ID."));
+  return /^[a-z0-9-]{3,40}$/.test(slug) ? null : invalidId();
 }
 
 export function validateResourceId(id: string): NextResponse | null {
   if (/^[1-9][0-9]{0,18}$/.test(id) && (id.length < 19 || id <= "9223372036854775807")) return null;
-  return buildResponse(buildProxyErrorResult(400, "CLIENT-006", "Invalid resource ID."));
+  return invalidId();
+}
+
+/*
+  경로 파라미터 이름 → 검증기. route 폴더의 `[이름]` 이 곧 여기의 키다.
+  표에 없는 이름으로 proxyRoute 를 만들면 모듈을 불러올 때 던진다 — 검증 없이 백엔드 경로에 끼워지는 일이 없다.
+*/
+const PARAM_VALIDATORS: Record<string, (value: string) => NextResponse | null> = {
+  assetId: validatePublicId,
+  captureRunId: validatePublicId,
+  contractId: validatePublicId,
+  deviceId: validatePublicId,
+  draftId: validatePublicId,
+  entitlementId: validatePublicId,
+  eventId: validatePublicId,
+  exportId: validatePublicId,
+  inquiryId: validatePublicId,
+  invitationId: validatePublicId,
+  projectId: validatePublicId,
+  userId: validatePublicId,
+  workspaceId: validatePublicId,
+  frameId: validateResourceId,
+  frameVersionId: validateResourceId,
+  grantId: validateResourceId,
+  jobId: validateResourceId,
+  mediaId: validateResourceId,
+  photoId: validateResourceId,
+  versionNo: validateResourceId,
+  slug: validateEventSlug,
+};
+
+type RouteContext = { params: Promise<Record<string, string>> };
+
+/**
+ * 가공 없이 백엔드로 넘기기만 하는 route 한 줄.
+ *
+ *   export const POST = proxyRoute("POST", "/api/auth/events/[eventId]/exports");
+ *
+ * `path` 는 백엔드 경로다. `[이름]` 은 같은 이름의 route 파라미터로 채운다 — 위 표의 검증기를 통과한 값만
+ * `encodeURIComponent` 로 끼운다. 쿼리는 넘기지 않는다(쿼리를 고르거나 본문·응답을 손대는 route 는 `proxyJson` 을 직접 쓴다).
+ *
+ * 계약 검사(scripts/check_backend_contract.py)가 이 호출을 글자로 읽는다 — 메서드와 경로는 **문자열 리터럴**로 적는다.
+ */
+export function proxyRoute(
+  method: ProxyOptions["method"],
+  path: string,
+  options: Omit<ProxyOptions, "url" | "method"> = {},
+) {
+  const names = [...path.matchAll(/\[([^\]]+)\]/g)].map((match) => match[1]);
+  const unknown = names.find((name) => !Object.hasOwn(PARAM_VALIDATORS, name));
+  if (unknown) throw new Error(`proxyRoute: 검증기가 없는 경로 파라미터 [${unknown}] (${path})`);
+
+  return async (req: Request, context: RouteContext) => {
+    let resolved = path;
+    if (names.length > 0) {
+      const params = await context.params;
+      for (const name of names) {
+        const value = params[name];
+        // 폴더에 없는 이름을 적었으면 값이 없다 — "undefined" 라는 글자가 경로에 끼지 않게 막는다.
+        const invalid = typeof value === "string" ? PARAM_VALIDATORS[name](value) : invalidId();
+        if (invalid) return invalid;
+        resolved = resolved.replace(`[${name}]`, () => encodeURIComponent(value));
+      }
+    }
+    return proxyJson(req, {
+      ...options,
+      method,
+      url: `${process.env.NEXT_PUBLIC_BASE_URL}${resolved}`,
+    });
+  };
 }
