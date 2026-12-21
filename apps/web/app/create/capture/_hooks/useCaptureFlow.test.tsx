@@ -1,22 +1,23 @@
 /**
  * 촬영본의 **출력 크기**를 고정한다.
  *
- * 이 PR 이 카메라에 4K 를 요청하고 스틸 촬영(ImageCapture.takePhoto)을 붙이면서, 잘라낸
- * 조각이 6~9MP 까지 커졌다. 그걸 원시 크기 그대로 data URL 로 담으면 8장이 세션에 쌓이고,
- * 비회원이 고른 4장은 localStorage 인계(lib/pendingGuestSave.ts)에서 한도에 걸린다.
- * 그런데 최종 슬롯의 긴 변은 2400px 이라 넘치는 화소는 합성 단계에서 어차피 버려진다.
+ * 카메라에 4K 를 요청하고 스틸 촬영(ImageCapture.takePhoto)을 붙인 뒤로, 잘라낸 조각이
+ * 6~9MP 까지 나온다. 그걸 원시 크기 그대로 data URL 로 담으면 8장이 세션에 쌓여 모바일
+ * 메모리가 버티지 못한다. 그런데 최종 슬롯의 긴 변은 2400px 이라 넘치는 화소는 합성
+ * 단계에서 어차피 버려진다.
  *
  * 반대 방향도 같이 막는다. 상한을 슬롯 아래로 잡으면 합성 단계가 도로 확대하므로
- * (lib/fourcutCompose.ts renderSourceForSlot), 이 PR 이 해상도를 올린 이유가 사라진다.
+ * (lib/fourcutCompose.ts renderSourceForSlot), 해상도를 올린 이유가 사라진다.
  * 그래서 "슬롯보다 크지 않다"와 "슬롯보다 작게 줄이지 않는다"를 함께 본다.
  *
- * 훅은 video·canvas 를 ref 로만 만진다(실제 화면에서는 page.tsx 가 붙인다). 그래서 jsdom 의
+ * 훅은 video·canvas 를 ref 로만 만진다(실제 화면에서는 CaptureScreen 이 붙인다). 그래서 jsdom 의
  * 2d 컨텍스트 없이, ref 에 가짜를 꽂아 drawImage 인자와 캔버스 치수를 그대로 읽는다.
  * `window.ImageCapture` 는 jsdom 에 없어서 스틸 경로는 자동으로 꺼지고 영상 프레임 경로로 간다.
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useCaptureFlow } from "@/app/create/capture/_hooks/useCaptureFlow";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
+import { recordingContext } from "@/lib/canvas/fakeCanvas";
 import type { FrameId } from "@/constants/frames";
 
 const mockReplace = jest.fn();
@@ -56,14 +57,17 @@ type DrawCall = {
   dh: number;
 };
 
-function createFakeCanvas() {
+/**
+ * 훅의 canvasRef 에 꽂는 가짜 캔버스. 실패를 끼워 넣을 수 있다.
+ * - failBlobTimes: 앞에서부터 이 횟수만큼 toBlob 이 빈손으로 끝난다.
+ * - throwDrawTimes: 앞에서부터 이 횟수만큼 drawImage 가 던진다.
+ */
+function createFakeCanvas({ failBlobTimes = 0, throwDrawTimes = 0 } = {}) {
   const draws: DrawCall[] = [];
+  let blobCalls = 0;
+  let drawCalls = 0;
 
-  const ctx = {
-    save: () => undefined,
-    restore: () => undefined,
-    translate: () => undefined,
-    scale: () => undefined,
+  const { ctx } = recordingContext({
     drawImage: (
       _source: unknown,
       sx: number,
@@ -75,16 +79,23 @@ function createFakeCanvas() {
       dw: number,
       dh: number,
     ) => {
+      drawCalls += 1;
+      if (drawCalls <= throwDrawTimes) throw new Error("draw failed");
       draws.push({ sx, sy, sw, sh, dw, dh });
     },
-  };
+  });
 
   const canvas = {
     width: 0,
     height: 0,
     getContext: () => ctx,
     toBlob: (callback: (blob: Blob | null) => void) => {
-      callback(new Blob(["jpeg"], { type: "image/jpeg" }));
+      blobCalls += 1;
+      callback(
+        blobCalls <= failBlobTimes
+          ? null
+          : new Blob(["jpeg"], { type: "image/jpeg" }),
+      );
     },
   };
 
@@ -298,41 +309,6 @@ describe("useCaptureFlow 촬영본 크기", () => {
  */
 describe("useCaptureFlow 촬영 실패", () => {
   /**
-   * 실패를 끼워 넣을 수 있는 가짜 캔버스.
-   * - failBlobTimes: 앞에서부터 이 횟수만큼 toBlob 이 빈손으로 끝난다.
-   * - throwDrawTimes: 앞에서부터 이 횟수만큼 drawImage 가 던진다.
-   */
-  function createFlakyCanvas({ failBlobTimes = 0, throwDrawTimes = 0 } = {}) {
-    let blobCalls = 0;
-    let drawCalls = 0;
-
-    const ctx = {
-      save: () => undefined,
-      restore: () => undefined,
-      translate: () => undefined,
-      scale: () => undefined,
-      drawImage: () => {
-        drawCalls += 1;
-        if (drawCalls <= throwDrawTimes) throw new Error("draw failed");
-      },
-    };
-
-    return {
-      width: 0,
-      height: 0,
-      getContext: () => ctx,
-      toBlob: (callback: (blob: Blob | null) => void) => {
-        blobCalls += 1;
-        callback(
-          blobCalls <= failBlobTimes
-            ? null
-            : new Blob(["jpeg"], { type: "image/jpeg" }),
-        );
-      },
-    };
-  }
-
-  /**
    * jsdom 의 FileReader 는 비동기라 가짜 타이머 아래에서 콜백이 오지 않는다.
    * 여기서 보는 것은 실패한 뒤의 흐름이지 인코딩 자체가 아니므로 동기로 대신한다.
    */
@@ -361,7 +337,7 @@ describe("useCaptureFlow 촬영 실패", () => {
   });
 
   /** 카메라를 켜고 자동 촬영을 시작한 상태까지 간다. */
-  async function startAutoShooting(canvas: ReturnType<typeof createFlakyCanvas>) {
+  async function startAutoShooting({ canvas }: ReturnType<typeof createFakeCanvas>) {
     installCamera(2160, 3840);
     const video = createFakeVideo(2160, 3840);
 
@@ -398,7 +374,7 @@ describe("useCaptureFlow 촬영 실패", () => {
 
   it("한 컷이 실패하면 다음 간격에 같은 컷을 다시 찍는다", async () => {
     const result = await startAutoShooting(
-      createFlakyCanvas({ failBlobTimes: 1 }),
+      createFakeCanvas({ failBlobTimes: 1 }),
     );
 
     await runOneInterval();
@@ -417,7 +393,7 @@ describe("useCaptureFlow 촬영 실패", () => {
 
   it("실패가 이어지면 촬영을 멈추고 알린다", async () => {
     const result = await startAutoShooting(
-      createFlakyCanvas({ failBlobTimes: Number.POSITIVE_INFINITY }),
+      createFakeCanvas({ failBlobTimes: Number.POSITIVE_INFINITY }),
     );
 
     await runOneInterval();
@@ -438,7 +414,7 @@ describe("useCaptureFlow 촬영 실패", () => {
   // 지난 장수(2)로 선점하면 새 목록은 1장이라 이후 셔터가 모두 막혔다(2026-12-03 Codex 리뷰).
   it("제한 없음으로 멈췄다 다시 시작해도 셔터가 막히지 않는다", async () => {
     let failing = false;
-    const canvas = createFlakyCanvas();
+    const { canvas } = createFakeCanvas();
     const okBlob = canvas.toBlob;
     canvas.toBlob = (callback) => (failing ? callback(null) : okBlob(callback));
     installCamera(2160, 3840);
@@ -468,7 +444,7 @@ describe("useCaptureFlow 촬영 실패", () => {
   it("그리기가 던져도 셔터가 죽지 않는다", async () => {
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     const result = await startAutoShooting(
-      createFlakyCanvas({ throwDrawTimes: 1 }),
+      createFakeCanvas({ throwDrawTimes: 1 }),
     );
 
     await runOneInterval();

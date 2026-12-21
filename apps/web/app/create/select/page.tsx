@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { openDecorateFromSelect } from "@/lib/decorateHistory";
 import { useEffect } from "react";

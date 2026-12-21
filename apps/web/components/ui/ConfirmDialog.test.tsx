@@ -13,26 +13,9 @@
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { fakeVisibleLayout } from "@/tests/visibleLayout";
 
-const originalOffsetParent = Object.getOwnPropertyDescriptor(
-  HTMLElement.prototype,
-  "offsetParent",
-);
-
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "offsetParent", {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.parentElement;
-    },
-  });
-});
-
-afterAll(() => {
-  if (originalOffsetParent) {
-    Object.defineProperty(HTMLElement.prototype, "offsetParent", originalOffsetParent);
-  }
-});
+fakeVisibleLayout();
 
 /**
  * `onClose`·`onConfirm` 은 **한 번만 만들어 계속 같은 것을 넘긴다.**

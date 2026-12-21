@@ -2,14 +2,14 @@
  * 필수 약관을 붙잡는 화면. **닫을 수 없어서** 여기서 막히면 앱 전체가 막힌다.
  *
  * jsdom 은 레이아웃을 계산하지 않는다 — `offsetParent` 가 언제나 null 이라 포커스 트랩이
- * "보이는 요소가 하나도 없다"고 판단한다. 실제 브라우저와 같은 판정을 받도록 아래에서
- * `offsetParent` 를 부모 요소로 흉내 낸다. 높이·잘림은 계산되지 않으므로 스크롤은
+ * "보이는 요소가 하나도 없다"고 판단한다. 실제 브라우저와 같은 판정을 받도록
+ * `offsetParent` 를 부모 요소로 흉내 낸다(tests/visibleLayout). 높이·잘림은 계산되지 않으므로 스크롤은
  * 클래스 계약으로만 못 박는다.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TermsReconsentDialog } from "@/components/terms/TermsReconsentDialog";
+import { fakeVisibleLayout } from "@/tests/visibleLayout";
 import {
-  termsContentHref,
   type ActiveTerms,
   type MyTermsConsent,
 } from "@/lib/termsApi";
@@ -43,25 +43,7 @@ jest.mock("@/lib/termsApi", () => {
   };
 });
 
-const originalOffsetParent = Object.getOwnPropertyDescriptor(
-  HTMLElement.prototype,
-  "offsetParent",
-);
-
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "offsetParent", {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.parentElement;
-    },
-  });
-});
-
-afterAll(() => {
-  if (originalOffsetParent) {
-    Object.defineProperty(HTMLElement.prototype, "offsetParent", originalOffsetParent);
-  }
-});
+fakeVisibleLayout();
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -136,7 +118,6 @@ function renderDialog(consents: MyTermsConsent[]) {
     <TermsReconsentDialog
       consents={consents}
       onDone={jest.fn()}
-      contentHref={termsContentHref}
     />,
   );
 }

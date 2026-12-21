@@ -7,7 +7,7 @@ import { sentenceText } from "@/tests/sentenceText";
 const mockPush = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
 
-const api = {
+jest.mock("@/lib/event/eventApi", () => ({
   getPublicEvent: jest.fn(),
   startByodSession: jest.fn(),
   getParticipantSession: jest.fn(),
@@ -19,20 +19,9 @@ const api = {
   revokeResultAccess: jest.fn(),
   getParticipantDownload: jest.fn(),
   previewFreeText: jest.fn(),
-};
-jest.mock("@/lib/event/eventApi", () => ({
-  getPublicEvent: (...a: unknown[]) => api.getPublicEvent(...a),
-  startByodSession: (...a: unknown[]) => api.startByodSession(...a),
-  getParticipantSession: (...a: unknown[]) => api.getParticipantSession(...a),
-  submitConsents: (...a: unknown[]) => api.submitConsents(...a),
-  startCaptureRun: (...a: unknown[]) => api.startCaptureRun(...a),
-  submitEventCompose: (...a: unknown[]) => api.submitEventCompose(...a),
-  listParticipantResults: (...a: unknown[]) => api.listParticipantResults(...a),
-  reissueResultAccess: (...a: unknown[]) => api.reissueResultAccess(...a),
-  revokeResultAccess: (...a: unknown[]) => api.revokeResultAccess(...a),
-  getParticipantDownload: (...a: unknown[]) => api.getParticipantDownload(...a),
-  previewFreeText: (...a: unknown[]) => api.previewFreeText(...a),
 }));
+// 위에서 가짜로 바꾼 함수들. 이름을 두 번 적지 않게 모듈에서 꺼내 쓴다.
+const api: Record<string, jest.Mock> = jest.requireMock("@/lib/event/eventApi");
 
 const mockUpload = jest.fn();
 jest.mock("@/lib/event/captureUpload", () => ({
@@ -159,12 +148,11 @@ describe("사진 고르기", () => {
     await waitFor(() => expect(api.startCaptureRun).toHaveBeenCalled());
   }
 
-  it("촬영 화면은 개인 촬영과 같다 — 8장, 간격은 고르고, 멈추기는 없다", async () => {
+  it("촬영 화면은 개인 촬영과 같다 — 8장, 간격은 고른다", async () => {
     await toSelect();
     expect(await screen.findByRole("img", { name: "8컷 중 0컷 촬영됨" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "3초 간격" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "8초 간격" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /잠깐 멈추기/ })).not.toBeInTheDocument();
   });
 
   it("8장을 찍으면 고르기로 가고, 4장을 다 골라야 만들 수 있다", async () => {
@@ -437,19 +425,8 @@ it("프레임이 여럿이면 서버가 준 목록만 순서대로 보여 준다
 });
 
 // ADR-0008 §6-2 — 촬영 한도를 다 썼거나 이용권이 끝났으면(ENT-002) 찍기 전에 마감으로 보여 준다.
-it("회차 시작이 한도로 막히면(ENT-002) 촬영 화면 대신 마감 안내를 보여 준다", async () => {
-  storeSession();
-  api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
-  api.startCaptureRun.mockRejectedValue(new ApiRequestError({ status: 409, code: "ENT-002" }));
-  render(<EventParticipation slug="wedding-1027" />);
-  fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
-
-  expect(await screen.findByText(sentenceText("지금은 촬영이 마감됐어요. 이미 만든 사진은 그대로 받을 수 있어요."))).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "찍기 시작" })).not.toBeInTheDocument();
-});
-
 // Codex 리뷰(#545): 한도에 걸려도 이미 만든 사진은 받을 수 있어야 한다 — 홈(사진 목록)으로 돌아간다.
-it("촬영 한도에 걸리면 이미 만든 사진 목록으로 돌아가 받을 수 있게 한다", async () => {
+it("회차 시작이 한도로 막히면(ENT-002) 촬영 화면 대신 마감 안내와 이미 만든 사진 목록을 보여 준다", async () => {
   storeSession();
   api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
   api.listParticipantResults.mockResolvedValue([{ jobId: 8, status: "DONE" }]);
@@ -459,6 +436,7 @@ it("촬영 한도에 걸리면 이미 만든 사진 목록으로 돌아가 받�
 
   expect(await screen.findByText(sentenceText("지금은 촬영이 마감됐어요. 이미 만든 사진은 그대로 받을 수 있어요."))).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "저장" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "찍기 시작" })).not.toBeInTheDocument();
 });
 
 it("합성 접수가 한도로 막혀도(ENT-002) 다시 보내지 않고 마감 안내로 간다", async () => {

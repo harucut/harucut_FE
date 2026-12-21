@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Check, RotateCcw } from "lucide-react";
 import { useMemo } from "react";
@@ -75,7 +75,7 @@ export function SavedFramesSection({
 
   // 잠금 표시는 두지 않는다. 서버가 활성 프레임만 내려주므로 목록에 온 프레임은 전부
   // 사용할 수 있다. 다운그레이드로 비활성된 프레임은 애초에 응답에 포함되지 않는다.
-  // 남은 보관 여유는 상단 FrameCapacityMeter가 서버 사용량 기준으로 보여준다.
+  // 남은 보관 여유는 꾸미기 고르기 화면(app/theme/page.tsx) 머리의 숫자가 서버 사용량 기준으로 보여준다.
 
   return (
     <section className="min-w-0">

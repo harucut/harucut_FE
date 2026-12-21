@@ -7,7 +7,6 @@
  * 순서를 테스트로 못 박는다.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import SignupPage from "@/app/signup/page";
 import type { ActiveTermsState } from "@/hooks/useActiveTerms";
 
@@ -31,18 +30,7 @@ jest.mock("@/hooks/useRedirectIfAuthenticated", () => ({
 
 // 브랜드 패널은 캔버스(FramePreview)를 그린다. 폼만 필요하다.
 jest.mock("@/components/auth/AuthPageShell", () => ({
-  AuthPageShell: ({
-    children,
-    footer,
-  }: {
-    children: ReactNode;
-    footer?: ReactNode;
-  }) => (
-    <div>
-      {children}
-      {footer}
-    </div>
-  ),
+  AuthPageShell: jest.requireActual("@/tests/stubs").AuthPageShellStub,
 }));
 
 jest.mock("@/components/auth/SocialLoginSection", () => ({
@@ -95,14 +83,12 @@ beforeEach(() => {
         code: "tos",
         title: "서비스 이용약관 동의",
         required: true,
-        href: "/terms",
         content: null,
       },
       {
         code: "marketing",
         title: "마케팅 정보 수신 동의",
         required: false,
-        href: "/privacy",
         content: null,
       },
     ],

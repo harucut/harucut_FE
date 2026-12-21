@@ -12,7 +12,6 @@
  * 그래서 잠금은 내용이 아니라 remoteFrameId 로 가른다. 조회 중에도 열지 않는다 —
  * 판정이 뒤집히는 순간 이미 고른 값이 사라진다.
  */
-import type { MouseEvent, ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ShootDecoratePage from "@/app/create/decorate/page";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
@@ -20,7 +19,6 @@ import type { RemoteFrameThemeState } from "@/hooks/useRemoteFrameTheme";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 const mockReload = jest.fn();
-const noop = jest.fn();
 
 const theme: ThemeExportJson = {
   frameId: "grid-4",
@@ -44,12 +42,8 @@ const mockShootSession = {
   outputFilter: "NONE" as string,
   photoName: "",
   setPhotoName: jest.fn(),
-  toggleSelect: noop,
   setBorderColor: jest.fn(),
   setOutputFilter: jest.fn(),
-  source: "capture" as "capture" | "upload",
-  resetShots: jest.fn(),
-  addShotPhotos: jest.fn(),
 };
 
 const mockReplace = jest.fn();
@@ -58,25 +52,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/components/layout/PageHeader", () => ({
-  PageHeader: ({
-    title,
-    backHref,
-    backLabel,
-    onBackClick,
-  }: {
-    title: ReactNode;
-    backHref?: string;
-    backLabel?: string;
-    onBackClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
-  }) => (
-    <div>
-      {title}
-      {/* 이동은 진짜 Link 가 한다. 여기서는 눌렀을 때 함께 하는 일만 본다. */}
-      {backHref ? (
-        <a href={backHref} aria-label={backLabel} onClick={(event) => { event.preventDefault(); onBackClick?.(event); }} />
-      ) : null}
-    </div>
-  ),
+  PageHeader: jest.requireActual("@/tests/stubs").PageHeaderStub,
 }));
 
 // 미리보기는 대역이다 — 이 화면에서 볼 것은 꾸미기 조작과 넘어가는 길이다.
@@ -98,7 +74,7 @@ const colorPicker = () => screen.queryByRole("group", { name: "테두리 색" })
 beforeEach(() => {
   jest.clearAllMocks();
   Object.assign(mockThemeState, { data: null, error: null, isLoading: false });
-  Object.assign(mockShootSession, { frameId: "grid-4", remoteFrameId: null, source: "capture", outputFilter: "NONE", selectedIndexes: [0, 1, 2, 3] });
+  Object.assign(mockShootSession, { frameId: "grid-4", remoteFrameId: null, outputFilter: "NONE", selectedIndexes: [0, 1, 2, 3] });
   // 기본은 쿠키를 읽은 회원이다. 비회원 시험은 따로 바꾼다.
   useGuestTrialStore.setState({ accessMode: "member", hydrated: true });
 });

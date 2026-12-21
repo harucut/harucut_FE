@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StudioProjects } from "@/components/studio/StudioProjects";
 
-const api = {
+const mockListMembers = jest.fn();
+jest.mock("@/lib/studio/accessApi", () => ({
+  ...jest.requireActual("@/lib/studio/accessApi"),
+  listMembers: (...a: unknown[]) => mockListMembers(...a),
+}));
+jest.mock("@/lib/studio/projectsApi", () => ({
+  ...jest.requireActual("@/lib/studio/projectsApi"),
   listProjects: jest.fn(),
   createProject: jest.fn(),
   updateProject: jest.fn(),
@@ -10,23 +16,9 @@ const api = {
   listProjectMembers: jest.fn(),
   putProjectMember: jest.fn(),
   removeProjectMember: jest.fn(),
-};
-const mockListMembers = jest.fn();
-jest.mock("@/lib/studio/accessApi", () => ({
-  ...jest.requireActual("@/lib/studio/accessApi"),
-  listMembers: (...a: unknown[]) => mockListMembers(...a),
 }));
-jest.mock("@/lib/studio/projectsApi", () => ({
-  ...jest.requireActual("@/lib/studio/projectsApi"),
-  listProjects: (...a: unknown[]) => api.listProjects(...a),
-  createProject: (...a: unknown[]) => api.createProject(...a),
-  updateProject: (...a: unknown[]) => api.updateProject(...a),
-  getWorkspaceBrandDefaults: (...a: unknown[]) => api.getWorkspaceBrandDefaults(...a),
-  updateWorkspaceBrandDefaults: (...a: unknown[]) => api.updateWorkspaceBrandDefaults(...a),
-  listProjectMembers: (...a: unknown[]) => api.listProjectMembers(...a),
-  putProjectMember: (...a: unknown[]) => api.putProjectMember(...a),
-  removeProjectMember: (...a: unknown[]) => api.removeProjectMember(...a),
-}));
+// 위에서 가짜로 바꾼 함수들. 이름을 두 번 적지 않게 모듈에서 꺼내 쓴다.
+const api: Record<string, jest.Mock> = jest.requireMock("@/lib/studio/projectsApi");
 const mockVersions = jest.fn();
 jest.mock("@/lib/studio/studioApi", () => ({
   ...jest.requireActual("@/lib/studio/studioApi"),

@@ -4,7 +4,7 @@ import type { StudioEvent } from "@/lib/studio/studioApi";
  * 운영자가 읽는 행사 상태. LIVE 하나를 「운영 중 / 일시 중지 / 촬영 대기」로 나눈다 —
  * 게시했어도 촬영 기간 밖이거나 중지했으면 참가자는 찍을 수 없다(서버 captureOpen 이 진실).
  */
-export function eventStatusLabel(event: Pick<StudioEvent, "status" | "paused" | "captureOpen">): string {
+function eventStatusLabel(event: Pick<StudioEvent, "status" | "paused" | "captureOpen">): string {
   switch (event.status) {
     case "DRAFT":
       return "초안";

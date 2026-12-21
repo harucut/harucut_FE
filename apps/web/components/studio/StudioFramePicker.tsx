@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId } from "react";
 import { FrameWithPhotos, frameFitStyle } from "@/components/participation/FrameWithPhotos";
 import { WorkspaceFrameList, layoutName } from "@/components/studio/StudioWorkspaceFrames";
+import { LoadErrorRetry, useLoad } from "@/components/studio/studioShared";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import type { RemoteFrame } from "@/lib/api-types";
-import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   listPickableFrameVersions,
   listWorkspaceFrames,
@@ -14,8 +14,6 @@ import {
   type PickableFrameVersion,
 } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
-
-export { layoutName };
 
 /**
  * 고른 발행본 목록을 서버 규칙에 맞춘다 — 순서는 고른 순서, 기본은 전체에서 정확히 하나.
@@ -61,27 +59,21 @@ export function StudioFramePicker({
 }) {
   const radioName = useId();
   const manage = Boolean(onEditFrame && onCreateFrame);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
+  const {
+    data: catalog,
+    error,
+    load,
+  } = useLoad(
+    useCallback(async (): Promise<Catalog> => {
       const [versions, frames] = await Promise.all([
         listPickableFrameVersions(workspaceId),
         listWorkspaceFrames(workspaceId),
       ]);
-      setCatalog({ versions, frames });
       onCatalog?.(versions);
-      setError(null);
-    } catch (cause) {
-      setError(getUserFacingApiErrorMessage(cause, "프레임 목록을 불러오지 못했어요. 아래에서 다시 불러와 주세요."));
-    }
-  }, [workspaceId, onCatalog]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
+      return { versions, frames };
+    }, [workspaceId, onCatalog]),
+    "프레임 목록을 불러오지 못했어요. 아래에서 다시 불러와 주세요.",
+  );
 
   const selectedIds = new Set(value.map((r) => r.frameVersionId));
   const known = new Set(catalog?.versions.map((v) => v.frameVersionId) ?? []);
@@ -100,18 +92,7 @@ export function StudioFramePicker({
   const makeDefault = (frameVersionId: number) =>
     onChange(normalizeFrameRefs(value.map((r) => ({ ...r, isDefault: r.frameVersionId === frameVersionId }))));
 
-  if (error) {
-    return (
-      <div className="flex flex-col gap-2">
-        <p role="alert" className="text-[13px] text-(--hc-danger)">
-          <Sentences text={error} />
-        </p>
-        <button type="button" onClick={() => void load()} className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold">
-          다시 불러오기
-        </button>
-      </div>
-    );
-  }
+  if (error) return <LoadErrorRetry compact message={error} onRetry={() => void load()} />;
   if (!catalog) return <p className="text-[13px] text-(--hc-muted)">프레임 목록을 불러오는 중…</p>;
 
   return (

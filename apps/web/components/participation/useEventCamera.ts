@@ -8,9 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * 손님 촬영은 개인 촬영과 같은 훅이다(components/capture/useShootingCamera, 2026-11-30). 예전에는 이 훅이
  * 행사·부스 촬영도 맡아 한 장 찍기(capture)가 있었다.
  */
-export type EventCameraState = "idle" | "starting" | "ready" | "denied" | "unsupported" | "error";
+type EventCameraState = "idle" | "starting" | "ready" | "denied" | "unsupported" | "error";
 
-export function useEventCamera(slotAspect: number) {
+export function useEventCamera() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const generationRef = useRef(0);
@@ -33,12 +33,12 @@ export function useEventCamera(slotAspect: number) {
     }
     setState("starting");
     try {
-      const portrait = slotAspect < 1;
+      // 점검 화면은 늘 세로 3:4 칸이다 — 세로로 긴 해상도를 청한다.
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
-          width: { ideal: portrait ? 2160 : 3840 },
-          height: { ideal: portrait ? 3840 : 2160 },
+          width: { ideal: 2160 },
+          height: { ideal: 3840 },
         },
         audio: false,
       });
@@ -58,7 +58,7 @@ export function useEventCamera(slotAspect: number) {
       const name = (error as { name?: string } | null)?.name;
       setState(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "error");
     }
-  }, [slotAspect]);
+  }, []);
 
   useEffect(() => () => {
     generationRef.current += 1;

@@ -8,7 +8,6 @@
  * 화면만 봐서는 서버가 거절한 것과 구분되지 않는 회귀라 여기서 못 박는다.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { COMPANY } from "@harucut/shared";
 import LoginPage from "@/app/login/page";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
@@ -55,18 +54,7 @@ jest.mock("@/hooks/useRedirectIfAuthenticated", () => ({
 
 // 브랜드 패널은 캔버스(FramePreview)를 그린다. 폼만 필요하다.
 jest.mock("@/components/auth/AuthPageShell", () => ({
-  AuthPageShell: ({
-    children,
-    footer,
-  }: {
-    children: ReactNode;
-    footer?: ReactNode;
-  }) => (
-    <div>
-      {children}
-      {footer}
-    </div>
-  ),
+  AuthPageShell: jest.requireActual("@/tests/stubs").AuthPageShellStub,
 }));
 
 jest.mock("@/components/auth/SocialLoginSection", () => ({
@@ -289,7 +277,6 @@ describe("LoginPage 탈퇴 대기 계정", () => {
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith("/api/client/logout"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText(/탈퇴 취소 후 다시 로그인할 수 있어요/)).not.toBeInTheDocument();
     expect(mockReactivateAccount).not.toHaveBeenCalled();
   });
 

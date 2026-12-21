@@ -12,10 +12,9 @@ import type { FullConfig } from "@playwright/test";
  * 깨진 것처럼 보여서, 실제로 한 번 헛짚었다. 열두 개의 모호한 실패 대신 한 줄로 말한다.
  */
 async function globalSetup(config: FullConfig) {
-  const baseURL =
-    process.env.PLAYWRIGHT_BASE_URL ??
-    config.projects[0]?.use?.baseURL ??
-    `http://localhost:${Number(process.env.PORT ?? 3000)}`;
+  // 주소는 playwright.config.ts 의 `use.baseURL` 한 곳에서 온다(PLAYWRIGHT_BASE_URL 도 거기서 읽는다).
+  const baseURL = config.projects[0]?.use?.baseURL;
+  if (!baseURL) throw new Error("playwright.config.ts 의 use.baseURL 이 비어 있습니다.");
 
   const response = await fetch(`${baseURL}/mypage`, { redirect: "manual" });
   const location = response.headers.get("location") ?? "";

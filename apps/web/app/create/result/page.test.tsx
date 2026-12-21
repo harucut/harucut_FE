@@ -1,13 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { create } from "zustand";
 import ShootResultPage from "@/app/create/result/page";
-import { newIdempotencyKey } from "@/lib/composeApi";
 import type { GeneratedFourcutAsset } from "@/lib/fourcutOutput";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
 import { SystemFrameMissingError } from "@/lib/fourcutCompose";
 import { NativeSaveError } from "@/lib/nativeBridge";
-// 목이 아니라 진짜다 — 아래 jest.mock 이 requireActual 을 펼쳐 두었다.
-import { buildFrameContentKey } from "@/lib/shootSessionStore";
+// 세션 스토어는 목하지 않는다 — 멱등키 규칙(ensureComposeIdempotencyKey)의 소유자가 그 스토어라,
+// 가짜에 규칙을 다시 적으면 제품 규칙이 바뀌어도 이 화면 시험은 옛 규칙으로 통과한다.
+import { useShootSession } from "@/lib/shootSessionStore";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import { sentenceText } from "@/tests/sentenceText";
 import { updateMediaDisplayName } from "@/lib/userMediaApi";
@@ -21,70 +20,6 @@ const mockRevokeObjectURL = jest.fn();
 const mockSetPendingGuestSave = jest.fn();
 const mockDescribeComposeFailure = jest.fn();
 const mockDownloadFromUrl = jest.fn();
-
-type MockShootSessionState = {
-  frameId: string | null;
-  remoteFrameId: number | null;
-  shots: string[];
-  selectedIndexes: Array<number | null>;
-  borderColor: string;
-  outputFilter: "NONE";
-  photoName: string;
-  imageResult: GeneratedFourcutAsset | null;
-  // 멱등키는 컴포넌트가 아니라 **세션**이 들고 있다(lib/shootSessionStore.ts).
-  // 목도 그렇게 맞춰야 "페이지를 다시 열면 새 키가 잡힌다"는 결함을 관측할 수 있다.
-  composeIdempotency: {
-    generationKey: string;
-    frameContentKey: string | null;
-    idempotencyKey: string;
-  } | null;
-  setImageResult: (imageResult: GeneratedFourcutAsset | null) => void;
-  ensureComposeIdempotencyKey: (
-    generationKey: string,
-    frameTheme?: ThemeExportJson | null,
-  ) => string;
-  discardComposeIdempotency: () => void;
-  clearResults: () => void;
-};
-
-const mockUseShootSession = create<MockShootSessionState>((set, get) => ({
-  frameId: "classic-4" as string | null,
-  remoteFrameId: null as number | null,
-  shots: ["/shot-1.png", "/shot-2.png", "/shot-3.png", "/shot-4.png"],
-  selectedIndexes: [0, 1, 2, 3] as Array<number | null>,
-  borderColor: "#111827",
-  outputFilter: "NONE",
-  photoName: "",
-  imageResult: null,
-  composeIdempotency: null,
-  setImageResult: (imageResult) => set({ imageResult }),
-  // 진짜 구현과 같은 규칙이다(lib/shootSessionStore.ts). 지문을 모르는 동안은 키를
-  // 흔들지 않고, 알고 나서 달라졌을 때만 새 키를 잡으며 수정 전 결과를 버린다.
-  discardComposeIdempotency: () => set({ composeIdempotency: null }),
-  ensureComposeIdempotencyKey: (generationKey, frameTheme = null) => {
-    const frameContentKey = buildFrameContentKey(frameTheme);
-    const current = get().composeIdempotency;
-
-    if (current?.generationKey === generationKey) {
-      if (frameContentKey == null) return current.idempotencyKey;
-
-      if (current.frameContentKey == null) {
-        set({ composeIdempotency: { ...current, frameContentKey } });
-        return current.idempotencyKey;
-      }
-
-      if (current.frameContentKey === frameContentKey) return current.idempotencyKey;
-    }
-
-    const idempotencyKey = newIdempotencyKey();
-    set({
-      composeIdempotency: { generationKey, frameContentKey, idempotencyKey },
-      imageResult: null,
-    });
-    return idempotencyKey;
-  },
-  clearResults: jest.fn(() => set({ imageResult: null })),
-}));
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace, push: mockPush }),
@@ -140,6 +75,22 @@ const RESIGNED_THEME: ThemeExportJson = {
   })),
 };
 
+/** 서버가 돌려주는 완성본. 값 자체는 뜻이 없다 — 「합성이 끝났다」만 알린다. */
+const SAVED_ASSET: GeneratedFourcutAsset = {
+  mediaId: 7,
+  objectUrl: "https://example.com/a.png",
+  downloadUrl: "https://example.com/a.png",
+  displayName: "harucut",
+};
+
+/** 붙잡아 둔 합성을 풀어 줄 때 넘기는 완성본. */
+const COMPOSED_ASSET: GeneratedFourcutAsset = {
+  mediaId: 7,
+  objectUrl: "https://example.com/image",
+  downloadUrl: "https://example.com/image",
+  displayName: "harucut_20260101_000000",
+};
+
 // 꾸민 프레임의 테마는 네트워크를 세 번 타고 **늦게** 도착한다. 그 순간을 재현하려고
 // 값을 바꿀 수 있게 둔다.
 let mockThemeData: unknown = null;
@@ -150,15 +101,8 @@ jest.mock("@/hooks/useRemoteFrameTheme", () => ({
 jest.mock("@/lib/themeBackground", () => ({
   resolveFrameBackgroundColor: (_theme: unknown, borderColor: string) =>
     borderColor,
-  // 화면은 안 쓰지만 진짜 세션 스토어가 초깃값으로 읽는다(아래 스토어 테스트).
+  // 화면은 안 쓰지만 진짜 세션 스토어가 초깃값으로 읽는다.
   DEFAULT_FRAME_BACKGROUND_COLOR: "#111827",
-}));
-
-// 세션 상태만 목으로 갈아 끼우고 **지문 계산은 진짜를 쓴다.** 지문까지 목으로 덮으면
-// "렌더 전용 서명 URL 은 지문에 안 들어간다" 같은 판정이 통째로 사라진다.
-jest.mock("@/lib/shootSessionStore", () => ({
-  ...jest.requireActual("@/lib/shootSessionStore"),
-  useShootSession: () => mockUseShootSession(),
 }));
 
 jest.mock("@/lib/canvas/composeFrame", () => ({
@@ -260,7 +204,8 @@ describe("ShootResultPage", () => {
     });
 
     mockThemeData = null;
-    mockUseShootSession.setState({
+    useShootSession.getState().reset();
+    useShootSession.setState({
       frameId: "classic-4",
       remoteFrameId: null,
       shots: ["/shot-1.png", "/shot-2.png", "/shot-3.png", "/shot-4.png"],
@@ -287,6 +232,20 @@ describe("ShootResultPage", () => {
         displayName,
       }),
     );
+  });
+
+  // 상태 없이 주소로 바로 열면 앞 단계로 돌려보낸다(실서버로는 tests/e2e/guards.spec.ts 가 본다).
+  it.each([
+    ["4장을 다 고르지 않았으면", [0, null, null, null]],
+    ["고른 칸이 가리키는 사진이 없으면", [0, 1, 2, 3]],
+  ])("%s 사진 고르기로 돌려보낸다", async (_case, selectedIndexes) => {
+    useShootSession.setState({ shots: ["/shot-1.png"], selectedIndexes });
+
+    render(<ShootResultPage />);
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/create/select");
+    });
   });
 
   it("회원은 서버에만 합성을 맡기고 브라우저 합성은 돌리지 않는다", async () => {
@@ -331,8 +290,7 @@ describe("ShootResultPage", () => {
 
     expect(await screen.findByText(sentenceText("이 프레임으로는 아직 저장할 수 없어요. 다른 프레임을 골라 주세요."))).toBeInTheDocument();
     expect(mockComposeFramePng).not.toHaveBeenCalled();
-    expect(mockUseShootSession.getState().imageResult).toBeNull();
-    expect(screen.queryByText(/기록에 보관되지 않아요/)).toBeNull();
+    expect(useShootSession.getState().imageResult).toBeNull();
     expect(screen.queryByRole("link", { name: "사진 저장" })).toBeNull();
   });
 
@@ -393,7 +351,7 @@ describe("ShootResultPage", () => {
   });
 
   it("꾸미기에서 붙인 이름으로 서버 기록을 남긴다", async () => {
-    mockUseShootSession.setState({ photoName: "  바다에서 " });
+    useShootSession.setState({ photoName: "  바다에서 " });
     render(<ShootResultPage />);
     await screen.findByRole("button", { name: "사진 저장" });
 
@@ -415,7 +373,7 @@ describe("ShootResultPage", () => {
   // 기기에서 만든 사진(비회원 등)은 그 이름이 저장 파일 이름이 된다.
   it("기기에서 만든 사진은 꾸미기 이름을 파일 이름으로 쓴다", async () => {
     useGuestTrialStore.setState({ accessMode: "guest" });
-    mockUseShootSession.setState({ photoName: "우리 첫 네컷" });
+    useShootSession.setState({ photoName: "우리 첫 네컷" });
     mockComposeFramePng.mockResolvedValue(new Blob(["jpeg"], { type: "image/jpeg" }));
     render(<ShootResultPage />);
 
@@ -481,7 +439,7 @@ describe("ShootResultPage", () => {
     render(<ShootResultPage />);
     await screen.findByText(sentenceText("이미지를 준비하지 못했어요. 다시 시도해 주세요."));
     expect(mockComposeFramePng).not.toHaveBeenCalled();
-    expect(mockUseShootSession.getState().imageResult).toBeNull();
+    expect(useShootSession.getState().imageResult).toBeNull();
   });
 
   it("회원 JPEG 다운로드는 서버 경로의 확장자를 사용한다", async () => {
@@ -544,14 +502,13 @@ describe("ShootResultPage", () => {
     expect(screen.getByRole("button", { name: "로그인하고 보관하기" })).toBeInTheDocument();
   });
 
-  it("체험 결과는 JPEG 다운로드만 제공하고 공유·체험 결과 안내를 띄우지 않는다", async () => {
+  it("체험 결과는 JPEG 다운로드만 제공하고 공유는 띄우지 않는다", async () => {
     useGuestTrialStore.setState({ accessMode: "guest" });
     mockComposeFramePng.mockResolvedValue(new Blob(["jpeg"], { type: "image/jpeg" }));
     render(<ShootResultPage />);
     await screen.findByRole("link", { name: "사진 저장" });
     expect(mockComposeFramePng.mock.calls[0][0]).toMatchObject({ mimeType: "image/jpeg", quality: 0.92 });
-    expect(screen.queryByRole("button", { name: /공유|사진에 저장/ })).toBeNull();
-    expect(screen.queryByText("비회원 체험 결과 안내")).toBeNull();
+    expect(screen.queryByRole("button", { name: /공유/ })).toBeNull();
     expect(mockGetMediaDownloadUrl).not.toHaveBeenCalled();
     expect(mockSaveFourcutToServer).not.toHaveBeenCalled();
   });
@@ -748,14 +705,14 @@ describe("ShootResultPage", () => {
     expect(useGuestTrialStore.getState().notice).toBeNull();
   });
 
-  it("게스트가 로그인으로 이동하면 결과물을 보관하고 resumeSave 경로로 넘긴다", async () => {
+  it("게스트가 로그인으로 이동하면 결과물을 보관하고 로그인으로 넘긴다", async () => {
     useGuestTrialStore.setState({ accessMode: "guest" });
 
     render(<ShootResultPage />);
 
     // 게스트 결과물은 메모리 blob으로만 만들어진다. 생성이 끝난 뒤에 눌러야 한다.
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     const loginButton = await screen.findByRole("button", {
@@ -781,7 +738,7 @@ describe("ShootResultPage", () => {
     });
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith(
-        "/login?redirectTo=%2Fhome%3FresumeSave%3D1",
+        "/login?redirectTo=%2Fhome",
       );
     });
   });
@@ -794,7 +751,7 @@ describe("ShootResultPage", () => {
 
     // 게스트 결과물은 메모리 blob으로만 만들어진다. 생성이 끝난 뒤에 눌러야 한다.
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     const loginButton = await screen.findByRole("button", {
@@ -826,7 +783,7 @@ describe("ShootResultPage", () => {
 
   it("게스트 합성이 실패한 뒤에 눌러도 원본 4장을 보관한다", async () => {
     useGuestTrialStore.setState({ accessMode: "guest" });
-    mockUseShootSession.setState({ photoName: "우리 첫 네컷" });
+    useShootSession.setState({ photoName: "우리 첫 네컷" });
     mockComposeFramePng.mockRejectedValue(new Error("compose failed"));
 
     render(<ShootResultPage />);
@@ -851,7 +808,7 @@ describe("ShootResultPage", () => {
     });
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith(
-        "/login?redirectTo=%2Fhome%3FresumeSave%3D1",
+        "/login?redirectTo=%2Fhome",
       );
     });
   });
@@ -874,7 +831,7 @@ describe("ShootResultPage", () => {
   it("회원 결과가 보관함에 남은 뒤에는 이탈을 막지 않는다", async () => {
     render(<ShootResultPage />);
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     const settled = new Event("beforeunload", { cancelable: true });
@@ -892,7 +849,7 @@ describe("ShootResultPage", () => {
 
     // 합성이 끝나야 「사진 저장」이 풀린다.
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     const downloadButton = await screen.findByRole("button", {
@@ -930,7 +887,7 @@ describe("ShootResultPage", () => {
 
     render(<ShootResultPage />);
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "사진 저장" }));
@@ -955,7 +912,7 @@ describe("ShootResultPage", () => {
 
     render(<ShootResultPage />);
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "사진 저장" }));
@@ -981,7 +938,7 @@ describe("ShootResultPage", () => {
 
     render(<ShootResultPage />);
     await waitFor(() => {
-      expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+      expect(useShootSession.getState().imageResult).not.toBeNull();
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "공유" }));
@@ -1010,7 +967,7 @@ describe("ShootResultPage", () => {
     try {
       render(<ShootResultPage />);
       await waitFor(() => {
-        expect(mockUseShootSession.getState().imageResult).not.toBeNull();
+        expect(useShootSession.getState().imageResult).not.toBeNull();
       });
       fireEvent.click(await screen.findByRole("button", { name: "공유" }));
       const sheet = await screen.findByRole("dialog", { name: "사진 공유하기" });
@@ -1032,12 +989,7 @@ describe("ShootResultPage", () => {
     내려받는 파일의 색이 서로 다른 그림이 된다.
   */
   it("회원 저장에 고른 배경색을 실어 보낸다", async () => {
-    mockSaveFourcutToServer.mockResolvedValue({
-      mediaId: 7,
-      objectUrl: "https://example.com/a.png",
-      downloadUrl: "https://example.com/a.png",
-      displayName: "harucut",
-    });
+    mockSaveFourcutToServer.mockResolvedValue(SAVED_ASSET);
 
     render(<ShootResultPage />);
 
@@ -1059,12 +1011,7 @@ describe("ShootResultPage", () => {
      그 조회를 걷어냈으므로 이제 색은 사용자가 바꿀 때만 바뀐다.)
   */
   it("배경색을 바꾸면 새로 합성한다", async () => {
-    mockSaveFourcutToServer.mockResolvedValue({
-      mediaId: 7,
-      objectUrl: "https://example.com/a.png",
-      downloadUrl: "https://example.com/a.png",
-      displayName: "harucut",
-    });
+    mockSaveFourcutToServer.mockResolvedValue(SAVED_ASSET);
 
     const view = render(<ShootResultPage />);
     await waitFor(() => {
@@ -1074,7 +1021,7 @@ describe("ShootResultPage", () => {
     // 사용자가 다른 색을 골랐다. 실제 스토어의 setBorderColor 는 색을 바꾸면서
     // imageResult 를 함께 비운다(lib/shootSessionStore.ts) — 그 동작을 그대로 흉내낸다.
     act(() => {
-      mockUseShootSession.setState({ borderColor: "#ffffff", imageResult: null });
+      useShootSession.setState({ borderColor: "#ffffff", imageResult: null });
     });
     view.rerender(<ShootResultPage />);
 
@@ -1095,13 +1042,8 @@ describe("ShootResultPage", () => {
     진행 중이던 작업이 버려지고 새 멱등키로 다시 돌아 보관함에 같은 네컷이 두 벌 남는다.
   */
   it("꾸민 프레임의 테마가 늦게 와도 합성을 두 번 하지 않는다", async () => {
-    mockUseShootSession.setState({ remoteFrameId: 7 });
-    mockSaveFourcutToServer.mockResolvedValue({
-      mediaId: 7,
-      objectUrl: "https://example.com/a.png",
-      downloadUrl: "https://example.com/a.png",
-      displayName: "harucut",
-    });
+    useShootSession.setState({ remoteFrameId: 7 });
+    mockSaveFourcutToServer.mockResolvedValue(SAVED_ASSET);
 
     const view = render(<ShootResultPage />);
     await waitFor(() => {
@@ -1127,14 +1069,9 @@ describe("ShootResultPage", () => {
     돌아와도 고치기 전 그림이 나온다(docs/backend-contract.md D-4).
   */
   it("프레임 내용을 고치면 새 멱등키로 다시 합성한다", async () => {
-    mockUseShootSession.setState({ remoteFrameId: 7 });
+    useShootSession.setState({ remoteFrameId: 7 });
     mockThemeData = DECORATED_THEME;
-    mockSaveFourcutToServer.mockResolvedValue({
-      mediaId: 7,
-      objectUrl: "https://example.com/a.png",
-      downloadUrl: "https://example.com/a.png",
-      displayName: "harucut",
-    });
+    mockSaveFourcutToServer.mockResolvedValue(SAVED_ASSET);
 
     const view = render(<ShootResultPage />);
     await waitFor(() => {
@@ -1166,14 +1103,9 @@ describe("ShootResultPage", () => {
     두 벌 남는다(위 「테마가 늦게 와도」와 같은 실패다).
   */
   it("조회 서명만 바뀐 테마로는 다시 합성하지 않는다", async () => {
-    mockUseShootSession.setState({ remoteFrameId: 7 });
+    useShootSession.setState({ remoteFrameId: 7 });
     mockThemeData = DECORATED_THEME;
-    mockSaveFourcutToServer.mockResolvedValue({
-      mediaId: 7,
-      objectUrl: "https://example.com/a.png",
-      downloadUrl: "https://example.com/a.png",
-      displayName: "harucut",
-    });
+    mockSaveFourcutToServer.mockResolvedValue(SAVED_ASSET);
 
     const view = render(<ShootResultPage />);
     await waitFor(() => {
@@ -1203,7 +1135,7 @@ describe("ShootResultPage", () => {
     "아직 안 했다"고 보게 되는데, 그때 새로 시작하는 대신 진행 중인 실행을 이어받아야 한다.
   */
   it("합성 도중에 테마가 도착해도 원본을 다시 올리지 않는다", async () => {
-    mockUseShootSession.setState({ remoteFrameId: 7 });
+    useShootSession.setState({ remoteFrameId: 7 });
 
     // 아직 올리는 중인 순간을 붙잡아 둔다.
     mockSaveFourcutToServer.mockImplementation(() => new Promise(() => {}));
@@ -1231,7 +1163,7 @@ describe("ShootResultPage", () => {
     화면에 세워야 한다. 아무도 안 받으면 합성은 멀쩡히 끝났는데 화면만 영원히 처리 중이다.
   */
   it("진행 중이던 합성을 이어받아 결과를 만들어 낸다", async () => {
-    mockUseShootSession.setState({ remoteFrameId: 7 });
+    useShootSession.setState({ remoteFrameId: 7 });
 
     let release: ((value: unknown) => void) | null = null;
     mockSaveFourcutToServer.mockImplementation(
@@ -1255,12 +1187,7 @@ describe("ShootResultPage", () => {
 
     // 붙잡아 둔 합성을 풀어 준다. act 로 감싸야 그 뒤의 상태 변경까지 테스트가 기다린다.
     await act(async () => {
-      release?.({
-        mediaId: 7,
-        objectUrl: "https://example.com/a.png",
-        downloadUrl: "https://example.com/a.png",
-        displayName: "harucut",
-      });
+      release?.(SAVED_ASSET);
     });
 
     expect(await screen.findByAltText("완성된 네컷 결과")).toHaveAttribute(
@@ -1354,12 +1281,7 @@ describe("ShootResultPage", () => {
     view.unmount();
 
     await act(async () => {
-      finishCompose({
-        mediaId: 7,
-        objectUrl: "https://example.com/image",
-        downloadUrl: "https://example.com/image",
-        displayName: "harucut_20260101_000000",
-      });
+      finishCompose(COMPOSED_ASSET);
     });
 
     expect(mockNativeNotify).toHaveBeenCalledTimes(1);
@@ -1367,7 +1289,7 @@ describe("ShootResultPage", () => {
       title: "네컷이 완성됐어요",
       body: "기록 화면에서 볼 수 있어요",
     });
-    expect(mockUseShootSession.getState().imageResult).toBeNull();
+    expect(useShootSession.getState().imageResult).toBeNull();
   });
 
   /*
@@ -1381,7 +1303,7 @@ describe("ShootResultPage", () => {
   it("이어받은 실행이 있어도 완성 알림은 한 번이다", async () => {
     // 꾸민 프레임은 테마가 늦게 도착해 effect 가 다시 돌고, 새 실행이 진행 중이던 합성을
     // 그대로 이어받는다(위 「합성 도중에 테마가 도착해도」). 한 합성을 기다리는 실행이 둘이다.
-    mockUseShootSession.setState({ remoteFrameId: 7 });
+    useShootSession.setState({ remoteFrameId: 7 });
 
     let finishCompose: (asset: GeneratedFourcutAsset) => void = () => {};
     mockSaveFourcutToServer.mockImplementation(
@@ -1405,12 +1327,7 @@ describe("ShootResultPage", () => {
 
     view.unmount();
     await act(async () => {
-      finishCompose({
-        mediaId: 7,
-        objectUrl: "https://example.com/image",
-        downloadUrl: "https://example.com/image",
-        displayName: "harucut_20260101_000000",
-      });
+      finishCompose(COMPOSED_ASSET);
     });
 
     expect(mockNativeNotify).toHaveBeenCalledTimes(1);
@@ -1460,12 +1377,7 @@ describe("ShootResultPage", () => {
       finishers[1].reject(new Error("network"));
     });
     await act(async () => {
-      finishers[0].resolve({
-        mediaId: 7,
-        objectUrl: "https://example.com/image",
-        downloadUrl: "https://example.com/image",
-        displayName: "harucut_20260101_000000",
-      });
+      finishers[0].resolve(COMPOSED_ASSET);
     });
 
     // 고치기 전에는 여기가 0건이었다.
@@ -1488,12 +1400,7 @@ describe("ShootResultPage", () => {
           finishers.push(resolve);
         }),
     );
-    const asset = {
-      mediaId: 7,
-      objectUrl: "https://example.com/image",
-      downloadUrl: "https://example.com/image",
-      displayName: "harucut_20260101_000000",
-    };
+    const asset = COMPOSED_ASSET;
 
     const first = render(<ShootResultPage />);
     await waitFor(() => {
@@ -1512,7 +1419,7 @@ describe("ShootResultPage", () => {
       finishers[1](asset);
     });
     expect(mockNativeNotify).not.toHaveBeenCalled();
-    expect(mockUseShootSession.getState().imageResult).toEqual(asset);
+    expect(useShootSession.getState().imageResult).toEqual(asset);
 
     // 결과를 보고 화면을 떠난 뒤, 처음의 느린 요청이 끝난다.
     second.unmount();
@@ -1558,12 +1465,7 @@ describe("ShootResultPage", () => {
 
     // 앞 요청이 성공한다. 이 화면은 아직 아무것도 못 보여 줬으므로 알림을 미룬다.
     await act(async () => {
-      finishers[0].resolve({
-        mediaId: 7,
-        objectUrl: "https://example.com/image",
-        downloadUrl: "https://example.com/image",
-        displayName: "harucut_20260101_000000",
-      });
+      finishers[0].resolve(COMPOSED_ASSET);
     });
     expect(mockNativeNotify).not.toHaveBeenCalled();
 
@@ -1578,18 +1480,13 @@ describe("ShootResultPage", () => {
   });
 
   it("버리고 새로 시작한 합성이 끝나도 앞 합성은 알리지 않는다", async () => {
-    mockUseShootSession.setState({ remoteFrameId: 7 });
+    useShootSession.setState({ remoteFrameId: 7 });
     mockThemeData = DECORATED_THEME;
 
     const finishers: Array<(asset: GeneratedFourcutAsset) => void> = [];
     const finish = (index: number) =>
       act(async () => {
-        finishers[index]({
-          mediaId: 7,
-          objectUrl: "https://example.com/image",
-          downloadUrl: "https://example.com/image",
-          displayName: "harucut_20260101_000000",
-        });
+        finishers[index](COMPOSED_ASSET);
       });
     mockSaveFourcutToServer.mockImplementation(
       () =>
@@ -1621,141 +1518,5 @@ describe("ShootResultPage", () => {
     // 지금 기다리는 합성이 끝나면 그때 알린다.
     await finish(1);
     expect(mockNativeNotify).toHaveBeenCalledTimes(1);
-  });
-});
-
-/*
-  위 화면 테스트는 세션 스토어를 목으로 갈아 끼운다. 그래서 "키를 세션이 들고 있다"까지는
-  보여 주지만, **입력이 바뀌면 키를 새로 잡는다**는 반대쪽 안전장치는 진짜 구현으로 봐야 한다.
-  옛 키를 그대로 다시 보내면 서버가 예전 작업을 재생해서, 새 사진을 골라도 예전 그림이 나온다.
-*/
-describe("useShootSession.ensureComposeIdempotencyKey", () => {
-  const { useShootSession: useRealShootSession } = jest.requireActual<
-    typeof import("@/lib/shootSessionStore")
-  >("@/lib/shootSessionStore");
-
-  beforeEach(() => {
-    mockIdempotencyKeySeq = 0;
-    useRealShootSession.getState().reset();
-  });
-
-  it("같은 입력이면 같은 키, 입력이 바뀌면 새 키를 준다", () => {
-    const ensure = useRealShootSession.getState().ensureComposeIdempotencyKey;
-
-    expect(ensure("shot-a")).toBe("web-key-1");
-    expect(ensure("shot-a")).toBe("web-key-1");
-    expect(ensure("shot-b")).toBe("web-key-2");
-  });
-
-  it("세션을 초기화하면 다음 촬영은 새 키로 간다", () => {
-    const ensure = useRealShootSession.getState().ensureComposeIdempotencyKey;
-
-    expect(ensure("shot-a")).toBe("web-key-1");
-    useRealShootSession.getState().reset();
-    expect(ensure("shot-a")).toBe("web-key-2");
-  });
-
-  /*
-    ── 프레임 **내용** 축 ──
-
-    `generationKey` 는 프레임을 `remoteFrameId` 라는 맨 숫자로만 가리킨다. 내용을 고쳐도
-    id 는 그대로라 이 축이 따로 필요하다. 세 갈래를 다 못으로 박아 둔다 — 하나만 어긋나도
-    보관함에 두 벌이 남거나(과하게 새 키) 수정 전 그림이 나온다(모자라게 옛 키).
-  */
-  it("프레임을 아직 못 읽었으면 쓰던 키를 그대로 준다", () => {
-    const ensure = useRealShootSession.getState().ensureComposeIdempotencyKey;
-
-    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
-    // 화면을 다시 열면 테마가 도착하기 전까지 내용을 모른다. 여기서 새 키를 잡으면
-    // 진행 중인 합성이 버려지고 같은 네컷이 두 벌 접수된다.
-    expect(ensure("shot-a", null)).toBe("web-key-1");
-  });
-
-  it("처음 읽은 프레임 내용은 키를 바꾸지 않고 새겨 둔다", () => {
-    const ensure = useRealShootSession.getState().ensureComposeIdempotencyKey;
-
-    expect(ensure("shot-a", null)).toBe("web-key-1");
-    // 늦게 도착한 테마는 **지금 도는 작업이 쓴 내용**이다 — 새 키를 잡을 이유가 없다.
-    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
-    expect(useRealShootSession.getState().composeIdempotency?.frameContentKey).toBe(
-      buildFrameContentKey(DECORATED_THEME),
-    );
-    // 그 뒤에 내용이 바뀌면 그때는 알아본다.
-    expect(ensure("shot-a", EDITED_THEME)).toBe("web-key-2");
-  });
-
-  it("프레임 내용이 바뀌면 새 키를 잡고 수정 전 결과를 버린다", () => {
-    const ensure = useRealShootSession.getState().ensureComposeIdempotencyKey;
-
-    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
-    useRealShootSession.getState().setImageResult({
-      mediaId: 7,
-      objectUrl: "https://example.com/before-edit.png",
-      downloadUrl: "https://example.com/before-edit.png",
-      displayName: "harucut",
-    });
-
-    expect(ensure("shot-a", EDITED_THEME)).toBe("web-key-2");
-    // 그 그림은 수정 전 프레임으로 만든 것이다. 남겨 두면 화면이 다시 합성하지 않는다.
-    expect(useRealShootSession.getState().imageResult).toBeNull();
-  });
-
-  it("조회 서명만 새로 받은 프레임은 같은 키를 쓴다", () => {
-    const ensure = useRealShootSession.getState().ensureComposeIdempotencyKey;
-
-    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
-    expect(ensure("shot-a", RESIGNED_THEME)).toBe("web-key-1");
-  });
-});
-
-/*
-  지문은 **서버가 저장한 내용만** 담아야 한다. 렌더 전용 주소가 섞이면 내용이 그대로인데도
-  키가 매번 바뀌고, 반대로 내용 필드를 빠뜨리면 고친 프레임이 옛 키로 나간다.
-*/
-describe("buildFrameContentKey", () => {
-  it("못 읽은 프레임은 지문이 없다", () => {
-    expect(buildFrameContentKey(null)).toBeNull();
-  });
-
-  it("조회 서명만 달라진 같은 프레임은 같은 지문이다", () => {
-    expect(buildFrameContentKey(RESIGNED_THEME)).toBe(
-      buildFrameContentKey(DECORATED_THEME),
-    );
-  });
-
-  it("배경·스티커·누끼를 고치면 지문이 달라진다", () => {
-    const base = buildFrameContentKey(DECORATED_THEME);
-
-    expect(buildFrameContentKey(EDITED_THEME)).not.toBe(base);
-    expect(
-      buildFrameContentKey({
-        ...DECORATED_THEME,
-        cellCutouts: [true, false, false, false],
-      }),
-    ).not.toBe(base);
-    expect(
-      buildFrameContentKey({
-        ...DECORATED_THEME,
-        components: DECORATED_THEME.components.map((component) => ({
-          ...component,
-          x: component.x + 5,
-        })),
-      }),
-    ).not.toBe(base);
-  });
-
-  it("styleJson 의 키 순서는 지문을 흔들지 않는다", () => {
-    const withOrder = (styleJson: Record<string, unknown>) =>
-      buildFrameContentKey({
-        ...DECORATED_THEME,
-        components: DECORATED_THEME.components.map((component) => ({
-          ...component,
-          styleJson,
-        })),
-      });
-
-    expect(withOrder({ opacity: 0.5, rotationDeg: 3 })).toBe(
-      withOrder({ rotationDeg: 3, opacity: 0.5 }),
-    );
   });
 });

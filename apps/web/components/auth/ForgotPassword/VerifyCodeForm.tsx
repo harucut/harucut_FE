@@ -53,12 +53,8 @@ export function VerifyCodeForm({
         codeExpiresAt={codeExpiresAt}
         emailError={errors.email}
         codeError={errors.code}
-        onSend={async () => {
-          return onResend();
-        }}
-        onVerify={async () => {
-          return onVerify();
-        }}
+        onSend={onResend}
+        onVerify={onVerify}
       />
 
       {errors.common ? (

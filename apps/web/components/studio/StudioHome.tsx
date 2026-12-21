@@ -27,6 +27,8 @@ import { LeaveWorkspaceButton, StudioMembers } from "@/components/studio/StudioM
 import { StudioMultiExports } from "@/components/studio/StudioMultiExports";
 import { StudioProjects } from "@/components/studio/StudioProjects";
 import { StudioWorkspaceFrames } from "@/components/studio/StudioWorkspaceFrames";
+import { EVENT_SLUG_PATTERN } from "@/components/studio/studioFormat";
+import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { AuditLogList } from "@/components/audit/AuditLogList";
 import { PERMISSION_LABEL, isThemeOnlyAccess, listMyEvents, listWorkspaceAuditLogs, type MyEvent } from "@/lib/studio/accessApi";
 import { getMyUserInfo } from "@/lib/userApi";
@@ -37,7 +39,6 @@ function organizationsOf(workspaces: Workspace[]) {
   return workspaces.filter((w) => w.type === "ORGANIZATION");
 }
 
-const SLUG_PATTERN = /^[a-z0-9-]{3,40}$/;
 
 type Load =
   | { state: "loading" }
@@ -237,21 +238,13 @@ export function StudioHome() {
           </p>
         ) : null}
         {load.state === "error" ? (
-          <div className="flex flex-col items-start gap-3">
-            <p role="alert" className="text-[14px] text-(--hc-danger)">
-              <Sentences text={load.message} />
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setLoad({ state: "loading" });
-                void reload();
-              }}
-              className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold"
-            >
-              다시 시도
-            </button>
-          </div>
+          <LoadErrorRetry
+            message={load.message}
+            onRetry={() => {
+              setLoad({ state: "loading" });
+              void reload();
+            }}
+          />
         ) : null}
 
         {customerEvents.length > 0 ? (
@@ -367,21 +360,13 @@ export function StudioHome() {
                   행사
                 </h2>
                 {eventsError ? (
-                  <div className="flex flex-col items-start gap-3">
-                    <p role="alert" className="text-[14px] text-(--hc-danger)">
-                      <Sentences text={eventsError} />
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEventsError(null);
-                        setEventsAttempt((n) => n + 1);
-                      }}
-                      className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold"
-                    >
-                      다시 시도
-                    </button>
-                  </div>
+                  <LoadErrorRetry
+                    message={eventsError}
+                    onRetry={() => {
+                      setEventsError(null);
+                      setEventsAttempt((n) => n + 1);
+                    }}
+                  />
                 ) : null}
                 {events === null && !eventsError ? (
                   <p role="status" className="text-[14px] text-(--hc-muted)">
@@ -642,7 +627,7 @@ function CreateEventCard({
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const slugOk = SLUG_PATTERN.test(slug);
+  const slugOk = EVENT_SLUG_PATTERN.test(slug);
   const slugProblem = slug !== "" && !slugOk;
 
   return (

@@ -10,6 +10,8 @@ import { EventStatusBadge } from "@/components/studio/EventStatusBadge";
 import { RunButton, StudioEventOverview, type StudioBusy } from "@/components/studio/StudioEventOverview";
 import { StudioJoinLink, StudioPrintCard } from "@/components/studio/StudioJoinLink";
 import { StudioSheet } from "@/components/studio/StudioSheet";
+import { EVENT_SLUG_PATTERN, formatMonthDayTime } from "@/components/studio/studioFormat";
+import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { StudioSectionNav, onStudioSectionLink, scrollToStudioSection, type StudioSectionNavItem } from "@/components/studio/StudioSectionNav";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import {
@@ -73,7 +75,6 @@ import {
 
 const LAYOUTS: EventLayout[] = ["CLASSIC", "WIDE", "GRID", "POLAROID"];
 
-const SLUG_PATTERN = /^[a-z0-9-]{3,40}$/;
 
 /** 저장·게시 알림이 바에 머무는 시간. 실패 알림은 다음 동작까지 남는다. */
 const OK_NOTICE_MS = 6_000;
@@ -331,18 +332,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
             <PageHeader backHref="/studio" backLabel="행사 목록" />
           </div>
           {load.state === "error" ? (
-            <div className="flex flex-col items-start gap-3">
-              <p role="alert" className="text-[14px] text-(--hc-danger)">
-                <Sentences text={load.message} />
-              </p>
-              <button
-                type="button"
-                onClick={() => void reload()}
-                className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold"
-              >
-                다시 시도
-              </button>
-            </div>
+            <LoadErrorRetry message={load.message} onRetry={() => void reload()} />
           ) : (
             <p role="status" className="text-[14px] text-(--hc-muted)">
               불러오는 중…
@@ -523,7 +513,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
           })
       : null;
   const noEntitlement = usage !== undefined && !usage.entitlement && !usageError;
-  const slugInvalid = !slugLocked && !SLUG_PATTERN.test(form.slug);
+  const slugInvalid = !slugLocked && !EVENT_SLUG_PATTERN.test(form.slug);
 
   // 목차. 고칠 곳에는 점을 찍는다 — 게시 전 체크리스트(초안)와 게시 위반에서 온다.
   const attention = new Set<StudioSectionId>([
@@ -600,7 +590,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
         요소는 하나고 배치만 바뀐다. 알림도 이 안에 뜬다 — 예전에는 누른 자리에서 수천 픽셀 위에 떠서 아무 일도 없는 것처럼 보였다.
       */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-(--hc-border) bg-(--hc-surface-soft) backdrop-blur-xl lg:sticky lg:bottom-auto lg:top-17 lg:border-b lg:border-t-0">
-        <div className={`mx-auto flex w-full flex-col gap-2 px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 lg:pb-2.5 max-w-350`}>
+        <div className="mx-auto flex w-full flex-col gap-2 px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 lg:pb-2.5 max-w-350">
           {notice ? (
             <p
               role={notice.kind === "ok" ? "status" : "alert"}
@@ -1244,12 +1234,7 @@ function UnsavedGuard({ active }: { active: boolean }) {
 }
 
 function periodCopy(form: Form) {
-  const when = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? value
-      : date.toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-  };
+  const when = (value: string) => formatMonthDayTime(value) ?? value;
   if (form.kind === "ALWAYS_ON") return "상시 캠페인";
   if (!form.startsAt && !form.endsAt) return "게시하면 바로 시작, 「촬영 종료」까지";
   return `${form.startsAt ? when(form.startsAt) : "게시하면 바로"} ~ ${form.endsAt ? when(form.endsAt) : "「촬영 종료」까지"}`;

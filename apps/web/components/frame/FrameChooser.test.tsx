@@ -75,7 +75,6 @@ describe("FrameChooser 확인 버튼", () => {
     const { onConfirm, confirm } = renderChooser({ frames: [frame({ frameId: 7 })] });
 
     expect(screen.getByRole("button", { name: /행사 프레임/ })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByText(/링크에 담긴/)).not.toBeInTheDocument();
     fireEvent.click(confirm());
     expect(onConfirm).toHaveBeenCalledWith({ frameId: "classic-4", remoteFrameId: null });
   });

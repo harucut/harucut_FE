@@ -17,7 +17,6 @@ import {
   fetchMyTermsConsents,
   pendingRequiredConsents,
   submitTermsConsents,
-  termsContentHref,
   type MyTermsConsent,
 } from "@/lib/termsApi";
 import { getApiErrorDetails } from "@/lib/apiError";
@@ -288,7 +287,6 @@ export function TermsConsentBridge() {
         // 동의 전에 막혔던 화면의 요청을 이어 간다 — 다시 시도를 누르게 하지 않는다.
         settleWaiters(true);
       }}
-      contentHref={termsContentHref}
     />
   );
 }

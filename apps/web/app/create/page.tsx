@@ -73,10 +73,9 @@ function ShootPageContent() {
   const checkSession = searchParams.get("checkSession") === "1";
   const enterGuestMode = useGuestTrialStore((state) => state.enterGuestMode);
   const exitGuestMode = useGuestTrialStore((state) => state.exitGuestMode);
-  const hydrated = useGuestTrialStore((state) => state.hydrated);
 
   useEffect(() => {
-    if (!checkSession || !hydrated || accessMode === "guest") return;
+    if (!checkSession || !guestHydrated || accessMode === "guest") return;
 
     void (async () => {
       const membership = await resolveMembership();
@@ -89,7 +88,7 @@ function ShootPageContent() {
       */
       if (membership === "guest") enterGuestMode();
     })();
-  }, [accessMode, checkSession, enterGuestMode, hydrated]);
+  }, [accessMode, checkSession, enterGuestMode, guestHydrated]);
 
   /*
     저장한 프레임은 **찍기 전에** 쓸 수 있는지 본다(2026-11-15 「프레임에 문제가 있던 거면 촬영 전에부터 말해주는

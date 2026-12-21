@@ -102,7 +102,7 @@ function PictureTab() {
 
             바꿔도 안 되는 것, 서버 한도(1~10485760 바이트)를 벗어나는 것만 사유별로 세어
             제외한다. 여기서 통과시키면 저장할 때 presign 발급이 400 으로 막힌다 — 편집을
-            다 끝낸 뒤에 알게 되는 자리다. 순서는 배경 이미지 입력(ThemeEditorPage)과 같은
+            다 끝낸 뒤에 알게 되는 자리다. 순서는 배경 이미지 입력(BackgroundPanel)과 같은
             형식 → 하한 → 상한이고, 규칙의 주인은 uploadToS3WithPresigned 다.
           */
           const picked = Array.from(input.files);

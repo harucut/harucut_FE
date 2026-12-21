@@ -1,9 +1,8 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useId } from "react";
 import { TermsFullText } from "./TermsFullText";
+import { TermsTitle } from "./TermsTitle";
 import type { ConsentChoice } from "@/hooks/useActiveTerms";
 import { Sentences } from "@/components/ui/Sentences";
 
@@ -18,8 +17,9 @@ type Props = {
 /**
  * 약관 동의 체크박스 묶음(가입 화면).
  *
- * 우리 약관 화면이 있는 코드는 그 페이지로 보내고, 없는 코드(관리자가 새로 만든 약관)는
- * 서버가 준 본문을 그 자리에서 펼쳐 준다. **읽을 수 없는 항목에 동의를 받지 않는다.**
+ * 서버가 준 본문을 그 자리에서 펼쳐 준다. 우리 약관 화면(`/terms`·`/privacy`)으로 대신
+ * 보내지 않는다 — 그 글이 지금 동의받는 버전임을 증명할 수 없다(lib/termsApi.ts).
+ * **읽을 수 없는 항목에 동의를 받지 않는다.**
  *
  * 맨 위 「전체 동의」는 한 번에 모두 체크하고 모두 푼다(2026-11-14). 국내 가입 화면의 흔한 모양이고,
  * 아래 항목은 하나씩 그대로 고를 수 있어 선택 약관을 억지로 받지 않는다.
@@ -64,7 +64,7 @@ export function TermsConsentFieldset({
                 손가락으로 고르기 어려웠다. 전문 아이콘은 label 안에 있으면 어느 쪽을 누른 건지 애매해서
                 형제로 뺀다 — label 은 체크박스만, 오른쪽 끝 아이콘은 약관 전문만 연다(TermsFullText).
               */}
-              <TermsFullText title={item.title} content={item.href ? null : item.content}>
+              <TermsFullText title={item.title} content={item.content}>
                 {(fullTextToggle) => (
                   <div className="flex min-h-11 items-center gap-2">
                     <label className="flex min-w-0 flex-1 items-center gap-3 py-2 text-[13px] text-(--hc-text)">
@@ -77,34 +77,9 @@ export function TermsConsentFieldset({
                         onChange={(e) => onToggle(item.code, e.target.checked)}
                         className="hc-checkbox"
                       />
-                      <span>
-                        <span
-                          className={
-                            missing
-                              ? "text-(--hc-danger)"
-                              : item.required
-                                ? "text-(--hc-primary-strong)"
-                                : "text-(--hc-muted)"
-                          }
-                        >
-                          {item.required ? "[필수]" : "[선택]"}
-                        </span>{" "}
-                        {item.title}
-                      </span>
+                      <TermsTitle title={item.title} required={item.required} missing={missing} />
                     </label>
-                    {item.href ? (
-                      <Link
-                        href={item.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`${item.title} 전문 보기`}
-                        className="-my-3 -mr-2 ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-full text-(--hc-muted) hover:text-(--hc-text)"
-                      >
-                        <ChevronRight aria-hidden className="h-4 w-4" />
-                      </Link>
-                    ) : (
-                      fullTextToggle
-                    )}
+                    {fullTextToggle}
                   </div>
                 )}
               </TermsFullText>

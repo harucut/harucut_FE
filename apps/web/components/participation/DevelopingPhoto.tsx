@@ -33,10 +33,15 @@ export function DevelopingPhoto({ frame, photos }: { frame?: EventFrameRef; phot
     return () => next.forEach((url) => URL.revokeObjectURL(url));
   }, [photos]);
   if (!frame?.previewUrl || urls.length === 0) return <DevelopingPlaceholder />;
+  return <DevelopingFrame frame={frame} photos={urls} />;
+}
+
+/** 프레임에 넣은 네 장이 현상되듯 깜빡이는 그림. Studio 미리보기는 예시 사진 주소로 이것만 그린다. */
+export function DevelopingFrame({ frame, photos }: { frame: EventFrameRef; photos: readonly string[] }) {
   return (
     <FrameWithPhotos
       frame={frame}
-      photos={urls}
+      photos={photos}
       className="ev-developing rounded-xl shadow-[0_14px_34px_rgba(0,0,0,0.18)]"
       style={frameFitStyle(frame.layoutType)}
     />

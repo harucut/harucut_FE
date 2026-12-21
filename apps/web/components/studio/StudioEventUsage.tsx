@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FEATURE_LABEL } from "@/components/admin/adminShared";
+import { formatMonthDayTime } from "@/components/studio/studioFormat";
 import type { EventUsage } from "@/lib/studio/usageApi";
 import { Sentences } from "@/components/ui/Sentences";
 
@@ -14,13 +15,6 @@ function formatDate(iso: string) {
   return Number.isNaN(date.getTime())
     ? ""
     : date.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
-}
-
-function formatDateTime(iso: string) {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 /**
@@ -135,7 +129,7 @@ export function StudioEventUsage({
             {usage.alerts.map((alert) => (
               <li key={alert.threshold}>
                 완성 사진이 한도의 {alert.threshold}%에 닿았어요
-                <span className="text-(--hc-muted)"> · {formatDateTime(alert.reachedAt)}</span>
+                <span className="text-(--hc-muted)"> · {formatMonthDayTime(alert.reachedAt) ?? ""}</span>
               </li>
             ))}
           </ul>

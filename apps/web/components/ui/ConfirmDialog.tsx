@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { useModalDialog } from "@/hooks/useModalDialog";
+import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
 
 type Props = {
@@ -80,91 +81,81 @@ export function ConfirmDialog({
   }, [onClose, running]);
   const dialogRef = useModalDialog(true, requestClose);
 
+  /*
+    배경(ModalShell 의 배경 버튼)에는 `disabled` 를 걸지 않는다 — 눌림은 `requestClose` 가 막고,
+    결과는 같다. 실행 중에 화면에서 누를 수 있는 것을 하나도 남기지 않는 데 굳이 한몫할 이유가 없다.
+
+    다만 이것만으로는 모달 트랩이 살아나지 않는다. `useModalDialog` 의 `focusables()` 는
+    `dialogRef` 가 붙은 **카드 안쪽만** 훑는데(useModalDialog.ts), 배경 버튼은
+    그 밖에 있다. 트랩을 붙잡는 것은 아래 취소 버튼의 aria-disabled 쪽이다.
+  */
   return (
-    <div className="fixed inset-0 z-120 flex items-end justify-center hc-modal px-4 py-6 sm:items-center">
-      {/*
-        배경에는 `disabled` 를 걸지 않는다 — 눌림은 `requestClose` 가 막고, 결과는 같다.
-        실행 중에 화면에서 누를 수 있는 것을 하나도 남기지 않는 데 굳이 한몫할 이유가 없다.
+    <ModalShell
+      dialogRef={dialogRef}
+      labelledBy="confirm-dialog-title"
+      describedBy={description ? "confirm-dialog-desc" : undefined}
+      onBackdropClick={requestClose}
+    >
+      <h2 id="confirm-dialog-title" className="text-[18px] font-extrabold">
+        {title}
+      </h2>
 
-        다만 이것만으로는 모달 트랩이 살아나지 않는다. `useModalDialog` 의 `focusables()` 는
-        `dialogRef` 가 붙은 **아래 카드 안쪽만** 훑는데(useModalDialog.ts), 이 배경 버튼은
-        그 밖에 있다. 트랩을 붙잡는 것은 아래 취소 버튼의 aria-disabled 쪽이다.
-      */}
-      <button
-        type="button"
-        aria-label="닫기"
-        onClick={requestClose}
-        className="absolute inset-0"
-      />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
-        aria-describedby={description ? "confirm-dialog-desc" : undefined}
-        className="hc-surface-card relative w-full max-w-sm rounded-3xl border p-5 shadow-(--hc-card-shadow)"
-      >
-        <h2 id="confirm-dialog-title" className="text-[18px] font-extrabold">
-          {title}
-        </h2>
+      {description ? (
+        <p
+          id="confirm-dialog-desc"
+          className="mt-2 text-[13px] leading-[1.6] text-(--hc-muted)"
+        >
+          {/* 문장마다 새 줄에서 시작한다 — 좁은 창에서 문장 중간에 줄이 넘어가지 않게(Sentences). */}
+          <Sentences text={description} />
+        </p>
+      ) : null}
 
-        {description ? (
-          <p
-            id="confirm-dialog-desc"
-            className="mt-2 text-[13px] leading-[1.6] text-(--hc-muted)"
-          >
-            {/* 문장마다 새 줄에서 시작한다 — 좁은 창에서 문장 중간에 줄이 넘어가지 않게(Sentences). */}
-            <Sentences text={description} />
-          </p>
-        ) : null}
+      <div className="mt-5 flex gap-2">
+        {/*
+          disabled 가 아니라 aria-disabled 다 — `TermsReconsentDialog` 와 같은 이유에,
+          여기서는 트랩까지 걸려 있다.
 
-        <div className="mt-5 flex gap-2">
-          {/*
-            disabled 가 아니라 aria-disabled 다 — `TermsReconsentDialog` 와 같은 이유에,
-            여기서는 트랩까지 걸려 있다.
+          취소와 확인을 **둘 다** disabled 로 두면 `useModalDialog` 의 `focusables()` 가
+          빈 배열이 되고, Tab 은 `items.length === 0` 가지에서 통째로 삼켜진다. 확인을
+          누른 순간 브라우저가 body 로 내려놓은 포커스를 되끌어오는 코드는 훅에 이미
+          있는데(`!container.contains(active)` 가지), 빈 배열이면 거기까지 닿지 못한다.
+          그래서 하나는 포커스 가능한 채로 남긴다.
 
-            취소와 확인을 **둘 다** disabled 로 두면 `useModalDialog` 의 `focusables()` 가
-            빈 배열이 되고, Tab 은 `items.length === 0` 가지에서 통째로 삼켜진다. 확인을
-            누른 순간 브라우저가 body 로 내려놓은 포커스를 되끌어오는 코드는 훅에 이미
-            있는데(`!container.contains(active)` 가지), 빈 배열이면 거기까지 닿지 못한다.
-            그래서 하나는 포커스 가능한 채로 남긴다.
+          `PasswordChangeDialog` 가 취소까지 disabled 로 두고도 트랩이 사는 이유는
+          AuthField 의 "비밀번호 보기" 토글이 saving 과 무관하게 살아 있어서다 — 우연이지
+          설계가 아니다. 여기에는 그런 컨트롤이 없다.
 
-            `PasswordChangeDialog` 가 취소까지 disabled 로 두고도 트랩이 사는 이유는
-            AuthField 의 "비밀번호 보기" 토글이 saving 과 무관하게 살아 있어서다 — 우연이지
-            설계가 아니다. 여기에는 그런 컨트롤이 없다.
-
-            눌림은 `requestClose` 가 막는다. 실행 버튼은 disabled 를 그대로 둔다 — 되돌릴 수
-            없는 DELETE 가 두 번 나가지 않는다는 브라우저 차원의 보장이 포커스 자리보다
-            무겁고, 포커스는 다음 Tab 에 이 취소 버튼으로 돌아온다.
-          */}
-          <button
-            type="button"
-            onClick={requestClose}
-            aria-disabled={running}
-            className="hc-button-secondary flex-1 rounded-full border px-5 py-3 text-[13px] font-semibold aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={running}
-            /*
-              위험 버튼을 --hc-danger 로 **채우지** 않는다. 이 토큰은 라이트에서 진한
-              빨강(#b42318)이지만 다크에서는 밝은 분홍(#ffb4ab)이라, 같은 글자색을 얹으면
-              한쪽 테마에서 반드시 대비가 무너진다. 대비 안전한 글자색 토큰은 없다.
-              그래서 이 레포가 danger 를 쓰는 방식 그대로 — 테두리와 글자에만 쓴다.
-            */
-            className={`flex-1 rounded-full px-5 py-3 text-[13px] font-semibold disabled:opacity-50 ${
-              destructive
-                ? "border border-(--hc-danger-border) bg-(--hc-danger-soft-bg) text-(--hc-danger)"
-                : "hc-button-primary"
-            }`}
-          >
-            {running ? (runningLabel ?? confirmLabel) : confirmLabel}
-          </button>
-        </div>
+          눌림은 `requestClose` 가 막는다. 실행 버튼은 disabled 를 그대로 둔다 — 되돌릴 수
+          없는 DELETE 가 두 번 나가지 않는다는 브라우저 차원의 보장이 포커스 자리보다
+          무겁고, 포커스는 다음 Tab 에 이 취소 버튼으로 돌아온다.
+        */}
+        <button
+          type="button"
+          onClick={requestClose}
+          aria-disabled={running}
+          className="hc-button-secondary flex-1 rounded-full border px-5 py-3 text-[13px] font-semibold aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={running}
+          /*
+            위험 버튼을 --hc-danger 로 **채우지** 않는다. 이 토큰은 라이트에서 진한
+            빨강(#b42318)이지만 다크에서는 밝은 분홍(#ffb4ab)이라, 같은 글자색을 얹으면
+            한쪽 테마에서 반드시 대비가 무너진다. 대비 안전한 글자색 토큰은 없다.
+            그래서 이 레포가 danger 를 쓰는 방식 그대로 — 테두리와 글자에만 쓴다.
+          */
+          className={`flex-1 rounded-full px-5 py-3 text-[13px] font-semibold disabled:opacity-50 ${
+            destructive
+              ? "border border-(--hc-danger-border) bg-(--hc-danger-soft-bg) text-(--hc-danger)"
+              : "hc-button-primary"
+          }`}
+        >
+          {running ? (runningLabel ?? confirmLabel) : confirmLabel}
+        </button>
       </div>
-    </div>
+    </ModalShell>
   );
 }

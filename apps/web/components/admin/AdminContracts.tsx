@@ -1,11 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { KindNotice, useLoad, type KindNoticeValue } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getApiErrorDetails } from "@/lib/apiError";
-import { AdminSearchField } from "@/components/admin/AdminSearchField";
+import { AdminSearchField, WorkspaceIdField } from "@/components/admin/AdminSearchField";
 import {
+  AdminListBody,
+  AdminToggleForm,
   EMPTY_TERMS,
+  FieldTag,
+  StatusPill,
   TermsFields,
   TextField,
   adminErrorMessage,
@@ -117,16 +122,15 @@ export function AdminContracts({
   prefill,
   onContractChanged,
 }: {
-  prefill?: { contractorName: string; nonce: number } | null;
+  prefill: { contractorName: string; nonce: number } | null;
   /** 계약 상태가 바뀌었다 — 적용하면 이용권이 생기고, 끝내면 이용권이 끝난다. 부모가 이용권 목록을 다시 받게 한다. */
-  onContractChanged?: () => void;
+  onContractChanged: () => void;
 }) {
-  const [items, setItems] = useState<Contract[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: items, setData: setItems, error, load } = useLoad(listContracts, "계약을 불러오지 못했어요.", adminErrorMessage);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<KindNoticeValue | null>(null);
   const [pending, setPending] = useState<{ contract: Contract; to: (typeof TRANSITIONS)[ContractStatus][number] } | null>(null);
   const [running, setRunning] = useState(false);
   const [appliedPrefill, setAppliedPrefill] = useState<number | null>(null);
@@ -137,20 +141,6 @@ export function AdminContracts({
     setDraft({ ...EMPTY_DRAFT, contractorName: prefill.contractorName });
     setFormOpen(true);
   }
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await listContracts());
-      setError(null);
-    } catch (cause) {
-      setError(adminErrorMessage(cause, "계약을 불러오지 못했어요."));
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
 
   const terms = termsOf(draft.terms);
   const startsAt = toServerDateTime(draft.startsAt);
@@ -235,7 +225,7 @@ export function AdminContracts({
       );
       setItems((prev) => (prev ?? []).map((c) => (c.contractId === updated.contractId ? updated : c)));
       setNotice({ kind: "ok", text: `계약을 「${STATUS_LABEL[updated.status]}」으로 바꿨어요.` });
-      onContractChanged?.();
+      onContractChanged();
     } catch (cause) {
       setNotice({ kind: "error", text: adminErrorMessage(cause, "계약 상태를 바꾸지 못했어요.") });
       // 다른 곳이 먼저 바꿨을 수 있다(ENT-003) — 목록을 맞춘다.
@@ -250,190 +240,157 @@ export function AdminContracts({
 
   return (
     <div className="flex flex-col gap-4">
-      {notice ? (
-        <p role={notice.kind === "error" ? "alert" : "status"} className={notice.kind === "error" ? "text-[13px] text-(--hc-danger)" : "text-[13px]"}>
-          {notice.text}
-        </p>
-      ) : null}
+      {notice ? <KindNotice notice={notice} /> : null}
 
-      {formOpen ? (
-        <form
-          aria-label="새 계약"
-          className="hc-surface-card flex flex-col gap-4 rounded-2xl p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create();
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <TextField label="공간 ID" value={draft.workspaceId} onChange={(v) => set({ workspaceId: v })} required help="조직 공간에만 줄 수 있어요." />
-              <AdminSearchField kind="workspace" onPick={(w) => set({ workspaceId: w.workspaceId })} />
-            </div>
-            <TextField label="계약자" value={draft.contractorName} onChange={(v) => set({ contractorName: v })} required maxLength={100} />
-            <TextField label="시작" type="datetime-local" value={draft.startsAt} onChange={(v) => set({ startsAt: v })} required help="한국 시간" />
-            <TextField label="끝" type="datetime-local" value={draft.endsAt} onChange={(v) => set({ endsAt: v })} required help="한국 시간" />
-            <TextField
-              label="금액(원)"
-              type="number"
-              value={draft.amount}
-              onChange={(v) => set({ amount: v })}
-              error={amountInvalid ? INVALID_NUMBER_MESSAGE : undefined}
-              // 숫자 칸은 쉼표를 받지 않는다. 자릿수를 잘못 읽기 쉬운 값이라 읽기 좋은 꼴을 바로 아래에 보여 준다.
-              help={!amountInvalid && optionalInt(draft.amount) !== undefined ? `${optionalInt(draft.amount)!.toLocaleString("ko-KR")}원` : undefined}
-            />
-          </div>
-          <fieldset className="flex flex-col gap-1">
-            <legend className="mb-1 text-[14px] font-semibold">적용 범위</legend>
-            {(
-              [
-                ["WORKSPACE", "공간의 모든 행사"],
-                ["EVENT", "고른 행사만"],
-              ] as const
-            ).map(([scope, label]) => (
-              <label key={scope} className="flex min-h-11 items-center gap-2 text-[14px]">
-                <input type="radio" name="contract-scope" className="size-5" checked={draft.scope === scope} onChange={() => set({ scope })} />
-                {label}
-              </label>
-            ))}
-            {draft.scope === "EVENT" ? (
-              <>
-                <TextField label="행사 ID" value={draft.eventIds} onChange={(v) => set({ eventIds: v })} required help="여러 개면 쉼표로 나눠요." />
-                <AdminSearchField
-                  kind="event"
-                  onPick={(ev) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      // 행사 범위 계약도 그 행사가 속한 공간 ID 가 필요하다. 비었으면 채운다.
-                      workspaceId: prev.workspaceId.trim() || ev.workspaceId,
-                      eventIds: eventIdsOf(prev.eventIds).includes(ev.eventId)
-                        ? prev.eventIds
-                        : [...eventIdsOf(prev.eventIds), ev.eventId].join(", "),
-                    }))
-                  }
-                />
-              </>
-            ) : null}
-          </fieldset>
-          <fieldset className="grid gap-3 sm:grid-cols-2">
-            <legend className="mb-1 text-[14px] font-semibold">결제·입금 근거</legend>
-            <label className="flex flex-col gap-1 text-[13px]">
-              <span>
-                종류<span className="ml-1 text-(--hc-muted)">(선택)</span>
-              </span>
-              <select
-                value={draft.evidenceKind}
-                onChange={(e) => set({ evidenceKind: e.target.value as Draft["evidenceKind"] })}
-                className="hc-input h-11 rounded-xl border px-2 text-[14px]"
-              >
-                <option value="">없음</option>
-                {(Object.keys(EVIDENCE_LABEL) as PaymentEvidence["kind"][]).map((kind) => (
-                  <option key={kind} value={kind}>
-                    {EVIDENCE_LABEL[kind]}
-                  </option>
-                ))}
-              </select>
+      <AdminToggleForm
+        label="새 계약"
+        open={formOpen}
+        onOpen={() => setFormOpen(true)}
+        onClose={() => setFormOpen(false)}
+        onSubmit={() => void create()}
+        submitLabel={creating ? "만드는 중…" : "초안으로 만들기"}
+        submitDisabled={!canCreate || creating}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <WorkspaceIdField value={draft.workspaceId} onChange={(workspaceId) => set({ workspaceId })} />
+          <TextField label="계약자" value={draft.contractorName} onChange={(v) => set({ contractorName: v })} required maxLength={100} />
+          <TextField label="시작" type="datetime-local" value={draft.startsAt} onChange={(v) => set({ startsAt: v })} required help="한국 시간" />
+          <TextField label="끝" type="datetime-local" value={draft.endsAt} onChange={(v) => set({ endsAt: v })} required help="한국 시간" />
+          <TextField
+            label="금액(원)"
+            type="number"
+            value={draft.amount}
+            onChange={(v) => set({ amount: v })}
+            error={amountInvalid ? INVALID_NUMBER_MESSAGE : undefined}
+            // 숫자 칸은 쉼표를 받지 않는다. 자릿수를 잘못 읽기 쉬운 값이라 읽기 좋은 꼴을 바로 아래에 보여 준다.
+            help={!amountInvalid && optionalInt(draft.amount) !== undefined ? `${optionalInt(draft.amount)!.toLocaleString("ko-KR")}원` : undefined}
+          />
+        </div>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-[14px] font-semibold">적용 범위</legend>
+          {(
+            [
+              ["WORKSPACE", "공간의 모든 행사"],
+              ["EVENT", "고른 행사만"],
+            ] as const
+          ).map(([scope, label]) => (
+            <label key={scope} className="flex min-h-11 items-center gap-2 text-[14px]">
+              <input type="radio" name="contract-scope" className="size-5" checked={draft.scope === scope} onChange={() => set({ scope })} />
+              {label}
             </label>
-            <TextField label="참조(입금자명·결제 번호 등)" value={draft.evidenceReference} onChange={(v) => set({ evidenceReference: v })} maxLength={200} />
-            {evidencePartial ? <p className="text-[12px] text-(--hc-danger) sm:col-span-2">종류와 참조를 함께 적어 주세요.</p> : null}
-          </fieldset>
-          <TermsFields value={draft.terms} onChange={(t) => set({ terms: t })} />
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={!canCreate || creating}
-              className="hc-button-primary h-11 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
-            >
-              {creating ? "만드는 중…" : "초안으로 만들기"}
-            </button>
-            <button type="button" onClick={() => setFormOpen(false)} className="h-11 rounded-full px-4 text-[14px]">
-              닫기
-            </button>
-          </div>
-        </form>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setFormOpen(true)}
-          className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold"
-        >
-          새 계약
-        </button>
-      )}
-
-      {error ? (
-        <p role="alert" className="text-[14px] text-(--hc-danger)">
-          <Sentences text={error} />
-        </p>
-      ) : !items ? (
-        <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>
-      ) : items.length === 0 ? (
-        <p className="text-[14px] text-(--hc-muted)">아직 계약이 없어요.</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {items.map((contract) => (
-            <li key={contract.contractId} className="hc-surface-card flex flex-col gap-2 rounded-2xl p-4 text-[13px]">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-[16px] font-bold">{contract.contractorName}</p>
-                <span className="rounded-full bg-(--hc-surface-well) px-3 py-1 text-[12px] font-semibold">{STATUS_LABEL[contract.status]}</span>
-              </div>
-              <p className="text-(--hc-muted)">
-                공간 {workspaceLabel(contract)}
-                {contract.scope === "EVENT" ? ` · 행사 ${(contract.eventIds ?? []).join(", ")}` : " · 공간 전체"}
-              </p>
-              <p>
-                {formatDateTime(contract.startsAt)} ~ {formatDateTime(contract.endsAt)}
-                {contract.amount != null ? ` · ${contract.amount.toLocaleString("ko-KR")}${contract.currency === "KRW" || !contract.currency ? "원" : ` ${contract.currency}`}` : ""}
-              </p>
-              <p>{describeTerms(contract.entitlement)}</p>
-              {contract.paymentEvidence ? (
-                <p className="text-(--hc-muted)">
-                  결제·입금 근거: {EVIDENCE_LABEL[contract.paymentEvidence.kind] ?? contract.paymentEvidence.kind} · {contract.paymentEvidence.reference}
-                  {contract.paymentEvidence.kind === "PORTONE"
-                    ? contract.paymentVerifiedAt
-                      ? ` · 결제 확인됨(${formatDateTime(contract.paymentVerifiedAt)})`
-                      : " · 결제 확인 전"
-                    : ""}
-                </p>
-              ) : null}
-              {contract.paymentEvidence?.kind === "PORTONE" && !contract.paymentVerifiedAt ? (
-                <button
-                  type="button"
-                  disabled={verifying !== null}
-                  onClick={() => void verifyPayment(contract)}
-                  className="hc-button-secondary h-11 self-start rounded-full px-4 font-semibold disabled:opacity-50"
-                >
-                  {verifying === contract.contractId ? "확인하는 중…" : "결제 다시 확인"}
-                </button>
-              ) : null}
-              {TRANSITIONS[contract.status].length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {TRANSITIONS[contract.status].map((t) => (
-                    <button
-                      key={t.to}
-                      type="button"
-                      onClick={() => setPending({ contract, to: t })}
-                      className={
-                        t.destructive
-                          ? "h-11 rounded-full border border-(--hc-danger-border) px-4 font-semibold text-(--hc-danger)"
-                          : "hc-button-primary h-11 rounded-full px-4 font-semibold"
-                      }
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                  {/* 두 버튼의 결과가 같아 보여서 고를 기준을 적는다. 다른 것은 기록에 남는 이유다. */}
-                  {contract.status === "ACTIVE" ? (
-                    <p className="w-full text-[12px] text-(--hc-muted)">
-                      <Sentences text="둘 다 이용권을 지금 끝내요. 다 이행해 마쳤으면 종료, 잘못 만들었거나 무효가 됐으면 취소를 골라요." />
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
           ))}
-        </ul>
-      )}
+          {draft.scope === "EVENT" ? (
+            <>
+              <TextField label="행사 ID" value={draft.eventIds} onChange={(v) => set({ eventIds: v })} required help="여러 개면 쉼표로 나눠요." />
+              <AdminSearchField
+                kind="event"
+                onPick={(ev) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    // 행사 범위 계약도 그 행사가 속한 공간 ID 가 필요하다. 비었으면 채운다.
+                    workspaceId: prev.workspaceId.trim() || ev.workspaceId,
+                    eventIds: eventIdsOf(prev.eventIds).includes(ev.eventId)
+                      ? prev.eventIds
+                      : [...eventIdsOf(prev.eventIds), ev.eventId].join(", "),
+                  }))
+                }
+              />
+            </>
+          ) : null}
+        </fieldset>
+        <fieldset className="grid gap-3 sm:grid-cols-2">
+          <legend className="mb-1 text-[14px] font-semibold">결제·입금 근거</legend>
+          <label className="flex flex-col gap-1 text-[13px]">
+            <span>
+              종류
+                <FieldTag required={false} />
+            </span>
+            <select
+              value={draft.evidenceKind}
+              onChange={(e) => set({ evidenceKind: e.target.value as Draft["evidenceKind"] })}
+              className="hc-input h-11 rounded-xl border px-2 text-[14px]"
+            >
+              <option value="">없음</option>
+              {(Object.keys(EVIDENCE_LABEL) as PaymentEvidence["kind"][]).map((kind) => (
+                <option key={kind} value={kind}>
+                  {EVIDENCE_LABEL[kind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <TextField label="참조(입금자명·결제 번호 등)" value={draft.evidenceReference} onChange={(v) => set({ evidenceReference: v })} maxLength={200} />
+          {evidencePartial ? <p className="text-[12px] text-(--hc-danger) sm:col-span-2">종류와 참조를 함께 적어 주세요.</p> : null}
+        </fieldset>
+        <TermsFields value={draft.terms} onChange={(t) => set({ terms: t })} />
+      </AdminToggleForm>
+
+      <AdminListBody error={error} items={items} emptyText="아직 계약이 없어요.">
+        {(items) => (
+          <ul className="flex flex-col gap-3">
+            {items.map((contract) => (
+              <li key={contract.contractId} className="hc-surface-card flex flex-col gap-2 rounded-2xl p-4 text-[13px]">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-[16px] font-bold">{contract.contractorName}</p>
+                  <StatusPill>{STATUS_LABEL[contract.status]}</StatusPill>
+                </div>
+                <p className="text-(--hc-muted)">
+                  공간 {workspaceLabel(contract)}
+                  {contract.scope === "EVENT" ? ` · 행사 ${(contract.eventIds ?? []).join(", ")}` : " · 공간 전체"}
+                </p>
+                <p>
+                  {formatDateTime(contract.startsAt)} ~ {formatDateTime(contract.endsAt)}
+                  {contract.amount != null ? ` · ${contract.amount.toLocaleString("ko-KR")}${contract.currency === "KRW" || !contract.currency ? "원" : ` ${contract.currency}`}` : ""}
+                </p>
+                <p>{describeTerms(contract.entitlement)}</p>
+                {contract.paymentEvidence ? (
+                  <p className="text-(--hc-muted)">
+                    결제·입금 근거: {EVIDENCE_LABEL[contract.paymentEvidence.kind] ?? contract.paymentEvidence.kind} · {contract.paymentEvidence.reference}
+                    {contract.paymentEvidence.kind === "PORTONE"
+                      ? contract.paymentVerifiedAt
+                        ? ` · 결제 확인됨(${formatDateTime(contract.paymentVerifiedAt)})`
+                        : " · 결제 확인 전"
+                      : ""}
+                  </p>
+                ) : null}
+                {contract.paymentEvidence?.kind === "PORTONE" && !contract.paymentVerifiedAt ? (
+                  <button
+                    type="button"
+                    disabled={verifying !== null}
+                    onClick={() => void verifyPayment(contract)}
+                    className="hc-button-secondary h-11 self-start rounded-full px-4 font-semibold disabled:opacity-50"
+                  >
+                    {verifying === contract.contractId ? "확인하는 중…" : "결제 다시 확인"}
+                  </button>
+                ) : null}
+                {TRANSITIONS[contract.status].length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {TRANSITIONS[contract.status].map((t) => (
+                      <button
+                        key={t.to}
+                        type="button"
+                        onClick={() => setPending({ contract, to: t })}
+                        className={
+                          t.destructive
+                            ? "h-11 rounded-full border border-(--hc-danger-border) px-4 font-semibold text-(--hc-danger)"
+                            : "hc-button-primary h-11 rounded-full px-4 font-semibold"
+                        }
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                    {/* 두 버튼의 결과가 같아 보여서 고를 기준을 적는다. 다른 것은 기록에 남는 이유다. */}
+                    {contract.status === "ACTIVE" ? (
+                      <p className="w-full text-[12px] text-(--hc-muted)">
+                        <Sentences text="둘 다 이용권을 지금 끝내요. 다 이행해 마쳤으면 종료, 잘못 만들었거나 무효가 됐으면 취소를 골라요." />
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminListBody>
 
       {pending ? (
         <ConfirmDialog

@@ -5,6 +5,7 @@ import { Check, Link2, X } from "lucide-react";
 import { KakaoMark } from "@/components/auth/socialMarks";
 import { InstagramMark, ThreadsMark, XMark } from "@/components/share/brandMarks";
 import { RetryButton } from "@/components/ui/LoadFailed";
+import { ModalShell } from "@/components/ui/ModalShell";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { mediaShareUrl } from "@/lib/mediaShareLink";
@@ -185,115 +186,115 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
   };
 
   return (
-    <div className="fixed inset-0 z-120 flex items-end justify-center hc-modal sm:items-center sm:px-4 sm:py-6">
-      <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} className="absolute inset-0" />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-handoff={handoff}
-        className="hc-sheet hc-surface-card relative w-full data-[handoff=true]:invisible rounded-t-[28px] border-x-0 border-b-0 border-t px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 shadow-(--hc-card-shadow) sm:max-w-md sm:rounded-3xl sm:border sm:pb-6"
-      >
-        <div className="flex items-center justify-between">
-          <h2 id={titleId} className="text-[18px] font-extrabold">
-            사진 공유하기
-          </h2>
-          {/* 닫기는 X 글자 하나, 눌리는 면은 44px(components/guest/GuestTrialOverlay.tsx 와 같다). */}
-          <button
-            type="button"
-            aria-label="닫기"
-            onClick={onClose}
-            className="-mr-2.5 grid size-11 place-items-center rounded-full text-(--hc-muted) transition hover:text-(--hc-text)"
+    <ModalShell
+      dialogRef={dialogRef}
+      labelledBy={titleId}
+      variant="sheet"
+      onBackdropClick={onClose}
+      backdropHidden
+      cardData={{ "data-handoff": handoff }}
+      cardClassName="hc-sheet hc-surface-card relative w-full data-[handoff=true]:invisible rounded-t-[28px] border-x-0 border-b-0 border-t px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 shadow-(--hc-card-shadow) sm:max-w-md sm:rounded-3xl sm:border sm:pb-6"
+      outside={
+        handoff ? (
+          <p
+            role="status"
+            className="hc-surface-card fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] mx-auto w-fit rounded-full border px-4 py-2 text-[14px] font-bold shadow-(--hc-card-shadow)"
           >
-            <X aria-hidden className="size-5" />
-          </button>
-        </div>
-
-        {/* 무엇을 보내는지. 받는 사람의 미리보기도 이 사진과 이름이다. */}
-        <div className="hc-surface-well mt-3 flex items-center gap-3 rounded-2xl border p-3">
-          {thumbnailSrc ? (
-            // 서명 주소라 next/image 최적화를 거치지 않는다.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={thumbnailSrc}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="size-14 shrink-0 rounded-xl object-cover object-top"
-            />
-          ) : null}
-          <div className="min-w-0">
-            <p className="text-[12px] text-(--hc-muted)">하루컷</p>
-            <p className="truncate text-[15px] font-bold">{title}</p>
-          </div>
-        </div>
-
-        <ul className="mt-5 flex justify-center gap-x-2" aria-label="보낼 곳">
-          {kakaoReady ? (
-            <Target label="카카오톡" circle="bg-[#FEE500]" disabled={!ready} onClick={sendKakao}>
-              <KakaoMark size={26} />
-            </Target>
-          ) : fileTargets ? (
-            <Target label="카카오톡" circle="bg-[#FEE500]" disabled={fileDisabled} onClick={() => void sendPhoto()}>
-              <KakaoMark size={26} />
-            </Target>
-          ) : null}
-          <Target
-            label="인스타그램"
-            circle="bg-[radial-gradient(circle_at_30%_107%,#fdf497_0%,#fdf497_5%,#fd5949_45%,#d6249f_60%,#285aeb_90%)] text-white"
-            disabled={fileTargets ? fileDisabled : false}
-            onClick={fileTargets ? () => void sendInstagram() : openInstagramWeb}
-          >
-            <InstagramMark className="size-6" />
-          </Target>
-          <Target label="스레드" circle="bg-black text-white" disabled={!ready} onClick={() => openIntent(THREADS_INTENT)}>
-            <ThreadsMark className="size-6" />
-          </Target>
-          <Target label="X" circle="bg-black text-white" disabled={!ready} onClick={() => openIntent(X_INTENT)}>
-            <XMark className="size-5" />
-          </Target>
-          <Target
-            label={copied ? "복사했어요" : "링크 복사"}
-            circle="hc-surface-card border"
-            disabled={!ready}
-            onClick={() => void copyLink()}
-          >
-            {copied ? (
-              <Check aria-hidden className="size-5" strokeWidth={2.6} />
-            ) : (
-              <Link2 aria-hidden className="size-5" strokeWidth={2.2} />
-            )}
-          </Target>
-        </ul>
-
-        {error ? (
-          <p role="alert" className="mt-3 text-center text-[12px] text-(--hc-danger)">
-            {error}
+            공유 창에서 Instagram 을 골라 주세요
           </p>
-        ) : null}
-        {link.status === "error" ? (
-          <div className="mt-3 flex flex-col items-center gap-2">
-            <p role="alert" className="text-center text-[12px] text-(--hc-danger)">
-              {link.message}
-            </p>
-            <RetryButton
-              onClick={() => {
-                setFetched((prev) => ({ ...prev, [mediaId]: { status: "loading" } }));
-                setAttempt((value) => value + 1);
-              }}
-            />
-          </div>
-        ) : null}
-      </div>
-      {handoff ? (
-        <p
-          role="status"
-          className="hc-surface-card fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] mx-auto w-fit rounded-full border px-4 py-2 text-[14px] font-bold shadow-(--hc-card-shadow)"
+        ) : null
+      }
+    >
+      <div className="flex items-center justify-between">
+        <h2 id={titleId} className="text-[18px] font-extrabold">
+          사진 공유하기
+        </h2>
+        {/* 닫기는 X 글자 하나, 눌리는 면은 44px(components/guest/GuestTrialOverlay.tsx 와 같다). */}
+        <button
+          type="button"
+          aria-label="닫기"
+          onClick={onClose}
+          className="-mr-2.5 grid size-11 place-items-center rounded-full text-(--hc-muted) transition hover:text-(--hc-text)"
         >
-          공유 창에서 Instagram 을 골라 주세요
+          <X aria-hidden className="size-5" />
+        </button>
+      </div>
+
+      {/* 무엇을 보내는지. 받는 사람의 미리보기도 이 사진과 이름이다. */}
+      <div className="hc-surface-well mt-3 flex items-center gap-3 rounded-2xl border p-3">
+        {thumbnailSrc ? (
+          // 서명 주소라 next/image 최적화를 거치지 않는다.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={thumbnailSrc}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="size-14 shrink-0 rounded-xl object-cover object-top"
+          />
+        ) : null}
+        <div className="min-w-0">
+          <p className="text-[12px] text-(--hc-muted)">하루컷</p>
+          <p className="truncate text-[15px] font-bold">{title}</p>
+        </div>
+      </div>
+
+      <ul className="mt-5 flex justify-center gap-x-2" aria-label="보낼 곳">
+        {kakaoReady ? (
+          <Target label="카카오톡" circle="bg-[#FEE500]" disabled={!ready} onClick={sendKakao}>
+            <KakaoMark size={26} />
+          </Target>
+        ) : fileTargets ? (
+          <Target label="카카오톡" circle="bg-[#FEE500]" disabled={fileDisabled} onClick={() => void sendPhoto()}>
+            <KakaoMark size={26} />
+          </Target>
+        ) : null}
+        <Target
+          label="인스타그램"
+          circle="bg-[radial-gradient(circle_at_30%_107%,#fdf497_0%,#fdf497_5%,#fd5949_45%,#d6249f_60%,#285aeb_90%)] text-white"
+          disabled={fileTargets ? fileDisabled : false}
+          onClick={fileTargets ? () => void sendInstagram() : openInstagramWeb}
+        >
+          <InstagramMark className="size-6" />
+        </Target>
+        <Target label="스레드" circle="bg-black text-white" disabled={!ready} onClick={() => openIntent(THREADS_INTENT)}>
+          <ThreadsMark className="size-6" />
+        </Target>
+        <Target label="X" circle="bg-black text-white" disabled={!ready} onClick={() => openIntent(X_INTENT)}>
+          <XMark className="size-5" />
+        </Target>
+        <Target
+          label={copied ? "복사했어요" : "링크 복사"}
+          circle="hc-surface-card border"
+          disabled={!ready}
+          onClick={() => void copyLink()}
+        >
+          {copied ? (
+            <Check aria-hidden className="size-5" strokeWidth={2.6} />
+          ) : (
+            <Link2 aria-hidden className="size-5" strokeWidth={2.2} />
+          )}
+        </Target>
+      </ul>
+
+      {error ? (
+        <p role="alert" className="mt-3 text-center text-[12px] text-(--hc-danger)">
+          {error}
         </p>
       ) : null}
-    </div>
+      {link.status === "error" ? (
+        <div className="mt-3 flex flex-col items-center gap-2">
+          <p role="alert" className="text-center text-[12px] text-(--hc-danger)">
+            {link.message}
+          </p>
+          <RetryButton
+            onClick={() => {
+              setFetched((prev) => ({ ...prev, [mediaId]: { status: "loading" } }));
+              setAttempt((value) => value + 1);
+            }}
+          />
+        </div>
+      ) : null}
+    </ModalShell>
   );
 }
 

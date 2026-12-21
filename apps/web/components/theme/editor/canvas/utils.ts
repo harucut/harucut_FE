@@ -1,5 +1,5 @@
 /** 숫자 범위를 [min, max]로 제한 */
-export function clamp(v: number, min: number, max: number) {
+function clamp(v: number, min: number, max: number) {
   if (!Number.isFinite(v)) return min;
   return Math.max(min, Math.min(max, v));
 }

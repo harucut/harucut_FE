@@ -9,6 +9,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PhotoShareSheet } from "@/components/share/PhotoShareSheet";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 const mockCreateMediaShareLink = jest.fn();
 jest.mock("@/lib/userMediaApi", () => ({
@@ -79,8 +80,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(window, "matchMedia");
   Reflect.deleteProperty(document, "execCommand");
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
+  leaveShell();
   jest.restoreAllMocks();
 });
 
@@ -229,8 +229,7 @@ it("휴대폰 브라우저의 인스타그램은 기기 공유 창이 떠 있는
 });
 
 it("앱의 인스타그램은 스토리로 바로 보낸다", async () => {
-  window.__HARUCUT_NATIVE__ = { version: 6, platform: "ios" };
-  window.ReactNativeWebView = { postMessage: jest.fn() };
+  enterShell(6, "ios");
   mockSharePhoto.mockResolvedValue("shared");
   const { onClose, sheet } = renderSheet({ file: null });
 
@@ -252,8 +251,7 @@ it("휴대폰에서 사진을 아직 못 받았으면 카카오톡·인스타그
 });
 
 it("앱에서는 사진을 받아 두지 않아도 바로 넘긴다 — 네이티브가 그 자리에서 받는다", async () => {
-  window.__HARUCUT_NATIVE__ = { version: 5, platform: "ios" };
-  window.ReactNativeWebView = { postMessage: jest.fn() };
+  enterShell(5, "ios");
   mockSharePhoto.mockResolvedValue("cancelled");
   const { onClose, sheet } = renderSheet({ file: null });
 
@@ -268,8 +266,7 @@ it("앱에서는 사진을 받아 두지 않아도 바로 넘긴다 — 네이�
 });
 
 it("사진을 못 보냈으면 이유 대신 다시 누르라고 말한다 — 네이티브 원문은 띄우지 않는다", async () => {
-  window.__HARUCUT_NATIVE__ = { version: 5, platform: "android" };
-  window.ReactNativeWebView = { postMessage: jest.fn() };
+  enterShell(5, "android");
   mockSharePhoto.mockRejectedValue(new Error("Failed to share the file: activity not found"));
   const { sheet } = renderSheet();
 
@@ -308,8 +305,7 @@ it("카카오 키가 있으면 PC 에도 카카오톡이 있다", async () => {
 });
 
 it("앱 안에서는 카카오 SDK 를 받지 않는다 — 셸이 사진을 넘긴다", async () => {
-  window.__HARUCUT_NATIVE__ = { platform: "ios", version: 5 } as typeof window.__HARUCUT_NATIVE__;
-  window.ReactNativeWebView = { postMessage: jest.fn() } as typeof window.ReactNativeWebView;
+  enterShell(5, "ios");
   renderSheet();
   await act(async () => {});
   expect(mockLoadKakaoSdk).not.toHaveBeenCalled();

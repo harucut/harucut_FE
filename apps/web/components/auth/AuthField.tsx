@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useId, useMemo, useState, type InputHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes } from "react";
 import { Sentences } from "@/components/ui/Sentences";
 
 type AuthFieldProps = {
@@ -23,10 +23,7 @@ export function AuthField({
   const errorId = useId();
   const [show, setShow] = useState(false);
 
-  const inputType = useMemo(() => {
-    if (!isPassword) return type;
-    return show ? "text" : "password";
-  }, [isPassword, show, type]);
+  const inputType = !isPassword ? type : show ? "text" : "password";
 
   return (
     <div className="flex flex-col gap-1.5 text-[13px]">

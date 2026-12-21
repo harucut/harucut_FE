@@ -17,13 +17,14 @@ import { frameIdFromFrameType } from "@/lib/frameApi";
 import {
   EventActionBar,
   EventButton,
+  EventCompactHeader,
   EventContact,
   EventLogo,
   EventSurface,
   EventTitle,
   useEventCopy,
 } from "@/components/participation/EventSurface";
-import { DevelopingPlaceholder } from "@/components/participation/DevelopingPhoto";
+import { DevelopingFrame, DevelopingPlaceholder } from "@/components/participation/DevelopingPhoto";
 import { FrameWithPhotos, frameFitStyle, frameIsTall } from "@/components/participation/FrameWithPhotos";
 import type { ResolvedPageTheme } from "@/lib/event/pageTheme";
 import { RESULT_FAILED_RETAKE_COPY, pageThemeCopy } from "@/lib/event/pageTheme";
@@ -146,12 +147,7 @@ function ResultPreview({ data, kind }: { data: EventPreviewData; kind: "composin
         <div className="flex flex-col items-center gap-4">
           <div aria-hidden className="flex h-[52svh] w-full items-center justify-center [container-type:size]">
             {frame?.previewUrl ? (
-              <FrameWithPhotos
-                frame={frame}
-                photos={DEMO_PHOTOS}
-                className="ev-developing rounded-xl shadow-[0_14px_34px_rgba(0,0,0,0.18)]"
-                style={frameFitStyle(frame.layoutType)}
-              />
+              <DevelopingFrame frame={frame} photos={DEMO_PHOTOS} />
             ) : (
               <DevelopingPlaceholder />
             )}
@@ -196,10 +192,7 @@ function PreviewBody({ data, screen }: { data: EventPreviewData; screen: EventPr
   const phoneShell = (children: React.ReactNode, compact = true) => (
     <div className="flex w-full max-w-md flex-1 flex-col gap-4 self-center px-5 pt-5">
       {compact ? (
-        <header className="flex min-h-9 items-center gap-2.5">
-          <EventLogo className="h-7 w-auto max-w-[40%] shrink-0 object-contain" />
-          <h1 className="min-w-0 truncate text-[15px] font-bold">{data.name}</h1>
-        </header>
+        <EventCompactHeader name={data.name} />
       ) : (
         <EventLogo />
       )}
@@ -236,7 +229,7 @@ function PreviewBody({ data, screen }: { data: EventPreviewData; screen: EventPr
         false,
       );
     case "camera-error":
-      return phoneShell(<CameraProblem state="denied" booth={false} onRetry={noop} onLeave={noop} leaveLabel="뒤로" />);
+      return phoneShell(<CameraProblem state="denied" booth={false} onRetry={noop} onLeave={noop} />);
     case "consent":
       return phoneShell(<ConsentStep items={data.consentItems} onSubmit={noop} />);
     case "frame":

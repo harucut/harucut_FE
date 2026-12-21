@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { ThemeEditorPage } from "@/components/theme/editor/ThemeEditorPage";
 import { clearEditorDraft, loadEditorDraft, saveEditorDraft } from "@/lib/themeEditorDraft";
 
@@ -7,7 +7,6 @@ const mockSetFrameId = jest.fn();
 const mockExportJson = jest.fn();
 const mockImportJson = jest.fn();
 const mockResetPhotos = jest.fn();
-const mockSetBackgroundColor = jest.fn();
 const mockSetBackgroundImageKey = jest.fn();
 const mockCreateFrame = jest.fn();
 const mockUsage = jest.fn();
@@ -22,7 +21,6 @@ const mockDeleteFrame = jest.fn();
 const mockGetFrame = jest.fn();
 const mockUploadPresigned = jest.fn();
 const mockRenderPreview = jest.fn();
-const mockAlert = jest.fn();
 const storeListeners = new Set<() => void>();
 
 let mockRemoteFrameId: number | null = null;
@@ -39,12 +37,11 @@ const editorStoreState = {
   resetPhotos: mockResetPhotos,
   background: { type: "COLOR", value: "111827" } as MockBackground,
   backgroundColor: "111827",
-  setBackgroundColor: mockSetBackgroundColor,
   pendingBackgroundFile: null as File | null,
   setBackgroundImageKey: mockSetBackgroundImageKey,
   components: [] as Array<{ hidden?: boolean }>,
   cellCutouts: [false, false, false, false],
-  frameId: "classic",
+  frameId: "classic-4",
   finalizeAssetsForSave: jest.fn().mockResolvedValue(undefined),
   hydrateDraft: jest.fn(),
   past: [] as unknown[],
@@ -161,32 +158,12 @@ jest.mock("@/lib/remoteFrameApi", () => ({
   getFrame: (...args: unknown[]) => mockGetFrame(...args),
 }));
 
+// 올리기와 주소 받기만 갈아 끼운다. 상수·문구·UploadValidationError 는 진짜를 쓴다 — 저장 catch 가 `instanceof` 로
+// 가르므로 같은 클래스여야 하고, 문구를 여기 다시 적으면 문구가 바뀔 때 이 사본만 남는다.
 jest.mock("@/lib/presignedUploadApi", () => ({
-  PRESIGNED_UPLOAD_TYPES: {
-    FRAME: "FRAME",
-    FRAME_COMPONENT: "FRAME_COMPONENT",
-    PROFILE: "PROFILE",
-    FOURCUT_SOURCE: "FOURCUT_SOURCE",
-  },
+  ...jest.requireActual("@/lib/presignedUploadApi"),
   uploadToS3WithPresigned: (...args: unknown[]) => mockUploadPresigned(...args),
   getImageUrlByKey: jest.fn().mockResolvedValue(null),
-  SUPPORTED_IMAGE_ACCEPT:
-    "image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif",
-  UNSUPPORTED_UPLOAD_MESSAGE: "PNG·JPG·WEBP·GIF·HEIC만 올릴 수 있어요.",
-  UPLOAD_TOO_LARGE_MESSAGE: "10MB 이하 이미지만 올릴 수 있어요.",
-  EMPTY_UPLOAD_MESSAGE: "빈 파일은 올릴 수 없어요.",
-  MIN_UPLOAD_BYTES: 1,
-  MAX_UPLOAD_BYTES: 10 * 1024 * 1024,
-  // 저장 catch 가 `instanceof` 로 가르므로 목에도 진짜 클래스가 있어야 한다.
-  // 문구 비교로 바꾸면 문구가 바뀔 때 이 검사가 조용히 무의미해진다.
-  UploadValidationError: class UploadValidationError extends Error {
-    constructor(message: string) {
-      super(message);
-      this.name = "UploadValidationError";
-    }
-  },
-  isSupportedUploadFile: (file: File) =>
-    ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type),
 }));
 
 const mockServerDraftFinish = jest.fn().mockResolvedValue(undefined);
@@ -222,14 +199,77 @@ jest.mock("@/lib/canvas/renderThemePreview", () => ({
 // 촬영 세션 스토어는 **진짜를 쓴다** — 저장이 실제로 그 상태를 버리는지가 검증 대상이다.
 import { useShootSession } from "@/lib/shootSessionStore";
 
+/** 서버가 주는 저장본(7번). */
+function savedFrame(over: Record<string, unknown> = {}) {
+  return {
+    frameId: 7,
+    title: "saved",
+    frameType: "CLASSIC",
+    background: { type: "COLOR", value: "111827" },
+    components: [],
+    ...over,
+  };
+}
+
+/** 다른 기기가 먼저 저장했다(409 FRAME-002). */
+function versionConflict(currentVersion: number) {
+  return Object.assign(new Error("conflict"), {
+    status: 409,
+    code: "FRAME-002",
+    data: { code: "FRAME-002", status: 409, data: { currentVersion } },
+  });
+}
+
+/** 이 기기에 초안을 심는다. `saved` 를 주면 저장본 수정의 복구본, 없으면 새 프레임 초안이다. */
+function seedDraft(over: Partial<Parameters<typeof saveEditorDraft>[0]> = {}) {
+  return saveEditorDraft({
+    ownerId: DRAFT_OWNER,
+    frameId: "classic-4",
+    backgroundColor: "abcdef",
+    background: { type: "COLOR", value: "abcdef" },
+    cellCutouts: [false, false, false, false],
+    components: [],
+    now: Date.now(),
+    ...over,
+  });
+}
+
+/** 편집기 스토어가 바뀌었다고 구독자(자동 저장)에게 알린다. */
+function notifyStore() {
+  storeListeners.forEach((listener) => listener());
+}
+
+/** 저장본 불러오기가 끝나 저장 단추가 열릴 때까지. */
+function saveReady(container: HTMLElement) {
+  return waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+}
+
+/** 수정 저장 요청이 나갔다. */
+function savedOnce() {
+  return waitFor(() => {
+    expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
+  });
+}
+
+async function renderLoadedEditor() {
+  const view = render(<ThemeEditorPage frameId="classic-4" />);
+  await waitFor(() => {
+    expect(mockGetFrame).toHaveBeenCalledWith(7);
+    expect(getPrimarySaveButton(view.container)).not.toBeDisabled();
+  });
+  return view;
+}
+
+beforeEach(() => {
+  mockUsage.mockResolvedValue({ frameRetentionUnlimited: false, frameRetentionLimit: 3, frameRetentionRemainingCount: 3 });
+  jest.clearAllMocks();
+  mockUserInfo.mockResolvedValue({ id: DRAFT_OWNER });
+  clearEditorDraft();
+  mockRemoteFrameId = null;
+});
+
 describe("ThemeEditorPage save flow", () => {
   beforeEach(() => {
-    mockUsage.mockResolvedValue({ frameRetentionUnlimited: false, frameRetentionLimit: 3, frameRetentionRemainingCount: 3 });
-    jest.clearAllMocks();
-    mockUserInfo.mockResolvedValue({ id: DRAFT_OWNER });
-    clearEditorDraft();
-    window.alert = mockAlert;
-    mockRemoteFrameId = null;
     useShootSession.setState({
       remoteFrameId: null,
       composeIdempotency: null,
@@ -250,13 +290,7 @@ describe("ThemeEditorPage save flow", () => {
     mockUploadPresigned.mockResolvedValue({ key: "preview-key" });
     mockCreateFrame.mockResolvedValue(undefined);
     mockUpdateFrame.mockResolvedValue(undefined);
-    mockGetFrame.mockResolvedValue({
-      frameId: 7,
-      title: "saved",
-      frameType: "CLASSIC",
-      background: { type: "COLOR", value: "111827" },
-      components: [],
-    });
+    mockGetFrame.mockResolvedValue(savedFrame());
   });
 
   afterEach(() => {
@@ -276,26 +310,26 @@ describe("ThemeEditorPage save flow", () => {
   it("새 편집이 들어오면 예약된 이전 초안 대신 최신 상태만 저장한다", async () => {
     jest.useFakeTimers();
     render(<ThemeEditorPage frameId="classic-4" />);
-    storeListeners.forEach((listener) => listener());
+    notifyStore();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1000);
     });
     editorStoreState.backgroundColor = "abcdef";
-    storeListeners.forEach((listener) => listener());
+    notifyStore();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(200);
     });
-    expect(loadEditorDraft(DRAFT_OWNER, "classic" as never)).toBeNull();
+    expect(loadEditorDraft(DRAFT_OWNER, "classic-4")).toBeNull();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1000);
     });
-    expect(loadEditorDraft(DRAFT_OWNER, "classic" as never)?.backgroundColor).toBe("abcdef");
+    expect(loadEditorDraft(DRAFT_OWNER, "classic-4")?.backgroundColor).toBe("abcdef");
   });
 
   it("저장 성공 후 화면 이동이 늦어도 예약 초안이 되살아나지 않는다", async () => {
     jest.useFakeTimers();
     const { container } = render(<ThemeEditorPage frameId="classic-4" />);
-    storeListeners.forEach((listener) => listener());
+    notifyStore();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1000);
     });
@@ -304,11 +338,11 @@ describe("ThemeEditorPage save flow", () => {
       fireEvent.click(getDialogSaveButton(container));
     });
     expect(mockPush).toHaveBeenCalledWith("/theme");
-    storeListeners.forEach((listener) => listener());
+    notifyStore();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(2000);
     });
-    expect(loadEditorDraft(DRAFT_OWNER, "classic" as never)).toBeNull();
+    expect(loadEditorDraft(DRAFT_OWNER, "classic-4")).toBeNull();
   });
 
   it("서버 저장이 실패하면 편집 초안의 자동 저장은 계속된다", async () => {
@@ -320,11 +354,11 @@ describe("ThemeEditorPage save flow", () => {
       fireEvent.click(getDialogSaveButton(container));
     });
     expect(mockPush).not.toHaveBeenCalled();
-    storeListeners.forEach((listener) => listener());
+    notifyStore();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1200);
     });
-    expect(loadEditorDraft(DRAFT_OWNER, "classic" as never)).not.toBeNull();
+    expect(loadEditorDraft(DRAFT_OWNER, "classic-4")).not.toBeNull();
   });
 
   // 저장을 마친 편집을 다른 기기가 「이어 편집할 초안」으로 다시 묻지 않게 한다.
@@ -354,7 +388,7 @@ describe("ThemeEditorPage save flow", () => {
     }
   });
 
-  it("adds a local draft when creating a new frame", async () => {
+  it("새 프레임을 저장하면 미리보기를 올리고 목록으로 간다", async () => {
     const { container } = render(<ThemeEditorPage frameId="classic-4" />);
 
     confirmSave(container);
@@ -402,23 +436,11 @@ describe("ThemeEditorPage save flow", () => {
   // F16 — 두 기기 편집은 version 으로 검사한다. 불러온 버전을 보내고, 충돌하면 사용자가 고른다.
   it("불러온 버전으로 수정 저장하고, 다른 기기가 먼저 저장했으면(FRAME-002) 덮어쓸지 묻는다", async () => {
     mockRemoteFrameId = 7;
-    mockGetFrame.mockResolvedValue({
-      frameId: 7,
-      title: "saved",
-      frameType: "CLASSIC",
-      background: { type: "COLOR", value: "111827" },
-      components: [],
-      version: 3,
-    });
-    const conflict = Object.assign(new Error("conflict"), {
-      status: 409,
-      code: "FRAME-002",
-      data: { code: "FRAME-002", status: 409, data: { currentVersion: 5 } },
-    });
-    mockUpdateFrame.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ frameId: 7, version: 6 });
+    mockGetFrame.mockResolvedValue(savedFrame({ version: 3 }));
+    mockUpdateFrame.mockRejectedValueOnce(versionConflict(5)).mockResolvedValueOnce({ frameId: 7, version: 6 });
 
     const { container, findByRole } = render(<ThemeEditorPage frameId="classic-4" />);
-    await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+    await saveReady(container);
     confirmSave(container);
 
     await waitFor(() => expect(mockUpdateFrame).toHaveBeenCalledTimes(1));
@@ -434,23 +456,10 @@ describe("ThemeEditorPage save flow", () => {
   // Codex 리뷰(#524): 페이지를 새로고침하면 메모리 세션(판형·저장본 id)이 사라져 목록으로 튕겼다.
   it("저장본 다시 불러오기는 새로고침 없이 그 자리에서 저장본을 다시 받는다", async () => {
     mockRemoteFrameId = 7;
-    mockGetFrame.mockResolvedValue({
-      frameId: 7,
-      title: "saved",
-      frameType: "CLASSIC",
-      background: { type: "COLOR", value: "111827" },
-      components: [],
-      version: 3,
-    });
-    mockUpdateFrame.mockRejectedValueOnce(
-      Object.assign(new Error("conflict"), {
-        status: 409,
-        code: "FRAME-002",
-        data: { code: "FRAME-002", status: 409, data: { currentVersion: 5 } },
-      }),
-    );
+    mockGetFrame.mockResolvedValue(savedFrame({ version: 3 }));
+    mockUpdateFrame.mockRejectedValueOnce(versionConflict(5));
     const { container, findByRole } = render(<ThemeEditorPage frameId="classic-4" />);
-    await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+    await saveReady(container);
     confirmSave(container);
 
     fireEvent.click(await findByRole("button", { name: "저장본 다시 불러오기" }));
@@ -461,17 +470,10 @@ describe("ThemeEditorPage save flow", () => {
   // Codex 리뷰(#540): 다시 받은 저장본이 곧 새 기준이다 — 안 고쳤으면 이탈 경고가 뜨면 안 된다.
   it("저장본을 다시 불러오면 이탈 경고 기준도 새 저장본으로 바꾼다", async () => {
     mockRemoteFrameId = 7;
-    const saved = { frameId: 7, title: "saved", frameType: "CLASSIC", components: [], version: 3 };
     mockGetFrame
-      .mockResolvedValueOnce({ ...saved, background: { type: "COLOR", value: "111827" } })
-      .mockResolvedValueOnce({ ...saved, background: { type: "COLOR", value: "FF0000" }, version: 5 });
-    mockUpdateFrame.mockRejectedValueOnce(
-      Object.assign(new Error("conflict"), {
-        status: 409,
-        code: "FRAME-002",
-        data: { code: "FRAME-002", status: 409, data: { currentVersion: 5 } },
-      }),
-    );
+      .mockResolvedValueOnce(savedFrame({ version: 3 }))
+      .mockResolvedValueOnce(savedFrame({ background: { type: "COLOR", value: "FF0000" }, version: 5 }));
+    mockUpdateFrame.mockRejectedValueOnce(versionConflict(5));
     // 가짜 스토어도 실제처럼 불러온 배경을 반영하게 한다(편집 지문이 바뀌어야 기준선 문제가 드러난다).
     const before = { background: editorStoreState.background, backgroundColor: editorStoreState.backgroundColor };
     mockImportJson.mockImplementation((json: { background?: MockBackground }) => {
@@ -482,7 +484,7 @@ describe("ThemeEditorPage save flow", () => {
     });
     try {
       const { container, findByRole } = render(<ThemeEditorPage frameId="classic-4" />);
-      await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+      await saveReady(container);
       confirmSave(container);
       fireEvent.click(await findByRole("button", { name: "저장본 다시 불러오기" }));
       await waitFor(() => expect(mockGetFrame).toHaveBeenCalledTimes(2));
@@ -504,29 +506,12 @@ describe("ThemeEditorPage save flow", () => {
   // R5 5절: 저장본 수정도 이 기기에 복구 계층을 둔다. 회선이 끊긴 채 창을 닫아도 남고, 버전이 바뀌면 되살리지 않는다.
   describe("저장본 수정의 로컬 복구", () => {
     const SCOPE = { remoteFrameId: 7, version: 3 };
-    const seedDraft = (saved = SCOPE) =>
-      saveEditorDraft({
-        ownerId: DRAFT_OWNER,
-        saved,
-        frameId: "classic-4",
-        backgroundColor: "abcdef",
-        background: { type: "COLOR", value: "abcdef" },
-        cellCutouts: [false, false, false, false],
-        components: [],
-        now: Date.now(),
-      });
+    const seedSavedDraft = (saved = SCOPE) => seedDraft({ saved });
 
     beforeEach(() => {
       mockRemoteFrameId = 7;
       editorStoreState.past = [];
-      mockGetFrame.mockResolvedValue({
-        frameId: 7,
-        version: 3,
-        title: "saved",
-        frameType: "CLASSIC",
-        background: { type: "COLOR", value: "111827" },
-        components: [],
-      });
+      mockGetFrame.mockResolvedValue(savedFrame({ version: 3 }));
     });
     afterEach(() => {
       editorStoreState.past = [];
@@ -535,27 +520,26 @@ describe("ThemeEditorPage save flow", () => {
 
     // 「다른 기기 꺼를 가지고 있으면 그냥 그걸로 보여주면 되지」(2026-11-15) — 남은 편집은 묻지 않고 되살린다.
     it("남은 편집이 있으면 묻지 않고 되살린다", async () => {
-      await seedDraft();
+      await seedSavedDraft();
       render(<ThemeEditorPage frameId="classic-4" />);
       await waitFor(() => expect(editorStoreState.hydrateDraft).toHaveBeenCalledTimes(1));
       expect(editorStoreState.hydrateDraft.mock.calls[0][0]).toMatchObject({ backgroundColor: "abcdef" });
-      expect(screen.queryByRole("region", { name: "이 기기의 저장 안 한 편집" })).not.toBeInTheDocument();
     });
 
     it("서버 초안 찾기가 끝나기 전에는 되살리지 않는다 — 더 새로운 다른 기기 초안과 엇갈린다", async () => {
       mockServerDraftState.settled = false;
-      await seedDraft();
+      await seedSavedDraft();
       const { container } = render(<ThemeEditorPage frameId="classic-4" />);
-      await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+      await saveReady(container);
       expect(editorStoreState.hydrateDraft).not.toHaveBeenCalled();
     });
 
     // Codex 리뷰 #604 — 찾기가 끝난 뒤 늦게 되살리면 그사이 한 편집과 되돌리기 이력이 사라졌다.
     it("서버 초안을 찾는 사이 고치기 시작했으면 남은 편집으로 덮지 않는다", async () => {
       mockServerDraftState.settled = false;
-      await seedDraft();
+      await seedSavedDraft();
       const { container, rerender } = render(<ThemeEditorPage frameId="classic-4" />);
-      await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+      await saveReady(container);
 
       editorStoreState.past = [{}];
       mockServerDraftState.settled = true;
@@ -574,16 +558,7 @@ describe("ThemeEditorPage save flow", () => {
         key === "uploads/users/u1/bg.png" ? new Promise((resolve) => (resolveUrl = resolve)) : Promise.resolve(null),
       );
       try {
-        await saveEditorDraft({
-          ownerId: DRAFT_OWNER,
-          saved: SCOPE,
-          frameId: "classic-4",
-          backgroundColor: "abcdef",
-          background: { type: "IMAGE", key: "uploads/users/u1/bg.png" },
-          cellCutouts: [false, false, false, false],
-          components: [],
-          now: Date.now(),
-        });
+        await seedDraft({ saved: SCOPE, background: { type: "IMAGE", key: "uploads/users/u1/bg.png" } });
         const { unmount } = render(<ThemeEditorPage frameId="classic-4" />);
         await waitFor(() => expect(getImageUrlByKey).toHaveBeenCalledWith("uploads/users/u1/bg.png"));
         unmount();
@@ -598,7 +573,7 @@ describe("ThemeEditorPage save flow", () => {
 
     it("다른 기기의 더 새로운 초안으로 열었으면 이 기기의 더 오래된 편집은 버린다", async () => {
       mockServerDraftState.restored = true;
-      await seedDraft();
+      await seedSavedDraft();
       render(<ThemeEditorPage frameId="classic-4" />);
       await waitFor(() => expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).toBeNull());
       expect(editorStoreState.hydrateDraft).not.toHaveBeenCalled();
@@ -606,19 +581,19 @@ describe("ThemeEditorPage save flow", () => {
 
     // 되살리면 이력이 비워진다. 그 뒤 이력이 다시 비었다는 것은 저장본이 아니라 되살린 편집으로 돌아왔다는 뜻이다.
     it("되살린 편집 위에서 고쳤다 되돌려도 복구본을 지우지 않는다", async () => {
-      await seedDraft();
+      await seedSavedDraft();
       render(<ThemeEditorPage frameId="classic-4" />);
       await waitFor(() => expect(editorStoreState.hydrateDraft).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(storeListeners.size).toBeGreaterThan(0));
 
       // 한 번 고쳐 자동 저장이 돈 뒤
       editorStoreState.past = [{}];
-      storeListeners.forEach((listener) => listener());
+      notifyStore();
       await new Promise((resolve) => setTimeout(resolve, 1200));
 
       // 그 수정만 되돌린다.
       editorStoreState.past = [];
-      storeListeners.forEach((listener) => listener());
+      notifyStore();
       await new Promise((resolve) => setTimeout(resolve, 1200));
 
       expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).not.toBeNull();
@@ -626,57 +601,53 @@ describe("ThemeEditorPage save flow", () => {
 
     it("되살리지 않고 고쳤다 되돌리면 저장본으로 돌아온 것이라 복구본을 지운다", async () => {
       const { container } = render(<ThemeEditorPage frameId="classic-4" />);
-      await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+      await saveReady(container);
       await waitFor(() => expect(storeListeners.size).toBeGreaterThan(0));
 
       editorStoreState.past = [{}];
-      storeListeners.forEach((listener) => listener());
+      notifyStore();
       await waitFor(() => expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).not.toBeNull(), { timeout: 3000 });
 
       editorStoreState.past = [];
-      storeListeners.forEach((listener) => listener());
+      notifyStore();
       await waitFor(() => expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).toBeNull(), { timeout: 3000 });
     });
 
-    it("다른 기기가 먼저 저장해 버전이 바뀌었으면 묻지 않는다", async () => {
-      await seedDraft({ remoteFrameId: 7, version: 2 });
+    it("다른 기기가 먼저 저장해 버전이 바뀌었으면 옛 편집을 되살리지 않는다", async () => {
+      await seedSavedDraft({ remoteFrameId: 7, version: 2 });
       const { container } = render(<ThemeEditorPage frameId="classic-4" />);
-      await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
-      expect(screen.queryByRole("region", { name: "이 기기의 저장 안 한 편집" })).not.toBeInTheDocument();
+      await saveReady(container);
+      // 되살린다면 저장본을 불러온 직후다(위 「남은 편집이 있으면」과 같은 길). 그 뒤까지 기다려 본다.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(editorStoreState.hydrateDraft).not.toHaveBeenCalled();
     });
 
     it("손댄 뒤에만 자동 저장하고, 저장하면 지운다", async () => {
       const { container } = render(<ThemeEditorPage frameId="classic-4" />);
-      await waitFor(() => expect(getPrimarySaveButton(container)).not.toBeDisabled());
+      await saveReady(container);
       await waitFor(() => expect(storeListeners.size).toBeGreaterThan(0));
 
       // 불러오기와 배경 주소 주입도 스토어를 바꾼다. 손댄 것이 없으면 쓰지 않는다.
-      storeListeners.forEach((listener) => listener());
+      notifyStore();
       await new Promise((resolve) => setTimeout(resolve, 1200));
       expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).toBeNull();
 
       editorStoreState.past = [{}];
-      storeListeners.forEach((listener) => listener());
+      notifyStore();
       await waitFor(() => expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).not.toBeNull(), { timeout: 3000 });
 
       confirmSave(container);
-      await waitFor(() => expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object)));
+      await savedOnce();
       await waitFor(() => expect(loadEditorDraft(DRAFT_OWNER, "classic-4", SCOPE)).toBeNull());
     });
   });
 
-  it("updates a remote frame without touching local drafts", async () => {
+  it("저장본을 고쳐 저장해도 새 프레임 초안은 건드리지 않는다", async () => {
     mockRemoteFrameId = 7;
     // 같은 판형으로 만들던 새 프레임 초안. 저장본을 고쳐 저장해도 남아야 한다.
-    await saveEditorDraft({
-      ownerId: DRAFT_OWNER,
-      frameId: "classic-4",
-      backgroundColor: "123456",
-      background: { type: "COLOR", value: "123456" },
-      cellCutouts: [false, false, false, false],
-      components: [],
-      now: Date.now(),
-    });
+    await seedDraft();
 
     const { container } = render(<ThemeEditorPage frameId="classic-4" />);
 
@@ -740,22 +711,17 @@ describe("ThemeEditorPage save flow", () => {
     displayName: "harucut",
   };
 
-  async function renderLoadedEditor() {
-    const view = render(<ThemeEditorPage frameId="classic-4" />);
-    await waitFor(() => {
-      expect(mockGetFrame).toHaveBeenCalledWith(7);
-      expect(getPrimarySaveButton(view.container)).not.toBeDisabled();
-    });
-    return view;
-  }
-
-  it("합성 결과가 달라지면 멱등키와 결과를 버린다", async () => {
-    mockRemoteFrameId = 7;
+  /** 7번 프레임으로 찍어 완성본까지 받은 촬영 세션. */
+  const seedShootSession = () =>
     useShootSession.setState({
       remoteFrameId: 7,
       composeIdempotency: STALE_IDEMPOTENCY,
       imageResult: IMAGE_RESULT,
     });
+
+  it("합성 결과가 달라지면 멱등키와 결과를 버린다", async () => {
+    mockRemoteFrameId = 7;
+    seedShootSession();
 
     const view = await renderLoadedEditor();
     // 사용자가 배경색을 바꿨다 → 저장으로 나가는 내용이 달라진다.
@@ -765,9 +731,7 @@ describe("ThemeEditorPage save flow", () => {
     });
     confirmSave(view.container);
 
-    await waitFor(() => {
-      expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
-    });
+    await savedOnce();
     await waitFor(() => {
       expect(useShootSession.getState().composeIdempotency).toBeNull();
       expect(useShootSession.getState().imageResult).toBeNull();
@@ -783,19 +747,13 @@ describe("ThemeEditorPage save flow", () => {
   */
   it("그림이 그대로인 저장은 멱등키와 결과를 남겨 둔다", async () => {
     mockRemoteFrameId = 7;
-    useShootSession.setState({
-      remoteFrameId: 7,
-      composeIdempotency: STALE_IDEMPOTENCY,
-      imageResult: IMAGE_RESULT,
-    });
+    seedShootSession();
 
     const view = await renderLoadedEditor();
     // 캔버스는 그대로 두고 저장만 한다(대화상자에서 이름만 고친 경우와 같다).
     confirmSave(view.container);
 
-    await waitFor(() => {
-      expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
-    });
+    await savedOnce();
     expect(useShootSession.getState().composeIdempotency).toEqual(STALE_IDEMPOTENCY);
     expect(useShootSession.getState().imageResult).toEqual(IMAGE_RESULT);
   });
@@ -809,11 +767,7 @@ describe("ThemeEditorPage save flow", () => {
   */
   it("편집기 상태만 바뀌고 출력이 같으면 버리지 않는다", async () => {
     mockRemoteFrameId = 7;
-    useShootSession.setState({
-      remoteFrameId: 7,
-      composeIdempotency: STALE_IDEMPOTENCY,
-      imageResult: IMAGE_RESULT,
-    });
+    seedShootSession();
 
     const view = await renderLoadedEditor();
     // 레이어를 잠갔다 → 편집기 지문은 달라지지만 `exportJson()` 결과는 그대로다.
@@ -821,9 +775,7 @@ describe("ThemeEditorPage save flow", () => {
     view.rerender(<ThemeEditorPage frameId="classic-4" />);
     confirmSave(view.container);
 
-    await waitFor(() => {
-      expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
-    });
+    await savedOnce();
     expect(useShootSession.getState().composeIdempotency).toEqual(STALE_IDEMPOTENCY);
     expect(useShootSession.getState().imageResult).toEqual(IMAGE_RESULT);
   });
@@ -837,11 +789,7 @@ describe("ThemeEditorPage save flow", () => {
   */
   it("저장 대기 중에 끝난 변경도 판정에 들어간다", async () => {
     mockRemoteFrameId = 7;
-    useShootSession.setState({
-      remoteFrameId: 7,
-      composeIdempotency: STALE_IDEMPOTENCY,
-      imageResult: IMAGE_RESULT,
-    });
+    seedShootSession();
 
     const view = await renderLoadedEditor();
     // 클릭 시점에는 편집기 상태가 그대로고, finalize 가 끝난 뒤에야 source 가 바뀐다.
@@ -853,9 +801,7 @@ describe("ThemeEditorPage save flow", () => {
     });
     confirmSave(view.container);
 
-    await waitFor(() => {
-      expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
-    });
+    await savedOnce();
     await waitFor(() => {
       expect(useShootSession.getState().composeIdempotency).toBeNull();
     });
@@ -871,11 +817,7 @@ describe("ThemeEditorPage save flow", () => {
   */
   it("빈 TEXT 레이어만 늘어난 저장은 멱등키와 결과를 남겨 둔다", async () => {
     mockRemoteFrameId = 7;
-    useShootSession.setState({
-      remoteFrameId: 7,
-      composeIdempotency: STALE_IDEMPOTENCY,
-      imageResult: IMAGE_RESULT,
-    });
+    seedShootSession();
 
     const view = await renderLoadedEditor();
     // 글자를 지운 TEXT 를 하나 올렸다 → 요청 본문에서는 빠진다.
@@ -885,9 +827,7 @@ describe("ThemeEditorPage save flow", () => {
     });
     confirmSave(view.container);
 
-    await waitFor(() => {
-      expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
-    });
+    await savedOnce();
     expect(useShootSession.getState().composeIdempotency).toEqual(STALE_IDEMPOTENCY);
     expect(useShootSession.getState().imageResult).toEqual(IMAGE_RESULT);
   });
@@ -906,13 +846,11 @@ describe("ThemeEditorPage save flow", () => {
     });
     confirmSave(view.container);
 
-    await waitFor(() => {
-      expect(mockUpdateFrame).toHaveBeenCalledWith(7, expect.any(Object));
-    });
+    await savedOnce();
     expect(useShootSession.getState().composeIdempotency).toEqual(STALE_IDEMPOTENCY);
   });
 
-  it("blocks remote frame save when the initial load fails", async () => {
+  it("처음 불러오기가 실패하면 저장을 막는다", async () => {
     mockRemoteFrameId = 7;
     mockGetFrame.mockRejectedValueOnce(new Error("load failed"));
 
@@ -930,7 +868,7 @@ describe("ThemeEditorPage save flow", () => {
     expect(mockCreateFrame).not.toHaveBeenCalled();
   });
 
-  it("shows the plan limit message when frame creation is rejected with SUBS-003", async () => {
+  it("만들기가 SUBS-003 으로 거절되면 요금제 한도 안내를 보여 준다", async () => {
     mockCreateFrame.mockRejectedValueOnce({
       status: 403,
       data: {
@@ -1021,14 +959,6 @@ describe("ThemeEditorPage save flow", () => {
 });
 
 describe("ThemeEditorPage 되돌리기 단축키", () => {
-  beforeEach(() => {
-    mockUsage.mockResolvedValue({ frameRetentionUnlimited: false, frameRetentionLimit: 3, frameRetentionRemainingCount: 3 });
-    jest.clearAllMocks();
-    mockUserInfo.mockResolvedValue({ id: DRAFT_OWNER });
-    clearEditorDraft();
-    mockRemoteFrameId = null;
-  });
-
   it.each([
     ["Ctrl+Z", { key: "z", ctrlKey: true }, "undo"],
     ["⌘+Z", { key: "z", metaKey: true }, "undo"],
@@ -1054,11 +984,6 @@ describe("ThemeEditorPage 되돌리기 단축키", () => {
 
 describe("ThemeEditorPage 초안 복원과 계정", () => {
   beforeEach(() => {
-    mockUsage.mockResolvedValue({ frameRetentionUnlimited: false, frameRetentionLimit: 3, frameRetentionRemainingCount: 3 });
-    jest.clearAllMocks();
-    mockUserInfo.mockResolvedValue({ id: DRAFT_OWNER });
-    clearEditorDraft();
-    mockRemoteFrameId = null;
     editorStoreState.components = [];
     editorStoreState.background = { type: "COLOR", value: "111827" };
     editorStoreState.past = [];
@@ -1069,18 +994,6 @@ describe("ThemeEditorPage 초안 복원과 계정", () => {
     jest.useRealTimers();
   });
 
-  async function stashDraft(ownerId: string) {
-    await saveEditorDraft({
-      ownerId,
-      frameId: "classic-4",
-      backgroundColor: "123456",
-      background: { type: "COLOR", value: "123456" },
-      cellCutouts: [false, false, false, false],
-      components: [],
-      now: Date.now(),
-    });
-  }
-
   // 계정 조회가 끝나기 전에 배경색만 바꾼 경우다 — 자동 저장 구독은 아직 그 변경을 못 봤다.
   it("계정을 알기 전에 한 편집도 초안에 남긴다", async () => {
     jest.useFakeTimers();
@@ -1090,11 +1003,11 @@ describe("ThemeEditorPage 초안 복원과 계정", () => {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1200);
     });
-    expect(loadEditorDraft(DRAFT_OWNER, "classic" as never)).not.toBeNull();
+    expect(loadEditorDraft(DRAFT_OWNER, "classic-4")).not.toBeNull();
   });
 
   it("계정을 알기 전에 편집을 시작했으면 예전 초안으로 덮지 않는다", async () => {
-    await stashDraft(DRAFT_OWNER);
+    await seedDraft();
     editorStoreState.past = [{}];
     render(<ThemeEditorPage frameId="classic-4" />);
     await waitFor(() => expect(mockUserInfo).toHaveBeenCalled());
@@ -1103,14 +1016,14 @@ describe("ThemeEditorPage 초안 복원과 계정", () => {
   });
 
   it("내 계정의 초안을 복원한다", async () => {
-    await stashDraft(DRAFT_OWNER);
+    await seedDraft();
     render(<ThemeEditorPage frameId="classic-4" />);
     await waitFor(() => expect(editorStoreState.hydrateDraft).toHaveBeenCalledTimes(1));
   });
 
   // 공용 기기에서 앞 사람이 로그아웃하지 않고 떠난 경우다.
   it("다른 계정의 초안은 복원하지 않는다", async () => {
-    await stashDraft("someone-else");
+    await seedDraft({ ownerId: "someone-else" });
     render(<ThemeEditorPage frameId="classic-4" />);
     await waitFor(() => expect(mockUserInfo).toHaveBeenCalled());
     await act(async () => {});
@@ -1118,7 +1031,7 @@ describe("ThemeEditorPage 초안 복원과 계정", () => {
   });
 
   it("계정을 알 수 없으면 복원하지 않는다", async () => {
-    await stashDraft(DRAFT_OWNER);
+    await seedDraft();
     mockUserInfo.mockRejectedValue(new Error("network"));
     render(<ThemeEditorPage frameId="classic-4" />);
     await waitFor(() => expect(mockUserInfo).toHaveBeenCalled());
@@ -1129,11 +1042,6 @@ describe("ThemeEditorPage 초안 복원과 계정", () => {
 
 describe("ThemeEditorPage 방향키 이동", () => {
   beforeEach(() => {
-    mockUsage.mockResolvedValue({ frameRetentionUnlimited: false, frameRetentionLimit: 3, frameRetentionRemainingCount: 3 });
-    jest.clearAllMocks();
-    mockUserInfo.mockResolvedValue({ id: DRAFT_OWNER });
-    clearEditorDraft();
-    mockRemoteFrameId = null;
     editorStoreState.activeId = "layer-1";
   });
 
@@ -1183,11 +1091,6 @@ describe("ThemeEditorPage 방향키 이동", () => {
 
 describe("ThemeEditorPage 모바일 도구 시트", () => {
   beforeEach(() => {
-    mockUsage.mockResolvedValue({ frameRetentionUnlimited: false, frameRetentionLimit: 3, frameRetentionRemainingCount: 3 });
-    jest.clearAllMocks();
-    mockUserInfo.mockResolvedValue({ id: DRAFT_OWNER });
-    clearEditorDraft();
-    mockRemoteFrameId = null;
     editorStoreState.activeId = null;
   });
 

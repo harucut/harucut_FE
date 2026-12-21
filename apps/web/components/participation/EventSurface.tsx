@@ -17,7 +17,7 @@ import {
 const EventThemeContext = createContext<ResolvedPageTheme | null>(null);
 
 /** 상태바·주소창 색. 화면을 떠나면 원래 값으로 돌려놓는다. 개인 테마 설정은 건드리지 않는다. */
-export function useMetaThemeColor(color?: string | null) {
+function useMetaThemeColor(color?: string | null) {
   useEffect(() => {
     if (!color) return;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -110,6 +110,16 @@ export function EventLogo({ className = "h-10 w-auto max-w-[60%] self-start obje
   if (!url) return null;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={url} alt="행사 로고" referrerPolicy="no-referrer" className={className} />;
+}
+
+/** 휴대폰 화면의 작은 머리줄 — 할 일이 주인공인 단계에서 로고와 행사 이름을 한 줄로 둔다. 미리보기도 같은 것을 쓴다. */
+export function EventCompactHeader({ name }: { name: string }) {
+  return (
+    <header className="flex min-h-9 items-center gap-2.5">
+      <EventLogo className="h-7 w-auto max-w-[40%] shrink-0 object-contain" />
+      <h1 className="min-w-0 truncate text-[15px] font-bold">{name}</h1>
+    </header>
+  );
 }
 
 const BUTTON_TONE = {

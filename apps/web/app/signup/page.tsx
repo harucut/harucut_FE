@@ -187,15 +187,15 @@ function SignupPageContent() {
       //
       // 보관에 실패해도 가입은 그대로 진행한다 — 필수 약관은 어차피 재동의 화면이 다시 받고,
       // 여기서 막으면 사용자는 이유도 모른 채 가입이 안 되는 화면을 만난다.
-      if (activeTerms.fromServer) {
-        setPendingTermsConsent(
-          activeTerms.items.map((item) => ({
-            code: item.code,
-            agreed: Boolean(consents[item.code]),
-          })),
-          signupEmail,
-        );
-      }
+      //
+      // 여기까지 왔으면 활성 약관은 서버에서 받은 것이다 — 못 받았으면 위에서 이미 돌려보냈다.
+      setPendingTermsConsent(
+        activeTerms.items.map((item) => ({
+          code: item.code,
+          agreed: Boolean(consents[item.code]),
+        })),
+        signupEmail,
+      );
 
       // 보관한 동의는 들어간 화면에서 TermsConsentBridge 가 기록한다(로그인 화면을 거칠 때와 같다).
       if (await signInRightAfterSignup(signupEmail, password)) return;

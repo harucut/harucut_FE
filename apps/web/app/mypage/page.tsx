@@ -18,9 +18,9 @@ import {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Camera, ChevronRight, LogOut, PencilLine } from "lucide-react";
-import { parseServerDateTime, subscriptionManageHint } from "@harucut/shared";
-import { COMPANY } from "@harucut/shared";
+import { COMPANY, parseServerDateTime, subscriptionManageHint } from "@harucut/shared";
 import { BlockedAccountPanel } from "@/components/mypage/BlockedAccountPanel";
+import { PolicyLinks } from "@/components/mypage/PolicyLinks";
 import { PasswordChangeDialog } from "@/components/mypage/PasswordChangeDialog";
 import { SingleFieldDialog } from "@/components/ui/SingleFieldDialog";
 import {
@@ -37,13 +37,12 @@ import { ColorThemePreferencePanel } from "@/components/theme/ColorThemePreferen
 import { isNativeShell } from "@/lib/nativeBridge";
 import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { getPlanDisplayName } from "@/constants/plans";
-import { UploadValidationError } from "@/lib/presignedUploadApi";
+import { SUPPORTED_IMAGE_ACCEPT, UploadValidationError } from "@/lib/presignedUploadApi";
 import { resolvePlanInfo } from "@/constants/planLimits";
 import type { Subscription, SubscriptionUsage } from "@/lib/api-types";
 import { clientApi, reissueAccessToken } from "@/lib/clientApi";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { uploadProfileImage } from "@/lib/profileImageApi";
-import { SUPPORTED_IMAGE_ACCEPT } from "@/lib/presignedUploadApi";
 import {
   getMyUserInfo,
   getMySubscription,
@@ -91,12 +90,6 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
  */
 // 요금제를 숨긴 동안(PRICING_VISIBLE)은 요금제 칸을 통째로 뺀다. 쿠폰은 2026-12-04 기능째 지웠다.
 const SECTIONS: SectionId[] = PRICING_VISIBLE ? ["plan", "notif", "frames", "pref"] : ["notif", "frames", "pref"];
-
-/** MY 아래의 약관·정책 줄. 법무 화면(app/terms, app/privacy)을 연다. */
-const POLICY_LINKS = [
-  { href: "/terms", label: "서비스 이용약관" },
-  { href: "/privacy", label: "개인정보처리방침" },
-] as const;
 
 const subscribeNever = () => () => {};
 
@@ -153,6 +146,12 @@ export default function MyPage() {
    */
   const [openMobile, setOpenMobile] = useState<SectionId | null>(null);
 
+  /**
+   * 내 정보를 읽는다. 프로필 이미지처럼 서버가 값을 다시 내려주는 변경 뒤에도 이것을 그대로 부른다.
+   *
+   * `loading` 을 다시 켜지 않는다. 켜면 화면 전체가 스켈레톤으로 돌아갔다 오는데,
+   * 사용자는 아바타 한 장을 바꿨을 뿐이고 그 사이 페이지가 통째로 깜빡인다.
+   */
   const loadUser = async () => {
     try {
       const nextUser = await getMyUserInfo();
@@ -166,16 +165,6 @@ export default function MyPage() {
     } finally {
       setLoading(false);
     }
-  };
-
-  /**
-   * 프로필 이미지처럼 서버가 값을 다시 내려주는 변경 뒤에 쓴다.
-   *
-   * `loading` 을 다시 켜지 않는다. 켜면 화면 전체가 스켈레톤으로 돌아갔다 오는데,
-   * 사용자는 아바타 한 장을 바꿨을 뿐이고 그 사이 페이지가 통째로 깜빡인다.
-   */
-  const refreshUser = async () => {
-    await loadUser();
   };
 
   // 프록시는 토큰의 상태만 본다. 정지가 풀린 뒤에도 옛 토큰을 들고 있으면 access 가 끝날 때까지 계속 여기로 돌려보내므로,
@@ -319,7 +308,7 @@ export default function MyPage() {
 
     try {
       await uploadProfileImage(file);
-      await refreshUser();
+      await loadUser();
       setNotice({ kind: "ok", text: "프로필 이미지를 바꿨어요." });
     } catch (error) {
       console.error(error);
@@ -658,7 +647,7 @@ export default function MyPage() {
       <StoreRestoreButton
         onDone={(next) => {
           setSubscription(next);
-          void refreshUser().catch(() => undefined);
+          void loadUser().catch(() => undefined);
         }}
       />
 
@@ -706,23 +695,6 @@ export default function MyPage() {
       <span className="min-w-0 flex-1 text-[15px] font-bold">약관 및 정책</span>
       <ChevronRight aria-hidden className="h-4.5 w-4.5 shrink-0 text-(--hc-muted)" />
     </Link>
-  );
-
-  const policyLinks = (
-    <nav aria-label="약관 및 정책" className="hc-surface-card overflow-hidden rounded-[20px] border">
-      {POLICY_LINKS.map(({ href, label }, index) => (
-        <Link
-          key={href}
-          href={href}
-          className={`flex min-h-14 items-center gap-3.5 px-5 py-3.5 transition hover:bg-(--hc-surface-soft) ${
-            index > 0 ? "border-t border-(--hc-border-subtle)" : ""
-          }`}
-        >
-          <span className="min-w-0 flex-1 text-[15px] font-bold">{label}</span>
-          <ChevronRight aria-hidden className="h-4.5 w-4.5 shrink-0 text-(--hc-muted)" />
-        </Link>
-      ))}
-    </nav>
   );
 
   const logoutAndExit = (
@@ -813,7 +785,7 @@ export default function MyPage() {
         ) : blocked ? (
           <>
             <BlockedAccountPanel user={user} />
-            <div className="mt-5">{policyLinks}</div>
+            <div className="mt-5"><PolicyLinks label="약관 및 정책" /></div>
             <div className="mt-5">{logoutAndExit}</div>
           </>
         ) : (

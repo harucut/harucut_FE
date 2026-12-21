@@ -42,6 +42,7 @@ import { dataUrlToFile } from "@/lib/themeEditorDraft";
 import {
   EventActionBar,
   EventButton,
+  EventCompactHeader,
   EventContact,
   EventLogo,
   EventSurface,
@@ -111,12 +112,6 @@ export function sortedFrames(event: PublicEvent): EventFrameRef[] {
 function defaultFrameOf(event: PublicEvent) {
   const list = sortedFrames(event);
   return list.find((f) => f.isDefault) ?? list[0] ?? null;
-}
-
-export function slotAspectOf(frame: EventFrameRef | null) {
-  const layout = FRAME_LAYOUTS[frameIdFromFrameType(frame?.layoutType ?? "CLASSIC")];
-  const slot = layout.slots[0];
-  return slot.width / slot.height;
 }
 
 /** 홈의 「만드는 중」 사진을 다시 묻는 간격과 횟수(5초 × 24 = 2분). */
@@ -420,10 +415,7 @@ export function EventParticipation({ slug, initialEvent = null }: { slug: string
         {heroStep ? (
           <EventLogo />
         ) : (
-          <header className="flex min-h-9 items-center gap-2.5">
-            <EventLogo className="h-7 w-auto max-w-[40%] shrink-0 object-contain" />
-            <h1 className="min-w-0 truncate text-[15px] font-bold">{eventName}</h1>
-          </header>
+          <EventCompactHeader name={eventName} />
         )}
 
         {step.kind === "loading" ? (
@@ -505,7 +497,6 @@ export function EventParticipation({ slug, initialEvent = null }: { slug: string
                 void loadResults(session.token, event.eventId);
               }
             }}
-            leaveLabel="뒤로"
             onSessionEnded={() => resetSession(event.eventId)}
             onRunOpened={(run) => {
               // 받아 둔 행사보다 새 판으로 회차가 열렸다. 테마·프레임을 맞춘다.

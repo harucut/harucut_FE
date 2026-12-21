@@ -4,6 +4,7 @@ import { BadgeCheck, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AuthField } from "@/components/auth/AuthField";
 import { EMAIL_FIELD } from "@/components/auth/authFields";
+import { EMAIL_CODE_EXPIRED_MESSAGE } from "@/components/auth/useEmailCodeChallenge";
 import { Sentences } from "@/components/ui/Sentences";
 
 type Props = {
@@ -17,7 +18,6 @@ type Props = {
   isVerifying: boolean;
   isVerified: boolean;
   codeExpiresAt?: number | null;
-  /** 인증을 마친 상태가 서버에서 만료되는 시각. 이 값이 있으면 인증 뒤에도 남은 시간을 보여 준다. */
   emailError?: string | null;
   codeError?: string | null;
   onSend: (email: string) => Promise<boolean>;
@@ -134,7 +134,7 @@ export function EmailCodeSection({
                   }`}
                 >
                   <Sentences text={isExpired
-                    ? "인증 시간이 만료되었어요. 코드를 다시 보내 주세요."
+                    ? EMAIL_CODE_EXPIRED_MESSAGE
                     : "인증 코드가 전송되었어요. 5분 안에 입력해 주세요."} />
                 </p>
                 {!isExpired ? (
