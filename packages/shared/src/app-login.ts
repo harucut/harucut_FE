@@ -9,7 +9,7 @@
  * PKCE: 셸이 verifier 를 만들고 challenge(S256)만 시작 주소에 싣는다. 다른 앱이 `harucut://` 를 가로채
  * 코드를 훔쳐도 verifier 없이는 교환하지 못한다.
  *
- * 판정 규칙은 여기 둔다 — 모바일에는 테스트 러너가 없어 웹 jest(apps/web/lib/appLogin.test.ts)로 지킨다.
+ * 판정 규칙은 여기 둔다 — 모바일에는 테스트 러너가 없어 웹 jest(packages/shared/src/app-login.test.ts)로 지킨다.
  */
 
 /** 백엔드가 돌려보내는 앱 콜백. 고정 스킴 하나뿐이다(열린 redirect 없음). */

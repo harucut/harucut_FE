@@ -22,7 +22,7 @@ function sectionText(doc: typeof TERMS_OF_SERVICE, headingPrefix: string) {
 }
 
 /** 갤러리 불러오기를 가리키는 표현 중 하나라도 있으면 고지된 것으로 본다. */
-const GALLERY_TERMS = ['갤러리', '업로드', '불러', '불러온', '불러오기'];
+const GALLERY_TERMS = ['갤러리', '업로드', '불러'];
 
 function mentionsGallery(text: string) {
   return GALLERY_TERMS.some((term) => text.includes(term));
