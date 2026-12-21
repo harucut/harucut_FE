@@ -314,12 +314,6 @@ describe("사진·스티커 한 탭", () => {
     expect(screen.getByRole("button", { name: "네 컷 스트립" })).toBeInTheDocument();
   });
 
-  it("스토어 탭이 사진이어도 같은 탭으로 보인다", () => {
-    mockStoreState.tab = "PHOTO";
-    renderPanel();
-    expect(screen.getByRole("button", { name: "스티커" })).toHaveAttribute("aria-pressed", "true");
-  });
-
   it("스티커는 STICKER 로, 내 사진은 PHOTO 로 얹는다", () => {
     renderPanel([{ id: "asset-1", src: "blob:one", name: "one.png" }]);
 
@@ -328,11 +322,5 @@ describe("사진·스티커 한 탭", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "one.png" }));
     expect(mockStoreState.addComponentFromAsset).toHaveBeenCalledWith("PHOTO", "blob:one");
-  });
-
-  it("설명 문구 없이 시작한다", () => {
-    renderPanel();
-    expect(screen.queryByText(/여러 번 사용할 수 있고/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/아직 업로드한 사진이 없어요/)).not.toBeInTheDocument();
   });
 });

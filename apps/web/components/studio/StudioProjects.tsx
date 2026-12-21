@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { StudioBrandDefaults } from "@/components/studio/StudioBrandDefaults";
 import { StudioProjectMembers } from "@/components/studio/StudioProjectMembers";
+import { useBusyRun } from "@/components/studio/studioShared";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   createProject,
@@ -23,9 +24,8 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [workspaceDefaults, setWorkspaceDefaults] = useState<BrandDefaults | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, notice, run } = useBusyRun();
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ projectId: string; name: string } | null>(null);
 
@@ -47,18 +47,6 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
 
   const replace = (updated: Project) =>
     setProjects((prev) => (prev ?? []).map((p) => (p.projectId === updated.projectId ? updated : p)));
-
-  const run = async (key: string, action: () => Promise<void>, fallback: string) => {
-    setBusy(key);
-    setNotice(null);
-    try {
-      await action();
-    } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, fallback));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   if (error) {
     return (

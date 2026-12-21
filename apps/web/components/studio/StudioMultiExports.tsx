@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { EXPORT_POLL_MS, STATUS_LABEL, formatSize, openWithoutReferrer } from "@/components/studio/StudioPhotoExports";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ExportList, ExportLoadError, openWithoutReferrer, useExportList } from "@/components/studio/exportShared";
+import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   MAX_EXPORT_EVENTS,
@@ -17,10 +18,8 @@ import { listProjects, type Project } from "@/lib/studio/projectsApi";
 import type { StudioEvent } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
 
-/** 「공간 전체」는 빈 문자열, 프로젝트는 그 id. */
-type ScopeKey = string;
-
-function scopeOf(workspaceId: string, key: ScopeKey): MultiExportScope {
+/** 범위 키 — 「공간 전체」는 빈 문자열, 프로젝트는 그 id. */
+function scopeOf(workspaceId: string, key: string): MultiExportScope {
   return key ? { kind: "project", projectId: key } : { kind: "workspace", workspaceId };
 }
 
@@ -43,14 +42,10 @@ export function StudioMultiExports({
   // 프로젝트 목록을 못 받은 것과 맡은 프로젝트가 없는 것은 다르다(Codex #558) — 못 받았으면 다시 받을 수 있게 둔다.
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [projectsAttempt, setProjectsAttempt] = useState(0);
-  const [scopeKey, setScopeKey] = useState<ScopeKey | null>(canUseWorkspace ? "" : null);
+  const [scopeKey, setScopeKey] = useState<string | null>(canUseWorkspace ? "" : null);
   const [picked, setPicked] = useState<string[]>([]);
-  const [exports, setExports] = useState<MultiPhotoExport[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  // 목록 요청의 세대 — 범위를 바꾸거나 묶음을 만든 뒤, 그 전에 시작한 목록 응답이 덮지 않게.
-  const listGenerationRef = useRef(0);
+  const [notice, setNotice] = useState<KindNoticeValue | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,56 +69,22 @@ export function StudioMultiExports({
   // 사용자가 마지막으로 고른 범위. 만들기 응답이 왔을 때 요청을 보낸 범위와 다르면 그 응답은 버린다(Codex #558).
   const scopeRef = useRef(scopeKey);
 
-  const load = useCallback(async () => {
-    if (scopeKey === null) return;
-    const generation = ++listGenerationRef.current;
-    try {
-      const list = await listMultiExports(scopeOf(workspaceId, scopeKey));
-      if (generation !== listGenerationRef.current) return;
-      setExports(list);
-      setLoadError(null);
-    } catch (cause) {
-      if (generation !== listGenerationRef.current) return;
-      setLoadError(getUserFacingApiErrorMessage(cause, "묶음 목록을 불러오지 못했어요."));
-    }
-  }, [workspaceId, scopeKey]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 범위가 정해지면 원격 조회
-    void load();
-  }, [load]);
-
-  const working = (exports ?? []).some((e) => e.status === "PENDING" || e.status === "RUNNING");
-  // 앞 조회가 끝난 뒤에 다음 조회를 예약한다(행사 묶음과 같은 이유 — Codex #543).
-  useEffect(() => {
-    if (!working) return;
-    let cancelled = false;
-    let timer: number | undefined;
-    const tick = async () => {
-      await load();
-      if (!cancelled) timer = window.setTimeout(() => void tick(), EXPORT_POLL_MS);
-    };
-    timer = window.setTimeout(() => void tick(), EXPORT_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [working, load]);
+  const { exports, loadError, load, prepend, reset } = useExportList(
+    useMemo(
+      () => (scopeKey === null ? null : () => listMultiExports(scopeOf(workspaceId, scopeKey))),
+      [workspaceId, scopeKey],
+    ),
+  );
 
   const projectsRetry = projectsError ? (
-    <div role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-(--hc-danger)">
-      {projectsError}
-      <button
-        type="button"
-        onClick={() => {
-          setProjectsError(null);
-          setProjectsAttempt((n) => n + 1);
-        }}
-        className="h-11 rounded-full border border-(--hc-border) px-4 font-semibold text-(--hc-text)"
-      >
-        다시 불러오기
-      </button>
-    </div>
+    <ExportLoadError
+      message={projectsError}
+      label="다시 불러오기"
+      onRetry={() => {
+        setProjectsError(null);
+        setProjectsAttempt((n) => n + 1);
+      }}
+    />
   ) : null;
 
   if (scopeKey === null) {
@@ -140,12 +101,11 @@ export function StudioMultiExports({
   const nameOf = (eventId: string) =>
     ownEvents.find((e) => e.eventId === eventId)?.settings.name || eventId;
 
-  const changeScope = (key: ScopeKey) => {
-    listGenerationRef.current += 1;
+  const changeScope = (key: string) => {
+    reset();
     scopeRef.current = key;
     setScopeKey(key);
     setPicked([]);
-    setExports(null);
     setNotice(null);
   };
 
@@ -158,8 +118,7 @@ export function StudioMultiExports({
     try {
       const created = await createMultiExport(scopeOf(workspaceId, requested), eventIds);
       if (scopeRef.current !== null && scopeRef.current !== requested) return;
-      listGenerationRef.current += 1;
-      setExports((prev) => [created, ...(prev ?? []).filter((e) => e.exportId !== created.exportId)]);
+      prepend(created);
       setPicked([]);
       setNotice({ kind: "ok", text: `${created.photoCount}장을 묶고 있어요. 다 되면 아래에서 받을 수 있어요.` });
     } catch (cause) {
@@ -263,57 +222,22 @@ export function StudioMultiExports({
           한 번에 행사 {MAX_EXPORT_EVENTS}개까지 담을 수 있어요.
         </p>
       ) : null}
-      {notice ? (
-        <p
-          role={notice.kind === "error" ? "alert" : "status"}
-          className={notice.kind === "error" ? "text-[13px] text-(--hc-danger)" : "text-[13px]"}
-        >
-          {notice.text}
-        </p>
-      ) : null}
-      {loadError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-(--hc-danger)">
-          {loadError}
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="h-11 rounded-full border border-(--hc-border) px-4 font-semibold text-(--hc-text)"
-          >
-            목록 다시 불러오기
-          </button>
-        </div>
-      ) : null}
+      {notice ? <KindNotice notice={notice} /> : null}
+      {loadError ? <ExportLoadError message={loadError} label="목록 다시 불러오기" onRetry={() => void load()} /> : null}
 
-      {exports && exports.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {exports.map((item) => (
-            <li
-              key={item.exportId}
-              className="hc-surface-well flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 text-[13px]"
-            >
-              <span className="min-w-0">
-                {item.photoCount}장 · {STATUS_LABEL[item.status]}
-                {item.status === "DONE" && item.sizeBytes ? ` · ${formatSize(item.sizeBytes)}` : ""}
-                {item.events?.length ? (
-                  <span className="block truncate text-[12px] text-(--hc-muted)">
-                    {item.events.map((e) => `${e.name} ${e.photoCount}장`).join(" · ")}
-                  </span>
-                ) : null}
-              </span>
-              {item.status === "DONE" ? (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void download(item)}
-                  className="hc-button-primary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
-                >
-                  받기
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ExportList
+        exports={exports}
+        busy={busy !== null}
+        onDownload={(item) => void download(item)}
+        summaryClassName="min-w-0"
+        detail={(item) =>
+          item.events?.length ? (
+            <span className="block truncate text-[12px] text-(--hc-muted)">
+              {item.events.map((e) => `${e.name} ${e.photoCount}장`).join(" · ")}
+            </span>
+          ) : null
+        }
+      />
     </div>
   );
 }

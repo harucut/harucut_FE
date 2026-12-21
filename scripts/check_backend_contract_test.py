@@ -22,6 +22,12 @@
      것이라, 운영 스펙에 대면 서로 다른 두 서버를 섞어 C 를 판정한다.
   9. 백엔드 develop 의 계약 산출물(--spec·--error-codes)을 주면 그 파일을 기준으로 삼는가 —
      운영 스펙을 받지 않고, C 의 서버 코드도 산출물 목록에서 가져오는가.
+ 10. 라우트 **수집기가** route 파일의 모양을 전부 읽는가 — 한 줄 팩토리(proxyRoute), 직접 쓴 함수,
+     여러 메서드가 지역 헬퍼 하나를 나눠 쓰는 파일. 못 읽은 핸들러는 A·B·D 에서 조용히 빠진다
+     (헬퍼형 23개가 그렇게 빠져 있었다).
+ 11. B 가 라우트의 **전체 경로**로 호출부를 찾는가 — 첫 `[` 앞까지만 보면 형제 라우트의 호출부가
+     죽은 라우트를 가린다.
+ 12. 식별자로 넘긴 본문의 타입을 **그 호출부의** 선언에서 읽는가.
 
 레포에 pytest 가 없고 scripts/ 에도 테스트 하네스가 없어서, 표준 라이브러리만 쓰고
 직접 돌리는 형태로 둔다:
@@ -49,6 +55,8 @@ _spec.loader.exec_module(cbc)
 
 # run() 이 cbc.collect_fe_payloads 를 목으로 갈아 끼우므로, 진짜 수집기를 여기서 붙잡아 둔다.
 REAL_COLLECT_FE_PAYLOADS = cbc.collect_fe_payloads
+REAL_COLLECT_FE_ROUTES = cbc.collect_fe_routes
+REAL_HAS_CALLER = cbc.has_caller
 
 COMPOSE = "/api/auth/user/media/compose"
 FE_ROUTE = "/api/client/user/media/compose"
@@ -382,6 +390,176 @@ def test_artifacts_are_the_baseline_when_given() -> None:
     # FE 표에는 GEN-001 만 있으니 산출물의 MEDIA-001 이 누락으로 걸려야 한다.
     assert code == 1, out
     assert "누락 MEDIA-001" in out, out
+
+
+def _write(path: str, text: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def _in_tree(files: dict[str, str], fn):
+    """임시 저장소 트리에 파일을 놓고 진짜 수집기를 돌린다."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel, text in files.items():
+            _write(os.path.join(tmp, *rel.split("/")), text)
+        original = (cbc.ROOT, cbc.API_DIR)
+        cbc.ROOT, cbc.API_DIR = tmp, os.path.join(tmp, "apps", "web", "app", "api")
+        cbc._caller_sources = None
+        cbc.problems.clear()
+        cbc.warnings.clear()
+        try:
+            return fn()
+        finally:
+            cbc.ROOT, cbc.API_DIR = original
+            cbc._caller_sources = None
+
+
+API = "apps/web/app/api/client"
+
+
+def test_route_collector_reads_every_handler_shape() -> None:
+    """수집기가 세 모양을 전부 읽는가 — 팩토리, 직접 쓴 함수, 지역 헬퍼를 나눠 쓰는 함수."""
+    files = {
+        # 한 줄 팩토리. prettier 가 인자를 줄마다 내려도 읽어야 한다.
+        API + "/events/[eventId]/exports/route.ts": (
+            'import { proxyRoute } from "@/app/api/client/_proxy";\n'
+            'export const GET = proxyRoute("GET", "/api/auth/events/[eventId]/exports");\n'
+            "export const POST = proxyRoute(\n"
+            '  "POST",\n'
+            '  "/api/auth/events/[eventId]/exports",\n'
+            '  { forwardBody: false },\n'
+            ");\n"
+        ),
+        # 직접 쓴 함수. 쿼리는 템플릿 밖에서 붙인다.
+        API + "/admin/audit-logs/route.ts": (
+            "export async function GET(req: Request) {\n"
+            "  return proxyJson(req, { method: \"GET\", url: `${BASE_URL}/api/admin/audit-logs` + suffix });\n"
+            "}\n"
+        ),
+        # 지역 헬퍼 하나를 두 메서드가 나눠 쓴다 — 주소는 export 보다 **앞**에 있다.
+        API + "/user/frame-drafts/[draftId]/route.ts": (
+            "async function forward(req, context, method) {\n"
+            "  return proxyJson(req, { method, url: `${BASE_URL}/api/auth/user/frame-drafts/${encodeURIComponent(draftId)}` });\n"
+            "}\n"
+            "export async function GET(req, context) { return forward(req, context, \"GET\"); }\n"
+            "export async function PUT(req, context) { return forward(req, context, \"PUT\"); }\n"
+        ),
+    }
+    routes = _in_tree(files, REAL_COLLECT_FE_ROUTES)
+    assert routes == [
+        ("GET", "/api/admin/audit-logs", "/api/client/admin/audit-logs"),
+        ("GET", "/api/auth/events/{}/exports", "/api/client/events/[eventId]/exports"),
+        ("POST", "/api/auth/events/{}/exports", "/api/client/events/[eventId]/exports"),
+        ("GET", "/api/auth/user/frame-drafts/{}", "/api/client/user/frame-drafts/[draftId]"),
+        ("PUT", "/api/auth/user/frame-drafts/{}", "/api/client/user/frame-drafts/[draftId]"),
+    ], routes
+
+
+def test_route_collector_does_not_drop_a_handler_silently() -> None:
+    """주소를 못 읽은 핸들러는 경고로, 내보낸 이름과 보내는 메서드가 다르면 실패로 남긴다."""
+    cbc.problems.clear()
+    cbc.warnings.clear()
+    try:
+        found = cbc.routes_in_source(
+            "export async function GET(req) { return somethingElse(req); }\n"
+            'export const POST = proxyRoute("DELETE", "/api/auth/x");\n',
+            "/api/client/x",
+        )
+        assert found == [("POST", "/api/auth/x", "/api/client/x")], found
+        assert any("GET /api/client/x 의 백엔드 경로를 읽지 못했다" in w for w in cbc.warnings), cbc.warnings
+        assert any("POST 로 내보낸 핸들러가 백엔드에는 DELETE 로" in p for p in cbc.problems), cbc.problems
+    finally:
+        cbc.problems.clear()
+        cbc.warnings.clear()
+
+
+def test_dead_route_is_not_hidden_by_a_sibling_call() -> None:
+    """B 는 전체 경로로 찾는다. 하위 경로(`…/${id}/download`)의 호출부가 `…/[id]` 를 살리지 않는다."""
+    files = {
+        "apps/web/lib/api.ts": (
+            "clientApi.post(`/api/client/jobs/${jobId}/download`);\n"
+            "clientApi.get(`/api/client/items/${encodeURIComponent(id)}`);\n"
+            "clientApi.get(`/api/client/list?${query}`);\n"
+            "clientApi.get(`/api/client/media${suffix}`);\n"
+        ),
+        # 프록시 route 자신은 호출부가 아니다.
+        API + "/jobs/[jobId]/route.ts": "// /api/client/jobs/${jobId}\n",
+    }
+
+    def check():
+        return {
+            route: REAL_HAS_CALLER(route)
+            for route in (
+                "/api/client/jobs/[jobId]",
+                "/api/client/jobs/[jobId]/download",
+                "/api/client/items/[itemId]",
+                "/api/client/items",
+                "/api/client/list",
+                "/api/client/media",
+            )
+        }
+
+    assert _in_tree(files, check) == {
+        "/api/client/jobs/[jobId]": False,
+        "/api/client/jobs/[jobId]/download": True,
+        "/api/client/items/[itemId]": True,
+        "/api/client/items": False,
+        "/api/client/list": True,
+        "/api/client/media": True,
+    }
+
+
+def test_assembled_call_paths_count_as_callers() -> None:
+    """앞부분을 헬퍼가 만들거나 마지막 조각이 글자 유니온인 호출부도 호출부다."""
+    files = {
+        "apps/web/lib/studio.ts": (
+            'export type EventAction = "publish" | "close-capture";\n'
+            "const ws = (id: string) => `/api/client/workspaces/${encodeURIComponent(id)}`;\n"
+            "function exportBase(scope: Scope) {\n"
+            "  return scope.projectId\n"
+            "    ? `/api/client/projects/${scope.projectId}/exports`\n"
+            "    : `/api/client/workspaces/${scope.workspaceId}/exports`;\n"
+            "}\n"
+            "export function listMembers(id: string) {\n"
+            "  return clientApi.get(`${ws(id)}/members`);\n"
+            "}\n"
+            "export function download(scope: Scope, exportId: string) {\n"
+            "  return clientApi.post(`${exportBase(scope)}/${exportId}/download`);\n"
+            "}\n"
+            "export function run(id: string, action: EventAction) {\n"
+            "  return clientApi.post(`/api/client/events/${id}/${action}`);\n"
+            "}\n"
+        ),
+    }
+    routes = (
+        "/api/client/workspaces/[workspaceId]/members",
+        "/api/client/projects/[projectId]/exports/[exportId]/download",
+        "/api/client/workspaces/[workspaceId]/exports/[exportId]/download",
+        "/api/client/events/[eventId]/close-capture",
+        # 헬퍼가 만들지 않는 조합은 살리지 않는다.
+        "/api/client/workspaces/[workspaceId]/invitations",
+        "/api/client/events/[eventId]/pause",
+    )
+    got = _in_tree(files, lambda: [REAL_HAS_CALLER(route) for route in routes])
+    assert got == [True, True, True, True, False, False], got
+
+
+def test_identifier_body_is_read_from_its_own_function() -> None:
+    """같은 이름(`body`)의 파라미터를 여러 함수가 다른 타입으로 받아도, 그 호출부의 것을 읽는다."""
+    files = {
+        "apps/web/lib/drafts.ts": (
+            "export function create(body: { document: unknown; assetIds: string[] }) {\n"
+            '  return clientApi.post("/api/client/drafts", body);\n'
+            "}\n"
+            "export function update(id: string, body: { revision: number; document: unknown }) {\n"
+            "  return clientApi.put(`/api/client/drafts/${id}`, body);\n"
+            "}\n"
+        ),
+    }
+    payloads = _in_tree(files, REAL_COLLECT_FE_PAYLOADS)
+    assert payloads[("POST", "/api/client/drafts")][0][1] == {"document", "assetIds"}, payloads
+    assert payloads[("PUT", "/api/client/drafts/{}")][0][1] == {"revision", "document"}, payloads
 
 
 if __name__ == "__main__":

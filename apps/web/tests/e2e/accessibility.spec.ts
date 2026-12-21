@@ -4,9 +4,10 @@ import type { Page } from "@playwright/test";
 import { PRICING_VISIBLE } from "@harucut/shared";
 import { stubAuthenticatedApi } from "./fixtures/apiStub";
 
-const baseURL =
-  process.env.PLAYWRIGHT_BASE_URL ??
-  `http://localhost:${Number(process.env.PORT ?? 3000)}`;
+/** 쿠키를 심을 주소. playwright.config.ts 의 `use.baseURL` 한 곳에서 온다 — 여기서 포트를 다시 계산하지 않는다. */
+function baseURL() {
+  return test.info().project.use.baseURL!;
+}
 
 const publicRoutes = [
   "/",
@@ -82,7 +83,7 @@ async function enableAuthenticatedContext(page: Page) {
     {
       name: "accessToken",
       value: "a11y-session",
-      url: baseURL,
+      url: baseURL(),
     },
   ]);
 }

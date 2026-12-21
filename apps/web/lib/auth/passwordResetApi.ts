@@ -1,6 +1,6 @@
 import { clientApi } from "@/lib/clientApi";
 
-export type ResetTokenResponse = {
+type ResetTokenResponse = {
   code: string;
   status: number;
   message: string | null;

@@ -16,7 +16,8 @@ void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).
  * 웹에 1:1 로 있었고 앱 전용 화면은 하나도 없었다. 두 벌을 유지하는 동안 로고 크기·브랜드색·
  * 버튼 순서·안내 문구가 계속 어긋났다 — 같은 변경을 두 번 구현하다 한쪽을 빼먹기 때문이다.
  *
- * 이제 화면은 웹 한 벌이고, 앱은 웹이 못 하는 것만 맡는다(사진첩 저장·공유·햅틱·뒤로가기·딥링크).
+ * 이제 화면은 웹 한 벌이고, 앱은 웹이 못 하는 것만 맡는다(사진첩 저장·공유·햅틱·뒤로가기 등 — 목록은
+ * docs/mobile-shell.md).
  * 경계는 components/harucut-web-shell.tsx 와 lib/native-bridge.ts 에 있다.
  *
  * expo-router 는 라우트가 하나뿐이라 라우팅 때문에 쓰는 것이 아니다. 엔트리(expo-router/entry)와

@@ -34,3 +34,15 @@ export function EventNeutralState({
     </main>
   );
 }
+
+/** 행사 경로(`/e/<slug>` · `/r` · `/booth`)의 `error.tsx` 가 같이 쓰는 오류 화면. 라우트 파일은 이것을 내보내기만 한다. */
+export function EventRouteError({ reset }: { error: Error; reset: () => void }) {
+  return (
+    <EventNeutralState
+      title="화면을 불러오지 못했어요"
+      message="잠시 후 다시 시도해 주세요. 계속되면 행사 담당자에게 알려 주세요."
+      actionLabel="다시 시도"
+      onAction={reset}
+    />
+  );
+}

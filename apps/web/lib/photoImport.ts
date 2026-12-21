@@ -2,6 +2,8 @@
 
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { fitCanvasScale } from "@/lib/canvas/canvasBudget";
+import { createCanvas2dOrNull } from "@/lib/canvas/canvas2d";
+import { PHOTO_JPEG_QUALITY } from "@/lib/canvas/toBlob";
 import { canUploadAsIs, decodeImageFile, looksLikeHeif } from "@/lib/imageDecode";
 import { UNSUPPORTED_UPLOAD_MESSAGE } from "@/lib/presignedUploadApi";
 
@@ -100,9 +102,6 @@ const MAX_PIXELS =
   Math.max(...ALL_SLOTS.map((slot) => slot.width)) *
   Math.max(...ALL_SLOTS.map((slot) => slot.height));
 
-/** 촬영본과 같은 인코딩(JPEG 0.92)을 쓴다 — 뒤 단계가 둘을 구분하지 않게. */
-const JPEG_QUALITY = 0.92;
-
 export type PhotoImportOptions = {
   /**
    * 변환할 최대 장수. **지원 형식만 남긴 뒤에** 자른다.
@@ -194,15 +193,16 @@ function toScaledDataUrl(image: {
     */
     fitCanvasScale(width, height),
   );
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  const created = createCanvas2dOrNull(
+    Math.max(1, Math.round(width * scale)),
+    Math.max(1, Math.round(height * scale)),
+  );
+  if (!created) return null;
+  const { canvas, ctx } = created;
 
   ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  // 촬영본과 같은 인코딩을 쓴다 — 뒤 단계가 둘을 구분하지 않게.
+  return canvas.toDataURL("image/jpeg", PHOTO_JPEG_QUALITY);
 }
 
 /**

@@ -11,9 +11,9 @@ import {
   GUEST_TRIAL_COOKIE_MAX_AGE,
 } from "@/lib/guestTrialShared";
 
-export type GuestAccessMode = "guest" | "member";
+type GuestAccessMode = "guest" | "member";
 
-export type GuestNoticeActionId =
+type GuestNoticeActionId =
   | "dismiss"
   | "go-login"
   | "go-shoot"

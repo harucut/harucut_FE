@@ -1,9 +1,11 @@
+import { getApiErrorMessageByCode } from "@harucut/shared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { toThemeExportJson } from "@/lib/frameApi";
 import { resolveThemeAssetUrls } from "@/lib/frameAssets";
 import { freeCellsEnabled } from "@/lib/frameCells";
 import { getImageUrlByKey } from "@/lib/presignedUploadApi";
 import { getFrame } from "@/lib/remoteFrameApi";
+import { DEFAULT_REQUEST_DEADLINE_MS } from "@/lib/requestDeadline";
 import type { RemoteFrame } from "@/lib/api-types";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
@@ -15,7 +17,7 @@ const ASSET_TIMEOUT_MS = 15_000;
  * 상한(위)까지 가지도 못해 찍기 단추가 「확인 중…」으로 영영 잠겼다(Codex 리뷰 #604). 넘기면 다시 누르게 한다.
  * 실측이 아니다 — 안 끝나면 사용자가 갇히는 곳에 이미 건 상한(lib/authSession.ts 의 STATUS_DEADLINE_MS 등)과 맞췄다.
  */
-export const SAVED_FRAME_CHECK_TIMEOUT_MS = 30_000;
+export const SAVED_FRAME_CHECK_TIMEOUT_MS = DEFAULT_REQUEST_DEADLINE_MS;
 const CHECK_FAILED = "프레임을 불러오지 못했어요. 잠시 후 다시 눌러 주세요.";
 
 /**
@@ -79,7 +81,7 @@ async function inspectSavedFrame(remoteFrameId: number): Promise<string | null> 
     return CHECK_FAILED;
   }
 
-  if (frame.cells?.length && !freeCellsEnabled()) return "이 프레임은 아직 촬영에 쓸 수 없어요. 곧 열릴 예정이에요.";
+  if (frame.cells?.length && !freeCellsEnabled()) return getApiErrorMessageByCode("FRAME-008") ?? CHECK_FAILED;
 
   let theme: ThemeExportJson;
   try {

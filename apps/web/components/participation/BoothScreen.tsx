@@ -65,7 +65,7 @@ type Guest = { token: string; run: CaptureRun | null };
 /** 손님이 손을 떼고 이만큼 지나면 안내 뒤 처음 화면으로 돌아간다. */
 export const BOOTH_IDLE_MS = 90_000;
 /** 처음 화면으로 돌아가기 전에 안내를 띄우는 시간. */
-export const BOOTH_IDLE_WARNING_MS = 15_000;
+const BOOTH_IDLE_WARNING_MS = 15_000;
 
 const BOOTH_DEVICE_CHANGED = "harucut:booth-device-changed";
 
@@ -761,7 +761,7 @@ function BoothCameraCheck() {
 }
 
 function BoothCameraPreview({ onClose }: { onClose: () => void }) {
-  const { videoRef, state, start, stop } = useEventCamera(3 / 4);
+  const { videoRef, state, start, stop } = useEventCamera();
   const close = useCallback(() => {
     stop();
     onClose();

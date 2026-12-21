@@ -3,24 +3,17 @@ import { ApiRequestError } from "@/lib/clientApi";
 import { BoothScreen, BOOTH_IDLE_MS, BOOTH_STATUS_POLL_MS } from "@/components/participation/BoothScreen";
 import type { PublicEvent } from "@/lib/event/types";
 
-const api = {
+jest.mock("@/lib/event/eventApi", () => ({
+  getResult: jest.fn(),
   redeemBoothPairing: jest.fn(),
   getBoothMe: jest.fn(),
   getBoothCurrentRun: jest.fn(),
   closeBoothRun: jest.fn(),
   startBoothGuest: jest.fn(),
   submitConsents: jest.fn(),
-  getResult: jest.fn(),
-};
-jest.mock("@/lib/event/eventApi", () => ({
-  getResult: (...a: unknown[]) => api.getResult(...a),
-  redeemBoothPairing: (...a: unknown[]) => api.redeemBoothPairing(...a),
-  getBoothMe: (...a: unknown[]) => api.getBoothMe(...a),
-  getBoothCurrentRun: (...a: unknown[]) => api.getBoothCurrentRun(...a),
-  closeBoothRun: (...a: unknown[]) => api.closeBoothRun(...a),
-  startBoothGuest: (...a: unknown[]) => api.startBoothGuest(...a),
-  submitConsents: (...a: unknown[]) => api.submitConsents(...a),
 }));
+// 위에서 가짜로 바꾼 함수들. 이름을 두 번 적지 않게 모듈에서 꺼내 쓴다.
+const api: Record<string, jest.Mock> = jest.requireMock("@/lib/event/eventApi");
 
 // 촬영·전송은 개인 휴대폰 참가와 같은 컴포넌트다(그쪽 테스트가 본다). 여기서는 끝났다는 신호만 낸다.
 jest.mock("@/components/participation/EventParticipation", () => {

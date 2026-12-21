@@ -1,12 +1,6 @@
-import { proxyJson } from "@/app/api/client/_proxy";
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /**
  * access/refreshToken이 있으면 백엔드 user info로 프록시
  */
-export async function GET(req: Request) {
-  return proxyJson(req, {
-    method: "GET",
-    url: `${BASE_URL}/api/auth/user/info`,
-  });
-}
+export const GET = proxyRoute("GET", "/api/auth/user/info");

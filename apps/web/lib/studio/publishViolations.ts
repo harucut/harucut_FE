@@ -70,7 +70,7 @@ const REASONS: Array<[RegExp, (match: RegExpMatchArray) => string | null]> = [
   [/보관 일수 상한\((\d+)일\)/, (m) => `이 이용권으로 정할 수 있는 보관 일수는 ${m[1]}일까지예요.`],
 ];
 
-export function friendlyViolationReason(reason: string): string | null {
+function friendlyViolationReason(reason: string): string | null {
   for (const [pattern, toCopy] of REASONS) {
     const match = reason.match(pattern);
     if (match) return toCopy(match);

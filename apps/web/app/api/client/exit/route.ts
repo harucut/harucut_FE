@@ -1,18 +1,4 @@
-import { buildResponse, forward } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 회원 탈퇴 프록시 + 프론트 쿠키 만료 */
-export async function DELETE(req: Request) {
-  try {
-    const upstream = await forward(req, {
-      method: "DELETE",
-      url: `${BASE_URL}/api/harucut/exit`,
-      forwardBody: false,
-    });
-
-    return buildResponse(upstream, req);
-  } catch {
-    return Response.json({ ok: false }, { status: 500 });
-  }
-}
+export const DELETE = proxyRoute("DELETE", "/api/harucut/exit");

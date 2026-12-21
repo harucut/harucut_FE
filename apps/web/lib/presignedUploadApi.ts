@@ -1,5 +1,6 @@
 "use client";
 
+import { getApiErrorMessageByCode } from "@harucut/shared";
 import { withRequestDeadline } from "@/lib/requestDeadline";
 import type {
   ApiEnvelope,
@@ -38,9 +39,10 @@ export const SUPPORTED_IMAGE_ACCEPT =
  * 이유는 위 `SUPPORTED_IMAGE_ACCEPT` 와 같다. 빼 두면 되는 일을 안 된다고 안내하게 되고,
  * 여러 장을 한 번에 고른 자리에서는 HEIC 가 방금 올라간 뒤에 「HEIC 는 안 된다」는 경고가
  * 같이 뜬다(`lib/photoImport.ts`, `AssetPanel`).
+ *
+ * 문장은 서버가 같은 이유로 거절할 때(415 GEN-051)의 문구와 같아야 해서 그 표에서 읽는다 — 두 곳에 적어 두면 갈라진다.
  */
-export const UNSUPPORTED_UPLOAD_MESSAGE =
-  "PNG·JPG·WEBP·GIF·HEIC만 올릴 수 있어요.";
+export const UNSUPPORTED_UPLOAD_MESSAGE = getApiErrorMessageByCode("GEN-051") as string;
 
 export const PRESIGNED_UPLOAD_TYPES = {
   FRAME: "FRAME",
@@ -91,7 +93,7 @@ export class UploadValidationError extends Error {
   }
 }
 
-export type PresignedUploadType =
+type PresignedUploadType =
   (typeof PRESIGNED_UPLOAD_TYPES)[keyof typeof PRESIGNED_UPLOAD_TYPES];
 
 // 스웨거 PresignedUploadRequest 는 네 필드 전부 required 다.

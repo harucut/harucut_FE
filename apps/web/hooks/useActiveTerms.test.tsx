@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useActiveTerms } from "./useActiveTerms";
 import { fetchActiveTerms } from "@/lib/termsApi";
-jest.mock("@/lib/termsApi", () => ({ fetchActiveTerms: jest.fn(), termsContentHref: () => null }));
+jest.mock("@/lib/termsApi", () => ({ fetchActiveTerms: jest.fn() }));
 const terms = [{ code: "terms", title: "이용약관", required: true, version: 1, content: "현재 약관 본문" }];
 beforeEach(() => jest.resetAllMocks());
 it("빈 약관은 가입 가능으로 표시하지 않고 재조회 후 복구한다", async () => {

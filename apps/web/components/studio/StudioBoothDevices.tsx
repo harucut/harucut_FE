@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { QrCode } from "@/components/qr/QrCode";
+import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { withRequestDeadline } from "@/lib/requestDeadline";
+import { copyText } from "@/lib/share";
 import {
   BOOTH_DEVICE_NAME_MAX,
   MAX_BOOTH_DEVICES,
@@ -179,7 +181,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
 
   const copyPairingLink = async (deviceId: string, link: string) => {
     try {
-      await navigator.clipboard.writeText(link);
+      await copyText(link);
       setCopiedDevice(deviceId);
     } catch {
       setNotice("복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.");
@@ -200,18 +202,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
       "기기를 해제하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
     );
 
-  if (error) {
-    return (
-      <div className="flex flex-col gap-2">
-        <p role="alert" className="text-[13px] text-(--hc-danger)">
-          <Sentences text={error} />
-        </p>
-        <button type="button" onClick={() => void load()} className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold">
-          다시 불러오기
-        </button>
-      </div>
-    );
-  }
+  if (error) return <LoadErrorRetry compact message={error} onRetry={() => void load()} />;
   if (!devices) return <p className="text-[13px] text-(--hc-muted)">부스 기기를 불러오는 중…</p>;
 
   const live = devices.filter((d) => d.status !== "REVOKED");

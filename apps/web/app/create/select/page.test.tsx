@@ -2,7 +2,7 @@
  * 사진 고르기 화면. 꾸미기(테두리·보정·이름)는 2026-12-03 별도 화면으로 옮겼다 — 그 규칙의 시험은
  * app/create/decorate/page.test.tsx 에 있다. 여기 남은 것은 다시 찍기·불러오기·꾸미기로 넘어가는 길이다.
  */
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ShootSelectPage from "@/app/create/select/page";
 import { useGuestTrialStore } from "@/lib/guestTrialStore";
@@ -41,25 +41,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/components/layout/PageHeader", () => ({
-  PageHeader: ({
-    title,
-    backHref,
-    backLabel,
-    onBackClick,
-  }: {
-    title: ReactNode;
-    backHref?: string;
-    backLabel?: string;
-    onBackClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
-  }) => (
-    <div>
-      {title}
-      {/* 이동은 진짜 Link 가 한다. 여기서는 눌렀을 때 함께 하는 일만 본다. */}
-      {backHref ? (
-        <a href={backHref} aria-label={backLabel} onClick={(event) => { event.preventDefault(); onBackClick?.(event); }} />
-      ) : null}
-    </div>
-  ),
+  PageHeader: jest.requireActual("@/tests/stubs").PageHeaderStub,
 }));
 
 // 사진 고르기 판은 대역이다. 꾸미기 쪽을 넘기면 그대로 그려 「없다」를 확인한다.
@@ -97,6 +79,14 @@ beforeEach(() => {
   Object.assign(mockThemeState, { data: null, error: null, isLoading: false });
   Object.assign(mockShootSession, { frameId: "grid-4", remoteFrameId: null, source: "capture", outputFilter: "NONE", shots: ["/shot-1.png"] });
   useGuestTrialStore.setState({ accessMode: "member", hydrated: true });
+});
+
+// 상태 없이 주소로 바로 열면 앞 단계로 돌려보낸다. 사진이 없을 때의 갈래는 아래 「갤러리에서 불러오기」에 있다.
+test("프레임을 고르지 않고 열면 프레임 고르기로 돌려보낸다", () => {
+  mockShootSession.frameId = null;
+  render(<ShootSelectPage />);
+
+  expect(mockReplace).toHaveBeenCalledWith("/create");
 });
 
 /*

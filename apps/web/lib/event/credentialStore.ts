@@ -14,7 +14,7 @@
 const PARTICIPANT_PREFIX = "harucut:event:participant:";
 const BOOTH_KEY = "harucut:event:booth-device";
 
-export type StoredParticipant = { token: string; participantId: string; expiresAt: string };
+type StoredParticipant = { token: string; participantId: string; expiresAt: string };
 export type StoredBoothDevice = { token: string; deviceId: string; eventId: string };
 
 function read<T>(key: string): T | null {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Mail, Send } from "lucide-react";
 import { withJosa } from "@harucut/shared";
+import { parseWholeNumber } from "@/components/studio/studioFormat";
 import { COMPANY } from "@/constants/company";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { INQUIRY_MESSAGE_MAX, submitInquiry, type InquiryRequest } from "@/lib/inquiryApi";
@@ -27,16 +28,6 @@ const ORGANIZER_LABEL: Record<InquiryRequest["organizerType"], string> = {
   PERSONAL: "개인 행사(결혼식·돌잔치 등)",
 };
 const CHANNEL_LABEL: Record<Channel, string> = { BYOD: "참가자 휴대폰(QR)", BOOTH: "현장 부스(태블릿)" };
-
-/**
- * 예상 인원 칸 값 → 정수. `type="number"` 는 `1e3` 같은 지수 표기도 받으므로 parseInt 가 아니라 Number 로 통째로
- * 바꾼다(parseInt 는 1 로 읽는다, Codex #545). 비었거나 0 이상의 안전한 정수가 아니면 undefined.
- */
-function parseCount(text: string): number | undefined {
-  if (!text.trim()) return undefined;
-  const n = Number(text);
-  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
-}
 
 /**
  * 행사 도입 문의.
@@ -91,7 +82,7 @@ export function EnterpriseInquiryForm() {
     `행사 형태: ${ORGANIZER_LABEL[organizerType]}`,
     `참가 방식: ${channels.map((c) => CHANNEL_LABEL[c]).join(", ") || "-"}`,
     `행사 날짜: ${date || "-"}`,
-    `예상 참가 인원: ${parseCount(people) ?? (people.trim() || "-")}`,
+    `예상 참가 인원: ${parseWholeNumber(people) ?? (people.trim() || "-")}`,
   ].join("\n");
   const mailtoHref = `mailto:${COMPANY.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
 
@@ -99,7 +90,8 @@ export function EnterpriseInquiryForm() {
     if (!canSend || sending) return;
     setSending(true);
     setError(null);
-    const count = parseCount(people);
+    // `1e3` 같은 지수 표기도 정수로 읽는다(parseWholeNumber 주석, Codex #545).
+    const count = parseWholeNumber(people);
     try {
       const { inquiryId } = await submitInquiry({
         contactName: values.contactName.trim(),

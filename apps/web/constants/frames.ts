@@ -1,6 +1,6 @@
 export type FrameId = "classic-4" | "wide-4" | "grid-4" | "polaroid-4";
 
-export type FrameConfig = {
+type FrameConfig = {
   id: FrameId;
   name: string;
 };

@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EventPhotoViewer } from "@/components/studio/EventPhotoViewer";
 import { SingleFieldDialog } from "@/components/ui/SingleFieldDialog";
 import { StudioPhotoExports } from "@/components/studio/StudioPhotoExports";
+import { openWithoutReferrer } from "@/components/studio/exportShared";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { dayEndToServer, dayStartToServer } from "@/lib/studio/eventTime";
 import { NativeSaveError, getNativeSaveErrorMessage, nativeSaveImageUrl } from "@/lib/nativeBridge";
@@ -50,16 +51,6 @@ const THUMBNAIL_REFRESH_GAP_MS = 30_000;
 
 /** 지우기 요청 상한. 확인 창은 실행 중에 닫히지 않으므로 요청이 반드시 끝나야 한다(ConfirmDialog 주석). */
 const DELETE_DEADLINE_MS = 30_000;
-
-/** 짧은 서명 URL 로 이동한다. 이 화면 주소가 Referer 로 저장소에 넘어가지 않게 noreferrer 링크를 쓴다. */
-function openWithoutReferrer(url: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.rel = "noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
 
 function formatTime(iso: string) {
   const date = new Date(iso);

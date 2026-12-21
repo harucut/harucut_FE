@@ -50,9 +50,6 @@ jobs:
           python-version: "3.10"
       - name: Install root dependencies
         run: pnpm install --frozen-lockfile
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
       - name: Verify standard
         run: pnpm verify:standard
 
@@ -97,9 +94,3 @@ jobs:
             apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 14
-      # 접근성 스펙은 위 전체 e2e에도 포함되지만, 실패 원인을 잡 로그에서
-      # 바로 구분하려고 별도 게이트로 한 번 더 명시한다.
-      - name: Run web a11y
-        run: pnpm test:a11y:web
-        env:
-          NEXT_PUBLIC_BASE_URL: http://localhost:8080

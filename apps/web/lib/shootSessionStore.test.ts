@@ -11,6 +11,54 @@ import { buildFrameContentKey, useShootSession } from "@/lib/shootSessionStore";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import type { GeneratedFourcutAsset } from "@/lib/fourcutOutput";
 
+// 멱등키가 **언제 새로 잡히는지**를 보려면 상수여서는 안 된다.
+// (jest.mock 은 호이스팅되므로 변수명이 mock 으로 시작해야 참조할 수 있다.)
+let mockIdempotencyKeySeq = 0;
+jest.mock("@/lib/composeApi", () => ({
+  newIdempotencyKey: () => `web-key-${++mockIdempotencyKeySeq}`,
+}));
+
+/*
+  꾸민 프레임 한 벌. `buildFrameContentKey` 가 실제로 읽는 필드를 갖춰 둔다 —
+  `renderUrl` 은 조회할 때마다 달라지는 서명 URL 이라 지문에 들어가면 안 된다.
+*/
+const DECORATED_THEME: ThemeExportJson = {
+  frameId: "classic-4",
+  background: { type: "COLOR", value: "#ffffff" },
+  cellCutouts: [false, false, false, false],
+  components: [
+    {
+      id: "sticker-1",
+      type: "STICKER",
+      source: "uploads/users/1/heart.png",
+      renderUrl: "https://s3.example.com/heart.png?sig=first",
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 100,
+      scale: 1,
+      rotation: 0,
+      zIndex: 1,
+      styleJson: {},
+    },
+  ],
+};
+
+/** 사용자가 배경색을 고친 같은 프레임. id 는 그대로다(수정은 같은 id 로 가는 PUT 이다). */
+const EDITED_THEME: ThemeExportJson = {
+  ...DECORATED_THEME,
+  background: { type: "COLOR", value: "#1ed760" },
+};
+
+/** 내용은 그대로인데 조회 서명만 새로 받은 같은 프레임. */
+const RESIGNED_THEME: ThemeExportJson = {
+  ...DECORATED_THEME,
+  components: DECORATED_THEME.components.map((component) => ({
+    ...component,
+    renderUrl: "https://s3.example.com/heart.png?sig=second",
+  })),
+};
+
 function component(
   overrides: Partial<ThemeExportJson["components"][number]> = {},
 ): ThemeExportJson["components"][number] {
@@ -130,6 +178,122 @@ describe("buildFrameContentKey", () => {
     };
 
     expect(buildFrameContentKey(dark)).not.toBe(buildFrameContentKey(green));
+  });
+
+  it("배경·스티커·누끼를 고치면 지문이 달라진다", () => {
+    const base = buildFrameContentKey(DECORATED_THEME);
+
+    expect(buildFrameContentKey(EDITED_THEME)).not.toBe(base);
+    expect(
+      buildFrameContentKey({
+        ...DECORATED_THEME,
+        cellCutouts: [true, false, false, false],
+      }),
+    ).not.toBe(base);
+    expect(
+      buildFrameContentKey({
+        ...DECORATED_THEME,
+        components: DECORATED_THEME.components.map((component) => ({
+          ...component,
+          x: component.x + 5,
+        })),
+      }),
+    ).not.toBe(base);
+  });
+
+  it("styleJson 의 키 순서는 지문을 흔들지 않는다", () => {
+    const withOrder = (styleJson: Record<string, unknown>) =>
+      buildFrameContentKey({
+        ...DECORATED_THEME,
+        components: DECORATED_THEME.components.map((component) => ({
+          ...component,
+          styleJson,
+        })),
+      });
+
+    expect(withOrder({ opacity: 0.5, rotationDeg: 3 })).toBe(
+      withOrder({ rotationDeg: 3, opacity: 0.5 }),
+    );
+  });
+});
+
+/*
+  합성 멱등키의 규칙(소유자: 이 스토어). 결과 화면 시험(app/create/result/page.test.tsx)은 「키를 세션이
+  들고 있다」를 화면으로 보고, **입력이 바뀌면 키를 새로 잡는다**는 반대쪽 안전장치는 여기서 본다.
+  옛 키를 그대로 다시 보내면 서버가 예전 작업을 재생해서, 새 사진을 골라도 예전 그림이 나온다.
+*/
+describe("useShootSession.ensureComposeIdempotencyKey", () => {
+  beforeEach(() => {
+    mockIdempotencyKeySeq = 0;
+    useShootSession.getState().reset();
+  });
+
+  it("같은 입력이면 같은 키, 입력이 바뀌면 새 키를 준다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+
+    expect(ensure("shot-a")).toBe("web-key-1");
+    expect(ensure("shot-a")).toBe("web-key-1");
+    expect(ensure("shot-b")).toBe("web-key-2");
+  });
+
+  it("세션을 초기화하면 다음 촬영은 새 키로 간다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+
+    expect(ensure("shot-a")).toBe("web-key-1");
+    useShootSession.getState().reset();
+    expect(ensure("shot-a")).toBe("web-key-2");
+  });
+
+  /*
+    ── 프레임 **내용** 축 ──
+
+    `generationKey` 는 프레임을 `remoteFrameId` 라는 맨 숫자로만 가리킨다. 내용을 고쳐도
+    id 는 그대로라 이 축이 따로 필요하다. 세 갈래를 다 못으로 박아 둔다 — 하나만 어긋나도
+    보관함에 두 벌이 남거나(과하게 새 키) 수정 전 그림이 나온다(모자라게 옛 키).
+  */
+  it("프레임을 아직 못 읽었으면 쓰던 키를 그대로 준다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+
+    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
+    // 화면을 다시 열면 테마가 도착하기 전까지 내용을 모른다. 여기서 새 키를 잡으면
+    // 진행 중인 합성이 버려지고 같은 네컷이 두 벌 접수된다.
+    expect(ensure("shot-a", null)).toBe("web-key-1");
+  });
+
+  it("처음 읽은 프레임 내용은 키를 바꾸지 않고 새겨 둔다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+
+    expect(ensure("shot-a", null)).toBe("web-key-1");
+    // 늦게 도착한 테마는 **지금 도는 작업이 쓴 내용**이다 — 새 키를 잡을 이유가 없다.
+    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
+    expect(useShootSession.getState().composeIdempotency?.frameContentKey).toBe(
+      buildFrameContentKey(DECORATED_THEME),
+    );
+    // 그 뒤에 내용이 바뀌면 그때는 알아본다.
+    expect(ensure("shot-a", EDITED_THEME)).toBe("web-key-2");
+  });
+
+  it("프레임 내용이 바뀌면 새 키를 잡고 수정 전 결과를 버린다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+
+    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
+    useShootSession.getState().setImageResult({
+      mediaId: 7,
+      objectUrl: "https://example.com/before-edit.png",
+      downloadUrl: "https://example.com/before-edit.png",
+      displayName: "harucut",
+    });
+
+    expect(ensure("shot-a", EDITED_THEME)).toBe("web-key-2");
+    // 그 그림은 수정 전 프레임으로 만든 것이다. 남겨 두면 화면이 다시 합성하지 않는다.
+    expect(useShootSession.getState().imageResult).toBeNull();
+  });
+
+  it("조회 서명만 새로 받은 프레임은 같은 키를 쓴다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+
+    expect(ensure("shot-a", DECORATED_THEME)).toBe("web-key-1");
+    expect(ensure("shot-a", RESIGNED_THEME)).toBe("web-key-1");
   });
 });
 

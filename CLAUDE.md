@@ -8,8 +8,8 @@
 
 ## 틀리면 안 되는 것
 
-1. **앱은 자기 화면을 그리지 않는다.** `apps/mobile` 은 웹을 띄우는 WebView 셸이고 소스가
-   5개 파일, 라우트가 1개다(ADR-0003, 2026-08-18 채택).
+1. **앱은 자기 화면을 그리지 않는다.** `apps/mobile` 은 웹을 띄우는 WebView 셸이고
+   화면 라우트가 1개다(ADR-0003, 2026-08-18 채택).
    **"모바일 화면을 고쳐라"의 정답은 거의 항상 `apps/web` 이다.**
    expo-router 라우트를 새로 만들지 않는다 — ADR-0003 을 되돌리는 일이다.
 
@@ -24,7 +24,7 @@
    한쪽만 고치면 프로토콜이 갈라진다. 같은 커밋에서 둘을 고친다.
 
 4. **인증 흐름을 검증할 때 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 를 끈다.** 켜져 있으면
-   `apps/web/proxy.ts:51-53` 이 보호 경로 판정을 통째로 건너뛰어 인증 e2e 가 조용히 통과한다.
+   `apps/web/proxy.ts` 의 `if (DEV_AUTH_BYPASS)` 분기가 보호 경로 판정을 통째로 건너뛰어 인증 e2e 가 조용히 통과한다.
 
 5. **브랜치는 `<type>/<slug>`, 커밋은 `<type>(<scope>): 요약`, PR 제목은 `<type>: 요약`.**
    `main`·`develop`·`develop_loop` 에 직접 commit/push 하지 않는다.

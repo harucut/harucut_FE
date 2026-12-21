@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { clientIpFrom } from "@/lib/server/clientIp";
+import { bffIdentityHeaders } from "@/lib/server/clientIp";
 import { adaptSetCookiesForRequest, getSetCookieHeaders } from "@/lib/server/setCookies";
 
 /**
@@ -21,14 +21,8 @@ export async function reissueOnEntry(req: NextRequest): Promise<string[]> {
   const refresh = req.cookies.get("refreshToken")?.value;
   if (!base || !refresh) return [];
 
-  const headers: Record<string, string> = { cookie: `refreshToken=${refresh}` };
   // 백엔드의 IP 기준 제한이 이 BFF 하나로 몰리지 않게 사용자 IP 를 넘긴다(app/api/client/_proxy.ts 와 같다).
-  const secret = process.env.BFF_SHARED_SECRET;
-  const clientIp = clientIpFrom(req.headers);
-  if (secret && clientIp) {
-    headers["x-harucut-bff-secret"] = secret;
-    headers["x-harucut-client-ip"] = clientIp;
-  }
+  const headers = { cookie: `refreshToken=${refresh}`, ...bffIdentityHeaders(req.headers) };
 
   try {
     const res = await fetch(new URL("/api/harucut/reissue", base), {

@@ -5,28 +5,17 @@
  */
 import { render } from "@testing-library/react";
 import { useRotatableScreen } from "@/hooks/useRotatableScreen";
-
-type Posted = { type: string; mode?: string };
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 function Rotatable() {
   useRotatableScreen();
   return null;
 }
 
-function enterShell() {
-  const posted: Posted[] = [];
-  window.__HARUCUT_NATIVE__ = { version: 4, platform: "ios" };
-  window.ReactNativeWebView = { postMessage: (raw: string) => posted.push(JSON.parse(raw) as Posted) };
-  return posted;
-}
-
-afterEach(() => {
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
-});
+afterEach(leaveShell);
 
 test("들어오면 회전을 풀고, 떠나면 세로로 잠근다", () => {
-  const posted = enterShell();
+  const posted = enterShell(4, "ios");
   const view = render(<Rotatable />);
   expect(posted).toEqual([{ type: "orientation", mode: "free" }]);
 

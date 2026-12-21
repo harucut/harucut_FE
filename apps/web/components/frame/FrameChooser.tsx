@@ -39,8 +39,6 @@ type Props = {
    */
   showAllSavedFrames?: boolean;
 
-  /** 고르기 위(배너·게이지). */
-  children?: ReactNode;
   /** 고르기 아래, 저장 목록 위(한도 안내 등). */
   belowPicker?: ReactNode;
 };
@@ -48,12 +46,12 @@ type Props = {
 /**
  * 프레임 고르는 화면 한 벌.
  *
- * `/create`·`/upload`·`/theme` 가 각자 같은 화면을 들고 있었다. 셋 다 주소의 `?frame=` 을
+ * `/create`·`/theme` 가 같은 화면을 쓴다(예전에는 `/upload` 까지 셋이 각자 들고 있었다). 주소의 `?frame=` 을
  * 읽고, 목록에서 고른 것과 손으로 고른 것을 합쳐 하나의 선택으로
- * 만들고, FramePicker 와 저장 목록을 같은 순서로 그렸다. 다른 것은 확인 버튼 문구와
- * 어디로 보내는지, 그리고 화면마다 하나씩 얹히는 것(게이지·행사 배너)뿐이었다.
+ * 만들고, FramePicker 와 저장 목록을 같은 순서로 그린다. 다른 것은 확인 버튼 문구와
+ * 어디로 보내는지, 그리고 고르기 아래에 얹는 안내(belowPicker)뿐이다.
  *
- * 그 공통부를 여기 모은다. 경로는 그대로 셋이다 — `/theme` 는 nav 항목이고, 경로 보호도
+ * 그 공통부를 여기 모은다. 경로는 따로 둔다 — `/theme` 는 nav 항목이고, 경로 보호도
  * 경로 단위라 `/frame?mode=` 하나로 접으면 그것들이 전부 쿼리에 매달리게 된다. 줄이고 싶었던
  * 중복은 이 컴포넌트 하나로 사라진다.
  */
@@ -70,7 +68,6 @@ export function FrameChooser({
   onSelectionChange,
   hideSavedFrames,
   showAllSavedFrames,
-  children,
   belowPicker,
 }: Props) {
   const searchParams = useSearchParams();
@@ -116,8 +113,6 @@ export function FrameChooser({
 
   return (
     <>
-      {children}
-
       <FramePicker
         selectedFrameId={selectedFrameId}
         onChangeSelected={(nextFrameId) => {

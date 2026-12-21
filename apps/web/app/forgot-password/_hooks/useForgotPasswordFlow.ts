@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
+import { useEmailCodeChallenge } from "@/components/auth/useEmailCodeChallenge";
 import {
   getApiErrorDetails,
   getUserFacingApiErrorMessage,
@@ -11,8 +12,6 @@ import {
   resetPassword,
   verifyPasswordResetCode,
 } from "@/lib/auth/passwordResetApi";
-
-const VERIFICATION_WINDOW_MS = 5 * 60 * 1000;
 
 export type Step = "VERIFY_CODE" | "RESET_PASSWORD";
 
@@ -30,22 +29,20 @@ export function useForgotPasswordFlow() {
   const [errors, setErrors] = useState<Errors>({});
 
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  // 코드 칸·5분 시계와 확인 전 검사는 가입 화면과 같이 쓴다.
+  const { code, setCode, codeExpiresAt, markSent, stopClock, clear: clearChallenge, check } =
+    useEmailCodeChallenge({ notSentMessage: "먼저 인증 코드를 받아 주세요." });
   const [resetToken, setResetToken] = useState<string | null>(null);
-  const [codeExpiresAt, setCodeExpiresAt] = useState<number | null>(null);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [emailLocked, setEmailLocked] = useState(false);
 
-  const description = useMemo(() => {
-    if (step === "VERIFY_CODE") {
-      return "가입한 이메일로 받은 인증 코드를 입력해 주세요.";
-    }
-
-    return "새 비밀번호를 설정해 주세요.";
-  }, [step]);
+  const description =
+    step === "VERIFY_CODE"
+      ? "가입한 이메일로 받은 인증 코드를 입력해 주세요."
+      : "새 비밀번호를 설정해 주세요.";
 
   const sendCode = useCallback(async () => {
     setErrors({});
@@ -63,8 +60,7 @@ export function useForgotPasswordFlow() {
     try {
       await requestPasswordResetCode(normalizedEmail);
       setEmailLocked(true);
-      setCode("");
-      setCodeExpiresAt(Date.now() + VERIFICATION_WINDOW_MS);
+      markSent(normalizedEmail);
       return true;
     } catch (error) {
       console.error(error);
@@ -80,7 +76,7 @@ export function useForgotPasswordFlow() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [email]);
+  }, [email, markSent]);
 
   const verifyCode = useCallback(async () => {
     setErrors({});
@@ -88,28 +84,10 @@ export function useForgotPasswordFlow() {
 
     const normalizedEmail = email.trim();
     const normalizedCode = code.trim();
-    const emailError = validateEmail(normalizedEmail);
+    const rejection = check(normalizedEmail, normalizedCode);
 
-    if (emailError) {
-      setErrors({ email: emailError });
-      setIsSubmitting(false);
-      return false;
-    }
-
-    if (!codeExpiresAt) {
-      setErrors({ code: "먼저 인증 코드를 받아 주세요." });
-      setIsSubmitting(false);
-      return false;
-    }
-
-    if (Date.now() >= codeExpiresAt) {
-      setErrors({ code: "인증 시간이 만료되었어요. 코드를 다시 보내 주세요." });
-      setIsSubmitting(false);
-      return false;
-    }
-
-    if (!normalizedCode) {
-      setErrors({ code: "인증 코드를 입력해 주세요." });
+    if (rejection) {
+      setErrors({ [rejection.field]: rejection.message });
       setIsSubmitting(false);
       return false;
     }
@@ -117,7 +95,7 @@ export function useForgotPasswordFlow() {
     try {
       const token = await verifyPasswordResetCode(normalizedEmail, normalizedCode);
       setResetToken(token);
-      setCodeExpiresAt(null);
+      stopClock();
       setStep("RESET_PASSWORD");
       return true;
     } catch (error) {
@@ -132,7 +110,7 @@ export function useForgotPasswordFlow() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [code, codeExpiresAt, email]);
+  }, [check, code, email, stopClock]);
 
   const submitNewPassword = useCallback(async () => {
     setErrors({});
@@ -174,8 +152,7 @@ export function useForgotPasswordFlow() {
       // 틀린 안내다 — 코드 단계로 되돌려 새 코드를 받게 한다. 이메일은 그대로 둔다.
       if (getApiErrorDetails(error).code === "AUTH-011") {
         setResetToken(null);
-        setCode("");
-        setCodeExpiresAt(null);
+        clearChallenge();
         setStep("VERIFY_CODE");
         setErrors({ code: "인증 시간이 지났어요. 인증 코드를 다시 받아 주세요." });
         return false;
@@ -190,20 +167,19 @@ export function useForgotPasswordFlow() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [confirmPassword, newPassword, resetToken]);
+  }, [clearChallenge, confirmPassword, newPassword, resetToken]);
 
   const restart = useCallback(() => {
     setStep("VERIFY_CODE");
     setErrors({});
     setIsSubmitting(false);
     setEmail("");
-    setCode("");
+    clearChallenge();
     setResetToken(null);
-    setCodeExpiresAt(null);
     setNewPassword("");
     setConfirmPassword("");
     setEmailLocked(false);
-  }, []);
+  }, [clearChallenge]);
 
   return {
     step,

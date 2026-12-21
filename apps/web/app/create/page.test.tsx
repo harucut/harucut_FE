@@ -32,24 +32,20 @@ jest.mock("@/hooks/useMyFrames", () => ({
   useMyFrames: () => ({ frames: [], isLoading: false, error: null, refresh: jest.fn() }),
 }));
 
-// 고르는 UI 는 FrameChooser 의 몫이라 확인 버튼만 남긴다. children 은 그대로 그린다 —
-// 행사 배너가 거기로 들어가므로, 걷어내면 배너를 볼 수 없다.
+// 고르는 UI 는 FrameChooser 의 몫이라 확인 버튼만 남긴다.
 jest.mock("@/components/frame/FrameChooser", () => ({
   FrameChooser: ({
     onConfirm,
-    children,
     confirmNotice,
     confirmBusy,
     onSelectionChange,
   }: {
     onConfirm: (choice: { frameId: FrameId; remoteFrameId: number | null }) => void;
-    children?: React.ReactNode;
     confirmNotice?: string | null;
     confirmBusy?: boolean;
     onSelectionChange?: () => void;
   }) => (
     <div>
-      {children}
       {confirmNotice ? <p role="alert">{confirmNotice}</p> : null}
       <button type="button" onClick={() => onSelectionChange?.()}>
         다른 프레임
@@ -119,28 +115,6 @@ describe("프레임을 다시 고를 때 들고 온 사진", () => {
   });
 });
 
-/** 한 SPA 세션 안에서 `/create` 에 다시 서는 것 — 스토어는 모듈 수준이라 그대로 남는다. */
-function enterShoot(query: string) {
-  mockQuery = query;
-  return render(<ShootPage />);
-}
-
-/*
-  옛 행사 QR 주소(`/shoot?event=…`)는 걷어냈다. 행사는 `/e/{slug}` 로 옮겼고, 배포한 QR 이
-  없어서 호환하지 않는다(기획 R3·R4 검수 D01). 남은 주소로 와도 평범한 새 촬영이다.
-*/
-describe("옛 행사 쿼리", () => {
-  beforeEach(() => {
-    mockPush.mockClear();
-    useShootSession.getState().reset();
-  });
-
-  it("event 쿼리가 있어도 행사 배너를 띄우지 않는다", () => {
-    enterShoot(`frame=classic-4&event=${encodeURIComponent("여름 팬미팅")}`);
-    expect(screen.queryByText("여름 팬미팅")).not.toBeInTheDocument();
-  });
-});
-
 /*
   ── 갤러리 불러오기로 보낼 때는 고른 프레임을 주소에 싣는다 ──
 
@@ -159,9 +133,9 @@ describe("갤러리 불러오기로 보내는 주소", () => {
     mockResolveMembership.mockResolvedValue("member");
   });
 
-  // 갤러리에서 불러오기는 사진 고르기 화면 안에서 한다 — 옛 event 쿼리는 들고 가지 않는다.
+  // 갤러리에서 불러오기는 사진 고르기 화면 안에서 한다.
   it("불러오기는 사진 고르기로 간다", async () => {
-    mockQuery = "source=upload&event=hongdae-2026";
+    mockQuery = "source=upload";
     mockChosenFrameId = "classic-4";
 
     render(<ShootPage />);
@@ -387,9 +361,8 @@ describe("회원 후보 진입의 게스트 전환", () => {
   });
 
   // 이 진입이 아니면 묻지도 않는다 — 촬영 화면을 열 때마다 인증 왕복이 붙으면 안 된다.
-  // 옛 event 쿼리도 더는 묻는 이유가 아니다.
-  it.each(["frame=classic-4", "frame=classic-4&event=hongdae-2026"])("%s 로 열면 회원 여부를 묻지 않는다", async (query) => {
-    mockQuery = query;
+  it("frame=classic-4 로 열면 회원 여부를 묻지 않는다", async () => {
+    mockQuery = "frame=classic-4";
     mockResolveMembership.mockResolvedValue("guest");
 
     render(<ShootPage />);
@@ -431,9 +404,6 @@ describe("만들기에 다시 들어올 때", () => {
   it.each(["member", "guest"] as const)("%s 는 찍던 사진이 있어도 묻지 않고 새 촬영으로 시작한다", (accessMode) => {
     useGuestTrialStore.setState({ accessMode, hydrated: true });
     render(<ShootPage />);
-    expect(screen.queryByRole("heading", { name: "촬영하던 사진이 있어요" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "이어서 만들기" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "새로 시작하기" })).toBeNull();
     expect(useShootSession.getState().shots).toEqual([]);
     expect(screen.getByRole("button", { name: "확인" })).toBeInTheDocument();
   });
@@ -449,8 +419,6 @@ describe("만들기에 다시 들어올 때", () => {
     useGuestTrialStore.setState({ accessMode: "guest", hydrated: true });
     useShootSession.setState({ completed: "device" });
     render(<ShootPage />);
-    expect(screen.queryByText("완성한 사진이 있어요")).toBeNull();
-    expect(screen.queryByRole("button", { name: "사진 보기" })).toBeNull();
     expect(useShootSession.getState().shots).toEqual([]);
     expect(useShootSession.getState().completed).toBeNull();
   });

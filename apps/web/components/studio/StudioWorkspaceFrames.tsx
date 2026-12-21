@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FrameWithPhotos, frameFitStyle } from "@/components/participation/FrameWithPhotos";
 import { FrameVersionManager } from "@/components/studio/FrameVersionManager";
+import { LoadErrorRetry, useLoad } from "@/components/studio/studioShared";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import { getFrameConfig } from "@/constants/frames";
 import type { RemoteFrame } from "@/lib/api-types";
@@ -172,26 +173,20 @@ export function WorkspaceFrameList({
  */
 export function StudioWorkspaceFrames({ workspaceId, readOnly }: { workspaceId: string; readOnly?: boolean }) {
   const router = useRouter();
-  const [catalog, setCatalog] = useState<{ frames: RemoteFrame[]; versions: PickableFrameVersion[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
+  const {
+    data: catalog,
+    error,
+    load,
+  } = useLoad(
+    useCallback(async () => {
       const [frames, versions] = await Promise.all([
         listWorkspaceFrames(workspaceId),
         listPickableFrameVersions(workspaceId),
       ]);
-      setCatalog({ frames, versions });
-      setError(null);
-    } catch (cause) {
-      setError(getUserFacingApiErrorMessage(cause, "프레임 목록을 불러오지 못했어요."));
-    }
-  }, [workspaceId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
+      return { frames, versions };
+    }, [workspaceId]),
+    "프레임 목록을 불러오지 못했어요.",
+  );
 
   const openEditor = (layout: EventLayout, remoteFrameId: number | null) => {
     const session = useThemeSession.getState();
@@ -201,18 +196,7 @@ export function StudioWorkspaceFrames({ workspaceId, readOnly }: { workspaceId: 
     router.push("/theme/sticker");
   };
 
-  if (error) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p role="alert" className="text-[14px] text-(--hc-danger)">
-          <Sentences text={error} />
-        </p>
-        <button type="button" onClick={() => void load()} className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold">
-          다시 시도
-        </button>
-      </div>
-    );
-  }
+  if (error) return <LoadErrorRetry message={error} onRetry={() => void load()} />;
   if (!catalog) {
     return (
       <p role="status" className="text-[14px] text-(--hc-muted)">

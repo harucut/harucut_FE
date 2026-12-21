@@ -50,9 +50,9 @@ const DUPLICATE_RISK_SUFFIX = (composeKey: PendingGuestSaveComposeKey) =>
 /**
  * 확인 안내를 띄울 때 읽은 **그 보관물**인가.
  *
- * 지문은 `savedAt` 이다 — 보관물은 항상 한 벌이고, 새로 찍으면 `setPendingGuestSave` 가
- * 그때의 시각으로 통째로 갈아 끼운다(lib/pendingGuestSave.ts). 나머지는 안내 문구와 합성
- * 요청에 실제로 들어가는 값들이라 함께 본다.
+ * 지문은 `recordId` 와 `savedAt` 이다 — 보관물은 항상 한 벌이고, 새로 찍으면
+ * `setPendingGuestSave` 가 새 식별자와 그때의 시각으로 통째로 갈아 끼운다
+ * (lib/pendingGuestSave.ts). 나머지는 안내 문구와 합성 요청에 실제로 들어가는 값들이라 함께 본다.
  *
  * 일부러 빼는 것이 둘이다. **멱등키**는 인계 도중에 우리가 심으므로(같은 한 벌인데도
  * 달라진다), **원본 4장**은 수 MB 문자열이라 대조 비용만 들 뿐 같은 밀리초에 갈아 끼운
@@ -62,23 +62,8 @@ function isSameHandoff(
   a: PendingGuestSaveMeta,
   b: PendingGuestSaveMeta,
 ): boolean {
-  if (a.recordId || b.recordId) {
-    if (!a.recordId || a.recordId !== b.recordId) return false;
-  } else {
-    // ID가 없는 예전 localStorage 보관물은 원본 문자열까지 같아야 한다.
-    // 메타만 있는 스냅샷이나 Blob은 이 경로로 삭제를 허가하지 않는다.
-    if (!("sources" in a) || !("sources" in b)) return false;
-    const left = a.sources;
-    const right = b.sources;
-    if (
-      !Array.isArray(left) ||
-      !Array.isArray(right) ||
-      left.length !== 4 ||
-      right.length !== 4 ||
-      !left.every((source, index) => typeof source === "string" && source === right[index])
-    ) return false;
-  }
   return (
+    a.recordId === b.recordId &&
     a.savedAt === b.savedAt &&
     a.displayName === b.displayName &&
     a.frameId === b.frameId &&
@@ -96,10 +81,9 @@ function isSameHandoff(
  * 갈아 끼워진다. 그때 무조건 지우면 **사용자가 버리겠다고 한 적 없는 새 한 벌**이 사라진다 —
  * 원본 4장은 여기에만 있어서 되돌릴 방법이 없다.
  *
- * **판단은 보관소가 한다.** 저장소를 못 연 채 읽은 예전 localStorage 한 벌을 어떻게 다룰지
- * (그 키만 지우고 IndexedDB 는 건드리지 않는다)까지 `clearPendingGuestSaveIfUnchanged` 안에
- * 있다 — 여기서 다시 판단하면 지우는 세 자리 중 한 곳이 언젠가 틀린다. 우리가 주는 것은
- * 지문뿐이고, 받는 것은 「지웠다/바뀌었다/모르겠다」 셋이다.
+ * **판단은 보관소가 한다.** 저장소를 못 열었을 때 손을 떼는 것까지
+ * `clearPendingGuestSaveIfUnchanged` 안에 있다 — 여기서 다시 판단하면 지우는 세 자리 중 한
+ * 곳이 언젠가 틀린다. 우리가 주는 것은 지문뿐이고, 받는 것은 「지웠다/바뀌었다/모르겠다」 셋이다.
  *
  * 「바뀌었다」와 「모르겠다」를 여기서는 둘 다 false 로 접는다 — 호출부가 할 일이 같기
  * 때문이다(안내 표식을 되돌려 다음 회차에 다시 묻는다).
@@ -133,10 +117,9 @@ export function GuestTrialBridge() {
   // 여기서 회원과 똑같은 서버 합성을 돌린다. 비회원 때 브라우저가 그린 그림보다
   // 해상도가 오히려 좋아진다.
   //
-  // 예전에는 `?resumeSave=1` 이 붙은 주소를 탈 때만 돌았다. 그런데 그 주소는 우리가
-  // 만든 로그인 링크 하나에서만 나온다 — OAuth 콜백이 실패해 다시 로그인하거나, 앱을
+  // 어느 길로 로그인했든 **로그인이 확인되면 보관물이 있는지 본다.** 한때는 우리가 만든
+  // 로그인 링크 하나를 탈 때만 돌아서 — OAuth 콜백이 실패해 다시 로그인하거나, 앱을
   // 껐다 켜거나, 랜딩에서 로그인하면 보관물은 그대로 남은 채 영영 합성되지 않았다.
-  // 지금은 **로그인이 확인되면 보관물이 있는지 본다.** resumeSave 는 주소만 정리한다.
   //
   // 다만 곧바로 올리지는 않는다. **저장 전에 물어본다** — 보관물에는 소유자 표식이 없고
   // 24시간을 산다. 비회원이 결과만 내려받고 기기를 넘기면, 그 뒤 아무나 로그인하는
@@ -202,22 +185,6 @@ export function GuestTrialBridge() {
     */
     if (!hydrated || accessMode !== "member" || !isProtectedPath(pathname)) return;
 
-    /*
-      주소 정리는 **부를 때의 주소**를 본다.
-
-      이 함수는 확인 안내의 버튼에 실려 저장이 끝난 뒤(수십 초)에야 불린다. effect 가 잡아 둔
-      pathname·searchParams 로 replace 하면, 그 사이 기록 화면으로 옮겨 간 사람이 저장이
-      끝나는 순간 /home 으로 끌려간다 — replace 라 뒤로 가기로 돌아오지도 못한다.
-    */
-    const stripResumeParam = () => {
-      const nextParams = new URLSearchParams(window.location.search);
-      if (!nextParams.get("resumeSave")) return;
-      nextParams.delete("resumeSave");
-      const livePath = window.location.pathname;
-      const nextSearch = nextParams.toString();
-      router.replace(nextSearch ? `${livePath}?${nextSearch}` : livePath);
-    };
-
     let cancelled = false;
     /** 확인 안내를 실제로 띄웠는가. 아래 cleanup 이 쓴다. */
     let prompted = false;
@@ -236,10 +203,7 @@ export function GuestTrialBridge() {
         isSameHandoff(entry, promptedEntry),
       );
       handoffSavingRef.current = false;
-      if (result === "cleared") {
-        stripResumeParam();
-        return;
-      }
+      if (result === "cleared") return;
 
       handoffPromptedRef.current = false;
       setNotice({
@@ -338,7 +302,7 @@ export function GuestTrialBridge() {
 
         이 안내는 사용자가 누를 때까지 열려 있다 — 기한(24시간)이 코앞일 때 띄워 두고 한참
         뒤에 누를 수 있고, 그 사이 다른 탭에서 새로 찍으면 보관물이 통째로 갈아 끼워진다.
-        기한이 지났으면 `getPendingGuestSave` 가 읽으면서 지우고 null 을 주는데, 그런데도
+        기한이 지났으면 보관소가 읽으면서 지우고 「없다」로 답하는데, 그런데도
         안내를 띄울 때 캡처해 둔 항목으로 합성을 계속하면 **하루 기한을 넘긴 사진이 계정
         기록에 들어간다** — 공용 기기에서 앞사람 것이 넘어가지 않게 한 TTL 이 여기서
         우회된다. 그래서 없거나 처음 확인한 것과 다르면 인계를 접는다.
@@ -433,7 +397,6 @@ export function GuestTrialBridge() {
         if (!(await clearHandoffIfUnchanged(entry))) {
           handoffPromptedRef.current = false;
         }
-        stripResumeParam();
         setNotice({
           actions: [{ id: "dismiss", label: "닫기", variant: "secondary" }],
           message:
@@ -474,7 +437,6 @@ export function GuestTrialBridge() {
           if (!(await clearHandoffIfUnchanged(entry))) {
             handoffPromptedRef.current = false;
           }
-          stripResumeParam();
         }
 
         setNotice({
@@ -506,7 +468,6 @@ export function GuestTrialBridge() {
       if (cancelled) return false;
       if (read.status === "empty") {
         handoffReadFailuresRef.current = 0;
-        stripResumeParam();
         return false;
       }
 

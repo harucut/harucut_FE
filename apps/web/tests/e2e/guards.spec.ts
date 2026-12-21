@@ -3,9 +3,10 @@ import type { Page } from "@playwright/test";
 import { GUEST_TRIAL_COOKIE } from "@/lib/guestTrialShared";
 import { stubAuthenticatedApi } from "./fixtures/apiStub";
 
-const baseURL =
-  process.env.PLAYWRIGHT_BASE_URL ??
-  `http://localhost:${Number(process.env.PORT ?? 3000)}`;
+/** 쿠키를 심을 주소. playwright.config.ts 의 `use.baseURL` 한 곳에서 온다 — 여기서 포트를 다시 계산하지 않는다. */
+function baseURL() {
+  return test.info().project.use.baseURL!;
+}
 
 async function enableAuthenticatedContext(page: Page) {
   // 쿠키만으로는 부족하다. 인증 게이트가 클라이언트에 있어서 백엔드가 401을 주면 화면이
@@ -16,7 +17,7 @@ async function enableAuthenticatedContext(page: Page) {
     {
       name: "accessToken",
       value: "e2e-session",
-      url: baseURL,
+      url: baseURL(),
     },
   ]);
 }
@@ -26,7 +27,7 @@ async function enableGuestContext(page: Page) {
     {
       name: GUEST_TRIAL_COOKIE,
       value: "1",
-      url: baseURL,
+      url: baseURL(),
     },
   ]);
 }
@@ -59,19 +60,6 @@ test("preserves the original query string in redirectTo", async ({ page }) => {
   await expect
     .poll(() => new URL(page.url()).searchParams.get("redirectTo"))
     .toBe("/create/capture?mode=retry");
-});
-
-/**
- * 옛 행사 QR 주소(`/shoot?event=`)는 걷어냈다. 행사는 `/e/{slug}` 로 옮겼고 배포한 QR 이 없어
- * 호환하지 않는다(기획 R3·R4 검수 D01). 이 주소는 이제 평범한 `/create` 이다 — 쿠키가 없으면
- * 로그인으로 가고, 체험 쿠키를 심지 않는다.
- */
-test("treats the retired event QR address as a plain protected shoot route", async ({ page }) => {
-  await page.goto("/create?frame=classic-4&event=%EC%97%AC%EB%A6%84%20%ED%8C%AC%EB%AF%B8%ED%8C%85");
-
-  await expect.poll(() => new URL(page.url()).pathname).toBe("/login");
-  const cookies = await page.context().cookies();
-  expect(cookies.find((cookie) => cookie.name === "harucut_guest_trial")).toBeUndefined();
 });
 
 /**
@@ -185,7 +173,7 @@ test.describe("정지 계정", () => {
 
   async function signIn(page: Page, status: string) {
     await stubAuthenticatedApi(page);
-    await page.context().addCookies([{ name: "accessToken", value: accessToken(status), url: baseURL }]);
+    await page.context().addCookies([{ name: "accessToken", value: accessToken(status), url: baseURL() }]);
   }
 
   for (const route of ["/home", "/create", "/history", "/theme", "/studio", "/admin"]) {

@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { EVENT_SLUG_PATTERN } from "@/components/studio/studioFormat";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { cloneEvent } from "@/lib/studio/photosApi";
 import type { StudioEvent } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
-
-const SLUG_PATTERN = /^[a-z0-9-]{3,40}$/;
 
 /**
  * 행사 복제(R5 7절). 설정 · 테마 · 제공 프레임만 새 초안으로 옮긴다. 사진 · 참가자 · 결과 링크 · 고객 초대 · 동의 기록 ·
@@ -27,7 +26,7 @@ export function CloneEventForm({
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ok = name.trim().length > 0 && SLUG_PATTERN.test(slug);
+  const ok = name.trim().length > 0 && EVENT_SLUG_PATTERN.test(slug);
 
   return (
     <form

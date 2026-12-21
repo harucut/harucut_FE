@@ -1,21 +1,4 @@
-import { proxyJson, validatePublicId } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-type RouteContext = {
-  params: Promise<{
-    contractId: string;
-  }>;
-};
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 계약 상태 전이(ADMIN). ACTIVE 로 바꾸면 이용권이 생긴다. */
-export async function PATCH(req: Request, context: RouteContext) {
-  const { contractId } = await context.params;
-  const invalidId = validatePublicId(contractId);
-  if (invalidId) return invalidId;
-
-  return proxyJson(req, {
-    method: "PATCH",
-    url: `${BASE_URL}/api/admin/contracts/${encodeURIComponent(contractId)}`,
-  });
-}
+export const PATCH = proxyRoute("PATCH", "/api/admin/contracts/[contractId]");

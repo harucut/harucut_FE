@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { StudioConsentItems, consentItemsOf, toConsentDrafts, type ConsentDraft } from "@/components/studio/StudioConsentItems";
-import { StudioFramePicker, layoutName, normalizeFrameRefs } from "@/components/studio/StudioFramePicker";
+import { StudioFramePicker, normalizeFrameRefs } from "@/components/studio/StudioFramePicker";
 import { StudioPageTheme } from "@/components/studio/StudioPageTheme";
+import { layoutName } from "@/components/studio/StudioWorkspaceFrames";
+import { parseWholeNumber } from "@/components/studio/studioFormat";
+import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   compactPageTheme,
@@ -76,14 +79,13 @@ function themeOf(draft: Draft): PageTheme | null {
 /** 폼 → 머지 패치. 정하지 않은 필드는 null(그 키를 지운다 — 위 단계·서버 기본값을 따른다). */
 function patchOf(draft: Draft): Partial<Record<keyof BrandDefaults, unknown>> {
   const bool = (v: Tri) => (v === "" ? null : v === "on");
-  const days = Number(draft.retentionDays);
   return {
     byodEnabled: bool(draft.byod),
     boothEnabled: bool(draft.booth),
     allowedLayouts: draft.setLayouts ? draft.layouts : null,
     frames: draft.setFrames ? draft.frames : null,
     consentItems: draft.setConsents ? consentItemsOf(draft.consents, draft.savedConsents) : null,
-    resultRetentionDays: draft.retentionDays.trim() && Number.isSafeInteger(days) && days > 0 ? days : null,
+    resultRetentionDays: parseWholeNumber(draft.retentionDays, 1) ?? null,
     theme: themeOf(draft),
   };
 }
@@ -110,13 +112,10 @@ export function StudioBrandDefaults({
   const [draft, setDraft] = useState<Draft>(saved);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<KindNoticeValue | null>(null);
 
-  const days = Number(draft.retentionDays);
   const retentionInvalid =
-    draft.retentionDays.trim() !== "" && !(Number.isSafeInteger(days) && days > 0);
+    draft.retentionDays.trim() !== "" && parseWholeNumber(draft.retentionDays, 1) === undefined;
   const dirty = JSON.stringify(patchOf(draft)) !== JSON.stringify(patchOf(saved));
   const set = (patch: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...patch }));
   // 허용 레이아웃이 줄면 빠진 판형의 프레임도 뺀다 — 선택기에서 숨은 프레임이 저장돼 상속한 행사의 게시를 막지 않게(Codex #559).
@@ -323,16 +322,7 @@ export function StudioBrandDefaults({
         </fieldset>
       </fieldset>
 
-      {notice ? (
-        <p
-          role={notice.kind === "error" ? "alert" : "status"}
-          className={
-            notice.kind === "error" ? "text-[13px] text-(--hc-danger)" : "text-[13px]"
-          }
-        >
-          {notice.text}
-        </p>
-      ) : null}
+      {notice ? <KindNotice notice={notice} /> : null}
       <button
         type="submit"
         disabled={!dirty || busy || uploading || retentionInvalid}

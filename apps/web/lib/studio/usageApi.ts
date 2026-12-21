@@ -1,5 +1,5 @@
-import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import type { EntitlementScope } from "@/lib/api-types";
+import { apiData } from "@/lib/apiEnvelope";
 import { clientApi } from "@/lib/clientApi";
 
 /**
@@ -11,7 +11,7 @@ export type EntitlementFeature = "WHITE_LABEL" | "CUSTOM_THEME" | "BULK_DOWNLOAD
 export type EventUsage = {
   /** 적용 이용권이 없으면 키가 없고 수치는 0. */
   entitlement?: {
-    scope: "WORKSPACE" | "EVENT";
+    scope: EntitlementScope;
     validFrom: string;
     validTo: string;
     features?: EntitlementFeature[];
@@ -31,9 +31,8 @@ export type EventUsage = {
   parent?: { composeQuota: number; used: number; reserved: number; remaining: number };
 };
 
-export type UsageAlert = { threshold: 80 | 95 | 100; reachedAt: string };
+type UsageAlert = { threshold: 80 | 95 | 100; reachedAt: string };
 
 export async function getEventUsage(eventId: string): Promise<EventUsage> {
-  const res = await clientApi.get<ApiEnvelope<EventUsage>>(`/api/client/events/${encodeURIComponent(eventId)}/usage`);
-  return requireData(res.data, "사용량");
+  return apiData<EventUsage>("사용량", clientApi.get(`/api/client/events/${encodeURIComponent(eventId)}/usage`));
 }

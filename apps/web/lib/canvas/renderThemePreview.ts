@@ -2,13 +2,12 @@
 
 import { canvasToBlob } from "@/lib/canvas/toBlob";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
-import { componentImageSrc } from "@/lib/canvas/componentSource";
-import { drawTextComponent } from "@/lib/canvas/textLayer";
+import { createCanvas2d } from "@/lib/canvas/canvas2d";
 import { loadImage } from "@/lib/canvas/loaders";
-import { traceCellShape, withCell, type CellGeometry } from "@/lib/canvas/draw";
+import { drawCover, traceCellShape, withCell, type CellGeometry } from "@/lib/canvas/draw";
+import { drawThemeComponents, loadComponentImages } from "@/lib/canvas/themeOverlay";
 import { DEFAULT_CELL_RADIUS } from "@/lib/frameCells";
 import type { ThemeBackground, ThemeExportJson } from "@/lib/types/themeEditor";
-
 
 function normalizeHexColor(input?: string) {
   const cleaned = (input ?? "").trim().replace(/^#/, "");
@@ -30,23 +29,8 @@ function getPreviewBackgroundColor(background?: ThemeBackground) {
   return "111827";
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  const radius = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
+/** 프레임 바깥 모서리 반지름(프레임 원본 좌표). 편집 캔버스(`CanvasStage`)가 그리는 값과 같다. */
+const FRAME_CORNER = { type: "RECT", cornerRadius: 60 } as const;
 
 /**
  * 프리뷰 PNG 의 긴 변 상한(px).
@@ -68,47 +52,35 @@ export async function renderThemePreviewPng(theme: ThemeExportJson) {
     1,
     PREVIEW_MAX_EDGE / Math.max(layout.totalWidth, layout.totalHeight),
   );
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(layout.totalWidth * scale);
-  canvas.height = Math.round(layout.totalHeight * scale);
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2d context not available");
+  const { canvas, ctx } = createCanvas2d(
+    Math.round(layout.totalWidth * scale),
+    Math.round(layout.totalHeight * scale),
+  );
   // ⚠️ 이 아래로 canvas.width/height 를 좌표로 쓰면 안 된다 — 이미 축소된 실제 픽셀이라
   // 그림이 프레임의 일부만 차지하게 된다. 좌표는 layout.totalWidth/totalHeight 를 쓴다.
   ctx.scale(scale, scale);
 
+  const frameRect = { x: 0, y: 0, width: layout.totalWidth, height: layout.totalHeight };
   const bg = getPreviewBackgroundColor(theme.background);
   ctx.fillStyle = `#${bg}`;
-  drawRoundedRect(ctx, 0, 0, layout.totalWidth, layout.totalHeight, 60);
+  traceCellShape(ctx, frameRect, FRAME_CORNER);
   ctx.fill();
 
   // IMAGE 배경: 색 위, 슬롯 아래에 cover로 깐다.
   if (theme.background?.type === "IMAGE" && theme.background.url) {
     try {
       const bgImg = await loadImage(theme.background.url);
-      const iw = bgImg.naturalWidth || bgImg.width || 1;
-      const ih = bgImg.naturalHeight || bgImg.height || 1;
-      const fr = layout.totalWidth / layout.totalHeight;
-      const ir = iw / ih;
-      let dw = layout.totalWidth;
-      let dh = layout.totalHeight;
-      let dx = 0;
-      let dy = 0;
-      if (ir > fr) {
-        dh = layout.totalHeight;
-        dw = dh * ir;
-        dx = (layout.totalWidth - dw) / 2;
-      } else {
-        dw = layout.totalWidth;
-        dh = dw / ir;
-        dy = (layout.totalHeight - dh) / 2;
-      }
       ctx.save();
-      drawRoundedRect(ctx, 0, 0, layout.totalWidth, layout.totalHeight, 60);
+      traceCellShape(ctx, frameRect, FRAME_CORNER);
       ctx.clip();
       ctx.globalAlpha = Math.min(1, Math.max(0, theme.background.opacity ?? 1));
-      ctx.drawImage(bgImg, dx, dy, dw, dh);
+      drawCover(
+        ctx,
+        bgImg,
+        bgImg.naturalWidth || bgImg.width || 1,
+        bgImg.naturalHeight || bgImg.height || 1,
+        frameRect,
+      );
       ctx.restore();
     } catch {}
   }
@@ -132,57 +104,8 @@ export async function renderThemePreviewPng(theme: ThemeExportJson) {
   );
   ctx.restore();
 
-  const sources = Array.from(
-    new Set(
-      theme.components
-        .filter((c) => c.type !== "TEXT")
-        .map((c) => componentImageSrc(c)),
-    ),
-  );
-  const imageMap = new Map<string, HTMLImageElement>();
-
-  await Promise.all(
-    sources.map(async (src) => {
-      try {
-        imageMap.set(src, await loadImage(src));
-      } catch {}
-    }),
-  );
-
-  const sorted = [...theme.components].sort((a, b) => a.zIndex - b.zIndex);
-  sorted.forEach((c) => {
-    const scale = c.scale ?? 1;
-    const rotation = c.rotation ?? 0;
-    const opacityRaw = c.styleJson?.opacity;
-    const opacity =
-      typeof opacityRaw === "number" ? Math.min(1, Math.max(0, opacityRaw)) : 1;
-
-    const cx = c.x + c.width / 2;
-    const cy = c.y + c.height / 2;
-    ctx.save();
-    ctx.globalAlpha = opacity;
-    ctx.translate(cx, cy);
-    ctx.rotate((rotation * Math.PI) / 180);
-    ctx.scale(scale, scale);
-    ctx.translate(-c.width / 2, -c.height / 2);
-
-    if (c.type === "TEXT") {
-      drawTextComponent(ctx, c.source, c.width, c.styleJson);
-      ctx.restore();
-      return;
-    }
-
-    const img = imageMap.get(componentImageSrc(c));
-    if (img) {
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-    }
-    ctx.restore();
-  });
-
-  // 썸네일에는 누끼를 그리지 않는다. 여기는 사진이 없는 **프레임 테마** 미리보기고,
-  // 실제 배경 제거는 촬영 사진 픽셀에 구워진다(`lib/canvas/personCutout.ts`).
-  // 예전의 비네트 + 초록 링은 배경 제거가 아니라 이름만 누끼인 효과라 걷어냈다.
-  // `theme.cellCutouts` 는 저장·복원용 데이터로 그대로 남는다.
+  drawThemeComponents(ctx, theme.components, await loadComponentImages(theme.components));
+  // 누끼(`theme.cellCutouts`)는 여기서 그리지 않는다 — composeFrame.ts 의 같은 주석 참고.
 
   return canvasToBlob(canvas);
 }

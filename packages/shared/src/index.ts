@@ -71,6 +71,7 @@ export {
   toBase64Url,
 } from './app-login';
 export { safeNativeFilename } from './native-filename';
+export * from './native-bridge-protocol';
 export {
   STORE_PRODUCT_IDS,
   STORE_PURCHASES_ENABLED,

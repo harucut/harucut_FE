@@ -6,6 +6,8 @@ import { nativeHaptic } from "@/lib/nativeBridge";
 import { applyBeautyToCanvas } from "@/lib/beautyGpu";
 import { isCaptureBeautyOn } from "@/lib/captureBeauty";
 import { centerCrop, cropPhotoToPreviewThenSlot } from "@/lib/canvas/captureCrop";
+import { blobToDataUrl } from "@/lib/canvas/loaders";
+import { canvasToBlobOrNull, PHOTO_JPEG_QUALITY } from "@/lib/canvas/toBlob";
 import { prepareStillCapture, takeStillBitmap } from "@/lib/canvas/stillCapture";
 import { facingConstraint, facingFromTrack, isHandheldCameraDevice, type CameraFacingMode } from "@/lib/cameraFacing";
 
@@ -78,7 +80,8 @@ export type CameraProblemKind = "denied" | "unsupported" | "error";
  *
  * 화면은 components/capture/CaptureScreen.tsx 하나다. 사진을 어디에 담고 다 찍은 뒤 어디로 가는지만
  * 부르는 쪽이 정한다(옵션). 예전에는 행사가 따로 만든 카메라(useEventCamera)와 화면으로 4장을 찍었고, 같은 버그가
- * 한쪽에서만 생겼다(2026-11-30 카운트다운 숫자 겹침).
+ * 한쪽에서만 생겼다(2026-11-30 카운트다운 숫자 겹침). useEventCamera 는 지금도 남아 있다 — 찍지는 않고, 부스 담당자가
+ * 카메라가 켜지는지 점검하는 데만 쓴다.
  */
 export function useShootingCamera(options: ShootingCameraOptions) {
   const { slot, shotCount } = options;
@@ -348,8 +351,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     };
   }, [captureSlot, isCameraReady, startCamera]);
 
-  // 언마운트 시 정리. 촬영을 멈추는 길은 이것 하나다 — 화면에 중단 버튼도 뒤로가기 단추도 없고, 기기·브라우저의
-  // 뒤로가기로 떠날 때 스트림을 닫고 진행 중인 인코딩의 결과를 무효로 만든다(shootGenerationRef 주석).
+  // 언마운트 시 정리. 촬영을 멈추는 길은 이것 하나다 — 화면에 중단 버튼이 없어서, 화면을 떠날 때(기기·브라우저의
+  // 뒤로가기, 행사·부스의 「앞 단계로」 단추) 스트림을 닫고 진행 중인 인코딩의 결과를 무효로 만든다(shootGenerationRef 주석).
   useEffect(() => {
     return () => {
       stopStream();
@@ -421,11 +424,9 @@ export function useShootingCamera(options: ShootingCameraOptions) {
       화각은 위에서 이미 정했다 — 여기서 바꾸면 화면에서 본 것과 결과물이 달라진다.
 
       4K 요청과 스틸 촬영을 붙인 뒤로 잘라낸 조각이 6~9MP 까지 나온다. 그 크기 그대로
-      담으면 둘이 걸린다.
-        - 8장을 data URL 로 세션에 들고 있어야 해서 모바일 메모리와 인코딩 비용이 그만큼 커진다.
-        - 비회원이 고른 4장은 localStorage 로 인계되는데(lib/pendingGuestSave.ts), 한도(대개
-          5MB)를 넘겨 setPendingGuestSave 가 실패한다. 그러면 로그인 뒤 기록 저장 흐름이
-          통째로 사라진다.
+      담으면 8장을 data URL 로 세션에 들고 있어야 해서 모바일 메모리와 인코딩 비용이 그만큼
+      커진다. (예전에는 「비회원 인계가 localStorage 한도에 걸린다」도 이유였는데, 인계는
+      IndexedDB 로 옮겨 그 이유는 더는 맞지 않는다 — docs/README.md, lib/pendingGuestSave.ts.)
       어차피 합성 단계가 슬롯 크기 캔버스에 그리므로(lib/fourcutCompose.ts renderSourceForSlot)
       슬롯을 넘는 화소는 거기서 버려진다. 여기서 미리 버려도 결과물은 같다.
 
@@ -461,22 +462,8 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     // toDataURL 은 메인 스레드에서 동기로 JPEG 을 인코딩한다. 촬영 한 장에 100ms 대가
     // 통째로 멈춰서, 8 연사 동안 카운트다운과 프리뷰가 눈에 띄게 끊겼다.
     // toBlob 은 인코딩을 브라우저에 맡기고 콜백으로 돌려주므로 그 구간이 사라진다.
-    return await new Promise<string | null>((resolve) => {
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            resolve(null);
-            return;
-          }
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
-        },
-        "image/jpeg",
-        0.92,
-      );
-    });
+    const blob = await canvasToBlobOrNull(canvas, "image/jpeg", PHOTO_JPEG_QUALITY);
+    return blob ? blobToDataUrl(blob).catch(() => null) : null;
   }, [playShutterSound, captureSlot, cameraFacingMode]);
 
   // 1샷 종료 처리(사진 추가 + 다음 카운트/종료)
@@ -545,7 +532,7 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     complete();
   }, [shotCount, capturePhotoToDataUrl, addShotPhoto, timerSeconds, setNotice, complete]);
 
-  // 전체 자동 촬영 시작 — 늘 처음(0/8)부터다. 이어 찍는 길은 없다(위 「찍던 사진은 이어 찍지 않는다」).
+  // 전체 자동 촬영 시작 — 늘 처음(0/8)부터다. 이어 찍는 길은 없다(개인 촬영은 useCaptureFlow 의 「찍던 사진은 이어 찍지 않는다」).
   const startShooting = useCallback(() => {
     if (!isCameraReady) {
       setNotice({

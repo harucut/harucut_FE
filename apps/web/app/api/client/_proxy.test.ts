@@ -1,11 +1,15 @@
 /** @jest-environment node */
 
+import fs from "node:fs";
+import path from "node:path";
+
 import { getApiErrorMessageByCode } from "@harucut/shared";
 
 import {
   buildResponse,
   forward,
   proxyJson,
+  proxyRoute,
   validateEventSlug,
   validatePublicId,
   validateResourceId,
@@ -184,7 +188,9 @@ describe("client proxy forward", () => {
       { method: "POST", url: "https://api.harucut.com/api/harucut/login" },
     );
 
-    for (const result of [misconfigured, unreachable, crossSite]) {
+    const invalidId = { body: await validatePublicId("../x")!.text() };
+
+    for (const result of [misconfigured, unreachable, crossSite, invalidId]) {
       const { code } = JSON.parse(result.body) as { code: string };
       // 한글이 섞인 문구여야 한다 — null 이면 폴백으로 떨어지고, 영문이면 화면에 영어가 나간다.
       expect(getApiErrorMessageByCode(code)).toEqual(expect.stringMatching(/[가-힣]/));
@@ -478,32 +484,6 @@ describe("행사 경로의 자격 전달(eventCredential)", () => {
     expect(sentHeaders(fetchMock)["x-harucut-client-ip"]).toBeUndefined();
   });
 
-  /*
-    2026-11-30 보안 점검. Vercel 은 x-real-ip 와 x-forwarded-for 를 엣지에서 덮어쓴다(둘이 같다). 자체 호스팅에서 앞단이
-    x-forwarded-for 를 덮지 않고 덧붙이면 맨 앞은 방문자가 정한 값이다 — 그래서 x-real-ip 를 먼저 본다. IP 가 아니면 버린다.
-  */
-  it("x-real-ip 를 x-forwarded-for 보다 먼저 쓰고, IP 모양이 아니면 싣지 않는다", async () => {
-    process.env.BFF_SHARED_SECRET = "server-only";
-    try {
-      const fetchMock = upstream();
-      global.fetch = fetchMock;
-      await forward(
-        new Request("http://localhost:3000/x", { headers: { "x-real-ip": "198.51.100.2", "x-forwarded-for": "1.2.3.4, 198.51.100.2" } }),
-        { method: "GET", url: "https://api.harucut.com/api/x" },
-      );
-      await forward(new Request("http://localhost:3000/x", { headers: { "x-forwarded-for": "not-an-ip, 1.2.3.4" } }), {
-        method: "GET",
-        url: "https://api.harucut.com/api/x",
-      });
-      expect(sentHeaders(fetchMock)["x-harucut-client-ip"]).toBe("198.51.100.2");
-      const second = fetchMock.mock.calls[1][1].headers as Record<string, string>;
-      expect(second["x-harucut-client-ip"]).toBeUndefined();
-      expect(second["x-harucut-bff-secret"]).toBeUndefined();
-    } finally {
-      delete process.env.BFF_SHARED_SECRET;
-    }
-  });
-
   // BFF 비밀·쿠키를 실은 요청이 3xx 를 따라 다른 곳으로 가면 그 헤더가 그대로 간다(2026-11-30 보안 점검).
   it("백엔드 요청은 리다이렉트를 따라가지 않는다", async () => {
     const fetchMock = upstream();
@@ -526,22 +506,17 @@ describe("행사 경로의 자격 전달(eventCredential)", () => {
     expect(result.headers.get("set-cookie")).toBeNull();
   });
 
-  it("x-forwarded-for 가 없으면 x-real-ip 를 쓰고, 둘 다 없으면 싣지 않는다", async () => {
+  // 어느 헤더에서 IP 를 고르는지는 lib/server/clientIp.test.ts 가 본다. 여기서는 싣는 자리만.
+  it("참가자 IP 를 모르면 x-forwarded-for 를 싣지 않는다", async () => {
     const fetchMock = upstream();
     global.fetch = fetchMock;
-    await forward(new Request("http://localhost:3000/x", { headers: { "x-real-ip": "198.51.100.2" } }), {
-      method: "GET",
-      url: "https://api.harucut.com/api/public/events/wedding",
-      eventCredential: "none",
-    });
     await forward(new Request("http://localhost:3000/x"), {
       method: "GET",
       url: "https://api.harucut.com/api/public/events/wedding",
       eventCredential: "none",
     });
 
-    expect((fetchMock.mock.calls[0][1].headers as Record<string, string>)["x-forwarded-for"]).toBe("198.51.100.2");
-    expect((fetchMock.mock.calls[1][1].headers as Record<string, string>)["x-forwarded-for"]).toBeUndefined();
+    expect(sentHeaders(fetchMock)["x-forwarded-for"]).toBeUndefined();
   });
 
   it("백엔드가 심으려는 쿠키를 브라우저로 돌려주지 않는다", async () => {
@@ -562,17 +537,100 @@ describe("행사 경로의 자격 전달(eventCredential)", () => {
   });
 });
 
-describe("행사 경로 식별자 검사", () => {
-  it.each(["evt_01HZ", "a-b_c", "K7QM3XRP"])("공개 식별자 %s 는 통과한다", (id) => {
-    expect(validatePublicId(id)).toBeNull();
-  });
-  it.each(["../x", "a/b", "", "a b", "%2e"])("공개 식별자 %s 는 막는다", (id) => {
-    expect(validatePublicId(id)?.status).toBe(400);
-  });
+describe("행사 slug 검사", () => {
   it.each(["wedding-1027", "abc"])("slug %s 는 통과한다", (slug) => {
     expect(validateEventSlug(slug)).toBeNull();
   });
   it.each(["ab", "Wedding", "a_b", "x".repeat(41)])("slug %s 는 막는다", (slug) => {
     expect(validateEventSlug(slug)?.status).toBe(400);
+  });
+});
+
+describe("proxyRoute — 가공 없는 route 한 줄", () => {
+  const originalFetch = global.fetch;
+  const originalBase = process.env.NEXT_PUBLIC_BASE_URL;
+  let fetchMock: jest.Mock;
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_BASE_URL = "https://api.harucut.test";
+    fetchMock = jest.fn(async () => new Response("{}", { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+    process.env.NEXT_PUBLIC_BASE_URL = originalBase;
+  });
+
+  const context = (params: Record<string, string>) => ({ params: Promise.resolve(params) });
+  const post = () => new Request("http://localhost:3000/x?cursor=1", { method: "POST", body: "{}" });
+
+  it("경로의 [이름] 을 같은 이름의 파라미터로 채워 보낸다 — 쿼리는 넘기지 않는다", async () => {
+    const POST = proxyRoute("POST", "/api/auth/events/[eventId]/photos/[photoId]/download");
+    const res = await POST(post(), context({ eventId: "Ev_1", photoId: "42" }));
+
+    expect(res.status).toBe(200);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://api.harucut.test/api/auth/events/Ev_1/photos/42/download",
+    );
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", body: "{}" });
+  });
+
+  // 파라미터마다 이름에 맞는 검증기를 쓴다: eventId 는 공개 ID, photoId 는 숫자 ID, slug 는 행사 slug.
+  it.each([
+    ["/api/auth/events/[eventId]/photos/[photoId]", { eventId: "../x", photoId: "42" }],
+    ["/api/auth/events/[eventId]/photos/[photoId]", { eventId: "Ev_1", photoId: "abc" }],
+    ["/api/public/events/[slug]", { slug: "Wedding" }],
+    // 폴더에 없는 이름을 적으면 값이 없다 — "undefined" 를 경로에 끼워 보내지 않는다.
+    ["/api/auth/events/[eventId]", {}],
+  ])("%s 에 %j 는 백엔드로 보내지 않고 400 CLIENT-006", async (route, params) => {
+    const res = await proxyRoute("GET", route)(new Request("http://localhost:3000/x"), context(params));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "CLIENT-006" });
+  });
+
+  it("검증기가 없는 파라미터 이름으로는 만들 수 없다", () => {
+    expect(() => proxyRoute("GET", "/api/auth/things/[thingId]")).toThrow("[thingId]");
+  });
+
+  it("옵션을 그대로 넘긴다", async () => {
+    const POST = proxyRoute("POST", "/api/harucut/reissue", { forwardBody: false, stripAuthCookies: true });
+    const req = new Request("http://localhost:3000/x", {
+      method: "POST",
+      headers: { cookie: "accessToken=a; guestTrial=1" },
+      body: "{}",
+    });
+    await POST(req, context({}));
+
+    expect(fetchMock.mock.calls[0][1].body).toBeUndefined();
+    expect(fetchMock.mock.calls[0][1].headers.cookie).toBe("guestTrial=1");
+  });
+
+  /*
+    route 파일은 메서드를 두 번 적고(`export const GET = proxyRoute("GET", …)`) 파라미터 이름을 폴더와 문자열에
+    따로 적는다. 둘이 어긋나도 타입은 못 잡는다 — GET 으로 내보내고 DELETE 를 보내거나, 폴더에 없는 이름이라
+    늘 400 이 되는 route 가 된다.
+  */
+  it("모든 route 파일에서 내보낸 이름·메서드, 폴더·경로의 파라미터 이름이 맞는다", () => {
+    const apiDir = path.join(__dirname, "..");
+    const files = fs
+      .readdirSync(apiDir, { recursive: true, encoding: "utf8" })
+      .filter((file) => path.basename(file) === "route.ts");
+    const calls = files.flatMap((file) => {
+      const source = fs.readFileSync(path.join(apiDir, file), "utf8");
+      return [...source.matchAll(/export const (\w+) = proxyRoute\(\s*"(\w+)",\s*"([^"]+)"/g)].map(
+        ([, exported, method, upstream]) => ({ file, exported, method, upstream }),
+      );
+    });
+
+    expect(calls.length).toBeGreaterThan(100);
+    for (const { file, exported, method, upstream } of calls) {
+      expect({ file, method }).toEqual({ file, method: exported });
+      const inFolder = [...file.matchAll(/\[(\w+)\]/g)].map((match) => match[1]);
+      for (const [, name] of upstream.matchAll(/\[(\w+)\]/g)) {
+        expect({ file, inFolder }).toEqual({ file, inFolder: expect.arrayContaining([name]) });
+      }
+    }
   });
 });

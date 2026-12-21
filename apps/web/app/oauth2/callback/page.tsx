@@ -218,7 +218,7 @@ export default function OAuthCallbackPage() {
         <h1 className="text-base font-semibold">
           {deadEnd ? "로그인하지 못했어요" : "로그인 처리 중"}
         </h1>
-        <p aria-live="polite" className="text-sm text-zinc-400"><Sentences text={message} /></p>
+        <p aria-live="polite" className="text-sm text-(--hc-muted)"><Sentences text={message} /></p>
         {deadEnd?.showSupport ? (
           <a
             href={`mailto:${COMPANY.email}`}

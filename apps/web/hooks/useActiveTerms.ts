@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fetchActiveTerms, termsContentHref } from "@/lib/termsApi";
+import { fetchActiveTerms } from "@/lib/termsApi";
 
 export type ConsentChoice = {
   code: string;
   title: string;
   required: boolean;
-  href: string | null;
   content: string | null;
 };
 
@@ -46,10 +45,12 @@ export function useActiveTerms(): ActiveTermsState {
           return;
         }
         setState({
-          items: terms.map((term) => {
-            const href = termsContentHref(term.code);
-            return { code: term.code, title: term.title, required: term.required, href, content: href ? null : term.content };
-          }),
+          items: terms.map((term) => ({
+            code: term.code,
+            title: term.title,
+            required: term.required,
+            content: term.content,
+          })),
           fromServer: true,
           status: "ready",
         });

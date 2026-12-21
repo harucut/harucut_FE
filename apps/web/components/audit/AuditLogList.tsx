@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/components/admin/adminShared";
-import { Sentences } from "@/components/ui/Sentences";
+import { LoadErrorRetry } from "@/components/studio/studioShared";
 
 /** 서버 AuditLogPage.Item. 시스템·탈퇴 사용자가 한 일이면 actorName 키가 없다. */
 export type AuditLogItem = {
@@ -127,18 +127,7 @@ export function AuditLogList({
   return (
     <div className="flex flex-col gap-3">
       {error ? (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-[14px] text-(--hc-danger)">
-            <Sentences text={error} />
-          </p>
-          <button
-            type="button"
-            onClick={() => void (items ? loadMore() : loadFirst())}
-            className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold"
-          >
-            다시 시도
-          </button>
-        </div>
+        <LoadErrorRetry message={error} onRetry={() => void (items ? loadMore() : loadFirst())} />
       ) : null}
       {items === null && !error ? (
         <p role="status" className="text-[14px] text-(--hc-muted)">

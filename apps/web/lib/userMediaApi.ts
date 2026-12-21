@@ -2,7 +2,8 @@
 
 import { clientApi } from "@/lib/clientApi";
 import type { ApiEnvelope, UserMedia } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import { apiData, requireData } from "@/lib/apiEnvelope";
+import { DEFAULT_REQUEST_DEADLINE_MS, withRequestDeadline } from "@/lib/requestDeadline";
 
 /**
  * 운영 미디어의 오프셋 없는 createdAt은 KST다(2026-10-18 실제 생성 시각 대조).
@@ -46,7 +47,7 @@ export async function listRecentMedia(limit = 4) {
  * - title: 이름 부분 일치(대소문자 무시). 빈 값은 조건 없음
  * - startDate·endDate: YYYY-MM-DD, 한국 날짜, 양 끝 포함. 시작이 끝보다 늦으면 서버가 400 GEN-002
  */
-export type MediaListFilter = {
+type MediaListFilter = {
   month?: string;
   title?: string;
   startDate?: string;
@@ -139,10 +140,9 @@ export async function findMyMedia(mediaId: number) {
 }
 
 export async function getMediaDownloadUrl(mediaId: number) {
-  const res = await clientApi.get<ApiEnvelope<string>>(
+  return apiData<string>("다운로드 주소", clientApi.get(
     `/api/client/user/media/${mediaId}/download-url`,
-  );
-  return requireData(res.data, "다운로드 주소");
+  ));
 }
 
 /**
@@ -183,9 +183,9 @@ export async function updateMediaDisplayName(mediaId: number, displayName: strin
  *
  * 상한을 `clientApi` 기본값으로 올리지 않는다 — 그러면 성격이 제각각인 모든 요청의
  * 상한을 숫자 하나로 정하게 되고, 그러려면 전부를 재 봐야 한다. 지금 사용자가 갇히는
- * 자리는 되돌릴 수 없는 DELETE 둘뿐이라 거기에만 건다(짝: lib/remoteFrameApi.ts).
+ * 자리는 되돌릴 수 없는 DELETE 둘뿐이라 거기에만 건다(짝: lib/remoteFrameApi.ts — 둘 다 `DEFAULT_REQUEST_DEADLINE_MS` 를 쓴다).
  */
-const DELETE_DEADLINE_MS = 30_000;
+const DELETE_DEADLINE_MS = DEFAULT_REQUEST_DEADLINE_MS;
 
 /**
  * 상한을 넘겨 **우리가** 끊은 삭제.
@@ -222,24 +222,11 @@ export class MediaDeleteTimeoutError extends Error {
  *    지금은 두 자리 다 닫혀 있다 — 되돌리지 않는다.
  */
 export async function deleteMedia(mediaId: number) {
-  const controller = new AbortController();
-  let deadlineHit = false;
-  const timer = setTimeout(() => {
-    deadlineHit = true;
-    controller.abort();
-  }, DELETE_DEADLINE_MS);
-
-  try {
-    await clientApi.delete<ApiEnvelope<null>>(
-      `/api/client/user/media/${mediaId}`,
-      { signal: controller.signal },
-    );
-  } catch (error) {
-    // 우리가 끊었을 때만 이름을 바꾼다. 상한이 지났으면 무슨 오류가 왔든 사용자가 기다린
-    // 시간은 이미 상한을 넘겼고, 결과를 모르는 것도 같다 — 오류 모양을 더 따지지 않는다.
-    if (deadlineHit) throw new MediaDeleteTimeoutError();
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  // 우리가 끊었을 때만 이름을 바꾼다. 상한이 지났으면 무슨 오류가 왔든 사용자가 기다린
+  // 시간은 이미 상한을 넘겼고, 결과를 모르는 것도 같다 — 오류 모양을 더 따지지 않는다.
+  await withRequestDeadline(
+    DELETE_DEADLINE_MS,
+    (signal) => clientApi.delete<ApiEnvelope<null>>(`/api/client/user/media/${mediaId}`, { signal }),
+    { onTimeout: () => new MediaDeleteTimeoutError() },
+  );
 }

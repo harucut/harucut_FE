@@ -11,7 +11,8 @@
 //   코드: apps/web/app/create/page.tsx 의 mayEnterUpload · app/create/select/page.tsx 의 불러오기 칸(회원만)
 //   고지: 약관 제8조(비회원 체험)
 //   화면: 여기 GUEST_MEMBER_ONLY_ITEMS
-// 한쪽만 바뀌면 화면이 거짓말을 한다. 이 파일은 화면과 고지가 같은 것을 가리키는지 붙잡는다.
+// 한쪽만 바뀌면 화면이 거짓말을 한다. 이 파일은 화면 쪽을 붙잡고, 고지 쪽(약관 제8조가 갤러리 불러오기를
+// 회원 전용으로 적는가)은 legal.test.ts 가 붙잡는다 — 같은 단언을 두 파일에 두지 않는다.
 //
 // 문구를 통째로 비교하지 않는다 — 표현은 바뀔 수 있다. "갤러리에서 불러온 사진"이라는
 // 사실이 목록에 남아 있는지만 본다.
@@ -20,7 +21,6 @@ import {
   GUEST_ALLOWED_ITEMS,
   GUEST_MEMBER_ONLY_ITEMS,
 } from './guest-trial';
-import { TERMS_OF_SERVICE } from './legal';
 
 /** 갤러리 불러오기를 가리키는 표현 중 하나라도 있으면 적힌 것으로 본다. */
 const GALLERY_TERMS = ['갤러리', '불러'];
@@ -32,14 +32,6 @@ function mentionsGallery(text: string) {
 /** 목록은 모달 문장 안에 그대로 박히므로, 읽는 쪽과 같은 방식으로 끊어 본다. */
 function memberOnlyItems() {
   return GUEST_MEMBER_ONLY_ITEMS.split(',').map((item) => item.trim());
-}
-
-function termsSectionText(headingPrefix: string) {
-  const section = TERMS_OF_SERVICE.sections.find((s) =>
-    s.heading.startsWith(headingPrefix),
-  );
-  if (!section) throw new Error(`조항을 찾지 못했다: ${headingPrefix}`);
-  return [...(section.paragraphs ?? []), ...(section.bullets ?? [])].join('\n');
 }
 
 describe('비회원 회원 전용 목록 — 갤러리 불러오기', () => {
@@ -67,15 +59,5 @@ describe('비회원 체험 허용 범위', () => {
   it('허용 목록은 촬영·이미지 다운로드를 말한다', () => {
     expect(GUEST_ALLOWED_ITEMS).toBe('사진 촬영, 이미지 다운로드');
     expect(mentionsGallery(GUEST_ALLOWED_ITEMS)).toBe(false);
-  });
-
-
-});
-
-describe('약관 제8조와 화면 문구', () => {
-  // 약관만 고치고 화면을 안 고치면(그 반대도) 다시 어긋난다. 둘을 묶어 둔다.
-  it('약관이 회원 전용으로 적는 갤러리 불러오기를 화면 목록도 적는다', () => {
-    expect(mentionsGallery(termsSectionText('제8조'))).toBe(true);
-    expect(mentionsGallery(GUEST_MEMBER_ONLY_ITEMS)).toBe(true);
   });
 });

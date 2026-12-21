@@ -1,6 +1,6 @@
 import type { FrameId } from "@/constants/frames";
 
-export type SlotRect = {
+type SlotRect = {
   x: number;
   y: number;
   width: number;

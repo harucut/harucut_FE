@@ -1,17 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useEmailCodeChallenge } from "@/components/auth/useEmailCodeChallenge";
 import { sendEmailAuthCode, verifyEmailAuthCode } from "@/lib/auth/authApi";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { validateEmail } from "@/lib/authValidation";
 
-/** 코드가 유효한 시간. 메일에도 "발송 시점부터 5분간 유효합니다"라고 적혀 나간다. */
-const VERIFICATION_WINDOW_MS = 5 * 60 * 1000;
-
 /**
  * 인증을 마친 상태가 서버에서 유지되는 시간.
  *
- * 코드 5분과는 별개의 시계다. 서버는 인증에 성공하면 Redis 에 `email:verified:<이메일>` 을
+ * 코드 5분(`useEmailCodeChallenge`)과는 별개의 시계다. 서버는 인증에 성공하면 Redis 에 `email:verified:<이메일>` 을
  * `VERIFIED` 로 넣고 **TTL 10분**을 건다(로컬 백엔드에서 실측: 인증 직후 TTL 599초).
  * 그 키가 사라진 뒤 가입을 시도하면 `AUTH-004`(400, "Failed to register email.")가 돌아온다.
  *
@@ -36,15 +34,25 @@ export const VERIFICATION_EXPIRED_MESSAGE =
 export function useEmailVerification() {
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const [verifiedExpiresAt, setVerifiedExpiresAt] = useState<number | null>(null);
-  const [sentEmail, setSentEmail] = useState<string | null>(null);
-  const [codeExpiresAt, setCodeExpiresAt] = useState<number | null>(null);
-  const [emailCode, setEmailCode] = useState("");
+  // 코드 칸·보낸 이메일·5분 시계와 확인 전 검사는 비밀번호 찾기와 같이 쓴다.
+  const {
+    code: emailCode,
+    setCode: setEmailCode,
+    sentEmail,
+    codeExpiresAt,
+    markSent,
+    clear: clearChallenge,
+    check,
+  } = useEmailCodeChallenge({
+    notSentMessage: "먼저 인증 코드를 보내 주세요.",
+    rejectChangedEmail: true,
+  });
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
 
-  const isEmailVerified = useMemo(() => Boolean(verifiedEmail), [verifiedEmail]);
+  const isEmailVerified = Boolean(verifiedEmail);
 
   const sendCode = useCallback(async (email: string) => {
     const normalizedEmail = email.trim();
@@ -61,9 +69,7 @@ export function useEmailVerification() {
 
     try {
       await sendEmailAuthCode(normalizedEmail);
-      setSentEmail(normalizedEmail);
-      setCodeExpiresAt(Date.now() + VERIFICATION_WINDOW_MS);
-      setEmailCode("");
+      markSent(normalizedEmail);
       return true;
     } catch (error) {
       console.error(error);
@@ -79,36 +85,17 @@ export function useEmailVerification() {
     } finally {
       setIsSendingCode(false);
     }
-  }, []);
+  }, [markSent]);
 
   const verifyCode = useCallback(
     async (email: string, code: string) => {
       const normalizedEmail = email.trim();
       const normalizedCode = code.trim();
-      const err = validateEmail(normalizedEmail);
+      const rejection = check(normalizedEmail, normalizedCode);
 
-      if (err) {
-        setEmailError(err);
-        return false;
-      }
-
-      if (!sentEmail || !codeExpiresAt) {
-        setCodeError("먼저 인증 코드를 보내 주세요.");
-        return false;
-      }
-
-      if (sentEmail !== normalizedEmail) {
-        setCodeError("이메일이 변경되었어요. 인증 코드를 다시 보내 주세요.");
-        return false;
-      }
-
-      if (Date.now() >= codeExpiresAt) {
-        setCodeError("인증 시간이 만료되었어요. 코드를 다시 보내 주세요.");
-        return false;
-      }
-
-      if (!normalizedCode) {
-        setCodeError("인증 코드를 입력해 주세요.");
+      if (rejection) {
+        if (rejection.field === "email") setEmailError(rejection.message);
+        else setCodeError(rejection.message);
         return false;
       }
 
@@ -131,7 +118,7 @@ export function useEmailVerification() {
         setIsVerifyingCode(false);
       }
     },
-    [codeExpiresAt, sentEmail],
+    [check],
   );
 
   const handleEmailChange = useCallback(
@@ -142,9 +129,7 @@ export function useEmailVerification() {
       setCodeError(null);
 
       if (sentEmail && normalizedNextEmail !== sentEmail) {
-        setSentEmail(null);
-        setCodeExpiresAt(null);
-        setEmailCode("");
+        clearChallenge();
       }
 
       if (verifiedEmail && normalizedNextEmail !== verifiedEmail) {
@@ -152,7 +137,7 @@ export function useEmailVerification() {
         setVerifiedExpiresAt(null);
       }
     },
-    [sentEmail, verifiedEmail],
+    [clearChallenge, sentEmail, verifiedEmail],
   );
 
   /**
@@ -183,14 +168,12 @@ export function useEmailVerification() {
   const reset = useCallback(() => {
     setVerifiedEmail(null);
     setVerifiedExpiresAt(null);
-    setSentEmail(null);
-    setCodeExpiresAt(null);
-    setEmailCode("");
+    clearChallenge();
     setIsSendingCode(false);
     setIsVerifyingCode(false);
     setEmailError(null);
     setCodeError(null);
-  }, []);
+  }, [clearChallenge]);
 
   return {
     verifiedEmail,

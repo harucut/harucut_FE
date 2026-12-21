@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { IssuedInviteLink, useBusyRun, useLoad } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   EVENT_PERMISSIONS,
   PERMISSION_LABEL,
@@ -32,42 +32,21 @@ export function StudioEventCustomers({
 }: {
   eventId: string;
   /** 권한 행을 지운 뒤. 운영자 배정도 같은 행을 보므로 다시 받게 한다(행을 지우면 운영 권한도 함께 사라진다). */
-  onRemoved?: () => void;
+  onRemoved: () => void;
 }) {
-  const [grants, setGrants] = useState<EventGrant[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const {
+    data: grants,
+    setData: setGrants,
+    error,
+  } = useLoad(
+    useCallback(() => listEventGrants(eventId), [eventId]),
+    "행사 고객을 불러오지 못했어요.",
+  );
+  const { busy, notice, setNotice, run } = useBusyRun();
   const [permissions, setPermissions] = useState<EventPermission[]>(DEFAULT_PERMISSIONS);
   const [note, setNote] = useState("");
   const [issuedLink, setIssuedLink] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<EventGrant | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setGrants(await listEventGrants(eventId));
-      setError(null);
-    } catch (cause) {
-      setError(getUserFacingApiErrorMessage(cause, "행사 고객을 불러오지 못했어요."));
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
-
-  const run = async (key: string, task: () => Promise<void>, fallback: string) => {
-    setBusy(key);
-    setNotice(null);
-    try {
-      await task();
-    } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, fallback));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const toggle = (list: EventPermission[], p: EventPermission, on: boolean) =>
     EVENT_PERMISSIONS.filter((x) => (x === p ? on : list.includes(x)));
@@ -184,24 +163,11 @@ export function StudioEventCustomers({
           {busy === "invite" ? "만드는 중…" : "고객 초대 링크 만들기"}
         </button>
         {issuedLink ? (
-          <div className="hc-surface-well flex flex-col gap-2 rounded-2xl p-3 text-[13px]">
-            <p><Sentences text="이 링크는 지금 한 번만 보여요. 7일 동안 한 사람이 한 번 쓸 수 있어요. 받은 분은 이 행사 사진을 이미 찍은 것까지 모두 봐요." /></p>
-            <p className="break-all font-mono text-[12px]">{issuedLink}</p>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(issuedLink);
-                  setNotice("링크를 복사했어요. 초대할 분께 직접 보내 주세요.");
-                } catch {
-                  setNotice("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.");
-                }
-              }}
-              className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold"
-            >
-              링크 복사
-            </button>
-          </div>
+          <IssuedInviteLink
+            link={issuedLink}
+            hint="이 링크는 지금 한 번만 보여요. 7일 동안 한 사람이 한 번 쓸 수 있어요. 받은 분은 이 행사 사진을 이미 찍은 것까지 모두 봐요."
+            onNotice={setNotice}
+          />
         ) : null}
       </div>
 
@@ -225,7 +191,7 @@ export function StudioEventCustomers({
               async () => {
                 await removeEventGrant(eventId, grant.grantId);
                 setGrants((prev) => prev?.filter((g) => g.grantId !== grant.grantId) ?? null);
-                onRemoved?.();
+                onRemoved();
               },
               "권한을 회수하지 못했어요.",
             );

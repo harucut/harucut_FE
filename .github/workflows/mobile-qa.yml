@@ -10,7 +10,6 @@ on:
       - apps/mobile/**
       - packages/shared/**
       - pnpm-lock.yaml
-      - patches/**
       - .github/workflows/mobile-qa.yml
 
 permissions:

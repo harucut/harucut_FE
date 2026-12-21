@@ -1,6 +1,6 @@
 import type { RemoteFrame, RemoteFrameType } from "@/lib/api-types";
 
-export type ServerAssetKind = "background" | "sticker";
+type ServerAssetKind = "background" | "sticker";
 export type ServerAsset = {
   id: string;
   kind: ServerAssetKind;

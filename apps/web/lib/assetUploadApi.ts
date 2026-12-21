@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import { apiData, requireData } from "@/lib/apiEnvelope";
 import { getApiErrorDetails } from "@/lib/apiError";
 import { fitCanvasScale } from "@/lib/canvas/canvasBudget";
 import { clientApi } from "@/lib/clientApi";
@@ -28,7 +28,7 @@ import { withRequestDeadline } from "@/lib/requestDeadline";
  * Studio 행사 테마의 로고·배경(`PAGE_THEME_ASSET` — 공간 자산이라 workspaceId 를 함께 보낸다).
  * 미리보기 PNG 는 해당 용도가 없어 presigned 로 남는다.
  */
-export type AssetPurpose = "FRAME_ASSET" | "TEXT_RENDER" | "PAGE_THEME_ASSET";
+type AssetPurpose = "FRAME_ASSET" | "TEXT_RENDER" | "PAGE_THEME_ASSET";
 
 type AssetContentType = "PNG" | "JPEG";
 
@@ -54,7 +54,7 @@ type AssetData = {
   rejectReason?: string;
 };
 
-export type UploadedAsset = {
+type UploadedAsset = {
   assetId: string;
   /** S3 key. 컴포넌트 `source`·배경 `key` 자리에 그대로 쓴다. */
   key: string;
@@ -131,10 +131,9 @@ function wait(ms: number) {
 async function completeAsset(assetId: string): Promise<AssetData> {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const res = await clientApi.post<ApiEnvelope<AssetData>>(
+      return await apiData<AssetData>("자산 확인", clientApi.post(
         `/api/client/assets/${encodeURIComponent(assetId)}/complete`,
-      );
-      return requireData(res.data, "자산 확인");
+      ));
     } catch (error) {
       if (getApiErrorDetails(error).code !== "ASSET-006" || attempt >= COMPLETE_RETRY_DELAYS_MS.length) {
         throw error;
@@ -191,6 +190,5 @@ export async function uploadAsset(opts: {
 
 /** 자산 하나의 상태. VERIFIED 면 짧은 조회 URL(기본 5분)이 실린다. */
 export async function getAsset(assetId: string): Promise<AssetData> {
-  const res = await clientApi.get<ApiEnvelope<AssetData>>(`/api/client/assets/${encodeURIComponent(assetId)}`);
-  return requireData(res.data, "자산");
+  return apiData<AssetData>("자산", clientApi.get(`/api/client/assets/${encodeURIComponent(assetId)}`));
 }

@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { QrCode } from "@/components/qr/QrCode";
 import { isNativeShell, nativeSaveImageBlob } from "@/lib/nativeBridge";
+import { copyText } from "@/lib/share";
 import { Sentences } from "@/components/ui/Sentences";
-
 
 /** 화면의 QR 을 흰 여백까지 넣은 1024px PNG 로 굽는다. SVG 파일은 사진첩·인쇄소에서 열리지 않는 곳이 많다. */
 async function qrSvgToPng(svg: SVGSVGElement): Promise<Blob> {
@@ -86,7 +86,7 @@ export function StudioJoinLink({
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
       setNotice("링크를 복사했어요.");
     } catch {
       setNotice("복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.");

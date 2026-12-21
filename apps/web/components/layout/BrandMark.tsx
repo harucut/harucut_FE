@@ -16,7 +16,8 @@ type BrandMarkProps = {
   좌표와 색은 `@harucut/shared` 가 쥔다. 앱 아이콘도 같은 값에서 굽기 때문이다
   (`scripts/gen-brand-icons.mjs`) — 여기 숫자를 적어 두면 한쪽만 고쳐져 갈라진다.
 */
-function HieutMark({ size = 30 }: { size?: number }) {
+function HieutMark() {
+  const size = 30;
   const { top, bar, ring, dot } = BRAND_MARK_GLYPH;
   return (
     <svg
@@ -48,7 +49,7 @@ export function BrandMark({
       aria-label={label}
       className="inline-flex items-center gap-2.5 transition-opacity hover:opacity-90"
     >
-      <HieutMark size={30} />
+      <HieutMark />
       {/* 폰(640px 미만)에서는 언제나 마크만 둔다(2026-11-09). 이름은 링크의 aria-label 이 읽는다. */}
       <span
         className="text-lg font-extrabold tracking-tight max-sm:hidden"

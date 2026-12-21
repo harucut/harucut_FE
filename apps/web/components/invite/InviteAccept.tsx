@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatMonthDayTime } from "@/components/studio/studioFormat";
 import { rememberStudioAccess } from "@/hooks/useStudioAccess";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { resolveMembership } from "@/lib/authSession";
@@ -26,13 +27,6 @@ type View =
 
 /** 다시 해도 소용없는 초대 오류. 토큰을 지우고 새 링크를 받으라고 한다. */
 const DEAD_INVITE_CODES = new Set(["MEMBER-001", "MEMBER-002"]);
-
-function formatDate(iso: string) {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
 
 /**
  * 초대 받기(ADR-0008 §2). 링크만 받은 사람이 모르는 공간에 들어가지 않도록 **수락 전에 무엇에 들어가는지**
@@ -224,7 +218,7 @@ export function InviteAccept() {
 }
 
 function InvitePreviewText({ preview }: { preview: InvitationPreview }) {
-  const expires = formatDate(preview.expiresAt);
+  const expires = formatMonthDayTime(preview.expiresAt) ?? "";
   return (
     <div className="flex flex-col gap-2 text-[14px] leading-6">
       {preview.kind === "WORKSPACE" ? (

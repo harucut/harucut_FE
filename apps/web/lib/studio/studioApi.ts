@@ -1,8 +1,16 @@
 "use client";
 
 import { clientApi } from "@/lib/clientApi";
-import type { ApiEnvelope, RemoteFrame } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import type {
+  EventStatus,
+  FrameVersionState,
+  PublishedFrameVersion,
+  RemoteFrame,
+  RemoteFrameType,
+  WorkspaceKind,
+  WorkspaceType,
+} from "@/lib/api-types";
+import { apiData, apiList } from "@/lib/apiEnvelope";
 import type { FreeTextSettings } from "@/lib/event/freeText";
 
 /**
@@ -17,13 +25,13 @@ export type WorkspaceRole = "OWNER" | "ADMIN" | "OPERATOR" | "DESIGNER" | "VIEWE
 export type Workspace = {
   workspaceId: string;
   name: string;
-  type: "PERSONAL" | "ORGANIZATION";
+  type: WorkspaceType;
   role: WorkspaceRole;
   /** 업체(ENTERPRISE) 공간이면 멤버는 행사 사진을 받지 않고 초대한 고객이 받는다. 개인 공간은 늘 HOST. 옛 서버면 키가 없다. */
-  kind?: "HOST" | "ENTERPRISE";
+  kind?: WorkspaceKind;
 };
 
-export type EventLayout = "CLASSIC" | "WIDE" | "GRID" | "POLAROID";
+export type EventLayout = RemoteFrameType;
 
 export type ConsentItem = {
   code: string;
@@ -72,8 +80,6 @@ export type EventSettings = {
   projectId?: string | null;
 };
 
-export type EventStatus = "DRAFT" | "LIVE" | "CAPTURE_CLOSED" | "ARCHIVED";
-
 export type StudioEvent = {
   eventId: string;
   workspaceId: string;
@@ -101,33 +107,28 @@ export const EVENT_SETTINGS_CONFLICT_CODE = "EVENT-005";
 export const EVENT_PUBLISH_INVALID_CODE = "EVENT-003";
 
 export async function listWorkspaces(): Promise<Workspace[]> {
-  const res = await clientApi.get<ApiEnvelope<Workspace[]>>("/api/client/workspaces");
-  return res.data.data ?? [];
+  return apiList<Workspace>(clientApi.get("/api/client/workspaces"));
 }
 
 export async function createWorkspace(name: string): Promise<Workspace> {
-  const res = await clientApi.post<ApiEnvelope<Workspace>>("/api/client/workspaces", { name });
-  return requireData(res.data, "공간");
+  return apiData<Workspace>("공간", clientApi.post("/api/client/workspaces", { name }));
 }
 
 export async function listEvents(workspaceId: string): Promise<StudioEvent[]> {
-  const res = await clientApi.get<ApiEnvelope<StudioEvent[]>>(
+  return apiList<StudioEvent>(clientApi.get(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/events`,
-  );
-  return res.data.data ?? [];
+  ));
 }
 
 export async function createEvent(workspaceId: string, settings: EventSettings): Promise<StudioEvent> {
-  const res = await clientApi.post<ApiEnvelope<StudioEvent>>(
+  return apiData<StudioEvent>("행사", clientApi.post(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/events`,
     settings,
-  );
-  return requireData(res.data, "행사");
+  ));
 }
 
 export async function getEvent(eventId: string): Promise<StudioEvent> {
-  const res = await clientApi.get<ApiEnvelope<StudioEvent>>(`/api/client/events/${encodeURIComponent(eventId)}`);
-  return requireData(res.data, "행사");
+  return apiData<StudioEvent>("행사", clientApi.get(`/api/client/events/${encodeURIComponent(eventId)}`));
 }
 
 /** 보낸 필드만 바뀐다(null 이면 그 값을 비운다). 다른 곳이 먼저 바꿨으면 409 EVENT-005. */
@@ -136,18 +137,16 @@ export async function updateEventSettings(
   settingsVersion: number,
   settings: EventSettings,
 ): Promise<StudioEvent> {
-  const res = await clientApi.patch<ApiEnvelope<StudioEvent>>(
+  return apiData<StudioEvent>("행사", clientApi.patch(
     `/api/client/events/${encodeURIComponent(eventId)}`,
     { settingsVersion, settings },
-  );
-  return requireData(res.data, "행사");
+  ));
 }
 
 export async function runEventAction(eventId: string, action: EventAction): Promise<StudioEvent> {
-  const res = await clientApi.post<ApiEnvelope<StudioEvent>>(
+  return apiData<StudioEvent>("행사", clientApi.post(
     `/api/client/events/${encodeURIComponent(eventId)}/${action}`,
-  );
-  return requireData(res.data, "행사");
+  ));
 }
 
 /** 409 EVENT-005 의 서버 현재 값. 없으면 null. */
@@ -183,32 +182,20 @@ export type PickableFrameVersion = {
 };
 
 export async function listWorkspaceFrames(workspaceId: string): Promise<RemoteFrame[]> {
-  const res = await clientApi.get<ApiEnvelope<RemoteFrame[]>>(
+  return apiList<RemoteFrame>(clientApi.get(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/frames`,
-  );
-  return res.data.data ?? [];
+  ));
 }
 
 export async function listPickableFrameVersions(workspaceId: string): Promise<PickableFrameVersion[]> {
-  const res = await clientApi.get<ApiEnvelope<PickableFrameVersion[]>>(
+  return apiList<PickableFrameVersion>(clientApi.get(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/frame-versions`,
-  );
-  return res.data.data ?? [];
+  ));
 }
-
-/** 지금 저장된 프레임을 발행본으로 고정한다. 정적 스티커·구운 PNG 없는 글자가 남아 있으면 400 GEN-002. */
-export type FrameVersionState = {
-  frameVersionId: number;
-  versionNo: number;
-  createdAt?: string | null;
-  revokedAt?: string | null;
-  revokedReason?: string | null;
-};
 
 /** 이 프레임의 발행본. 고르기 목록과 달리 회수된 것도 함께 온다. */
 export async function listFrameVersions(frameId: number): Promise<FrameVersionState[]> {
-  const res = await clientApi.get<ApiEnvelope<FrameVersionState[]>>(`/api/client/user/frame/${frameId}/versions`);
-  return res.data.data ?? [];
+  return apiList<FrameVersionState>(clientApi.get(`/api/client/user/frame/${frameId}/versions`));
 }
 
 export async function revokeFrameVersion(frameId: number, versionNo: number, reason: string) {
@@ -219,16 +206,16 @@ export async function restoreFrameVersion(frameId: number, versionNo: number) {
   await clientApi.post(`/api/client/user/frame/${frameId}/versions/${versionNo}/restore`);
 }
 
-export async function publishFrameVersion(frameId: number): Promise<{ frameVersionId: number; versionNo: number }> {
-  const res = await clientApi.post<ApiEnvelope<{ frameVersionId: number; versionNo: number }>>(
+/** 지금 저장된 프레임을 발행본으로 고정한다. 정적 스티커·구운 PNG 없는 글자가 남아 있으면 400 GEN-002. */
+export async function publishFrameVersion(frameId: number): Promise<PublishedFrameVersion> {
+  return apiData<PublishedFrameVersion>("발행본", clientApi.post(
     `/api/client/user/frame/${frameId}/versions`,
-  );
-  return requireData(res.data, "발행본");
+  ));
 }
 
 // ── 부스 기기 (백엔드 fork #19) ──
 
-export type BoothDeviceStatus = "PENDING_PAIRING" | "ACTIVE" | "REVOKED";
+type BoothDeviceStatus = "PENDING_PAIRING" | "ACTIVE" | "REVOKED";
 
 export type BoothDevice = {
   deviceId: string;
@@ -245,37 +232,33 @@ export const MAX_BOOTH_DEVICES = 20;
 export const BOOTH_DEVICE_NAME_MAX = 50;
 
 export async function listBoothDevices(eventId: string, signal?: AbortSignal): Promise<BoothDevice[]> {
-  const res = await clientApi.get<ApiEnvelope<BoothDevice[]>>(
+  return apiList<BoothDevice>(clientApi.get(
     `/api/client/events/${encodeURIComponent(eventId)}/booth-devices`,
     { signal },
-  );
-  return res.data.data ?? [];
+  ));
 }
 
 export async function createBoothDevice(eventId: string, name: string): Promise<BoothDevice> {
-  const res = await clientApi.post<ApiEnvelope<BoothDevice>>(
+  return apiData<BoothDevice>("부스 기기", clientApi.post(
     `/api/client/events/${encodeURIComponent(eventId)}/booth-devices`,
     { name },
-  );
-  return requireData(res.data, "부스 기기");
+  ));
 }
 
 /** 새 연결 코드. 이전 코드는 닫히고, 이미 연결된 기기는 새 코드가 쓰이는 순간 끊긴다(기기 교체). */
 export async function reissuePairingCode(deviceId: string, signal?: AbortSignal): Promise<BoothDevice> {
-  const res = await clientApi.post<ApiEnvelope<BoothDevice>>(
+  return apiData<BoothDevice>("연결 코드", clientApi.post(
     `/api/client/booth-devices/${encodeURIComponent(deviceId)}/pairing-codes`,
     undefined,
     { signal },
-  );
-  return requireData(res.data, "연결 코드");
+  ));
 }
 
 /** 되돌릴 수 없다 — 기기 토큰·열린 코드·진행 중 회차·그 기기의 손님 세션이 모두 닫힌다. */
 export async function revokeBoothDevice(deviceId: string, signal?: AbortSignal): Promise<BoothDevice> {
-  const res = await clientApi.post<ApiEnvelope<BoothDevice>>(
+  return apiData<BoothDevice>("부스 기기", clientApi.post(
     `/api/client/booth-devices/${encodeURIComponent(deviceId)}/revoke`,
     undefined,
     { signal },
-  );
-  return requireData(res.data, "부스 기기");
+  ));
 }

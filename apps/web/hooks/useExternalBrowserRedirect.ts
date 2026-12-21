@@ -1,10 +1,16 @@
 import { useEffect } from "react";
 
+import { leaveInAppBrowser, type InAppKind } from "@/lib/externalBrowser";
+// `window.__HARUCUT_NATIVE__` 의 전역 타입 선언을 위해 불러온다.
 import "@/lib/nativeBridge";
+import { copyText } from "@/lib/share";
 
 /**
  * 인앱 브라우저(카카오/라인/인스타 등)에서 열렸을 때
  * 외부 브라우저로 유도하는 훅
+ *
+ * 나가는 주소는 lib/externalBrowser.ts 가 만든다. **누구를 내보낼지는 여기서 정한다** — 그 파일의
+ * `detectInAppBrowser` 와 범위가 다르다(아래 `detectForAutoRedirect`).
  */
 export function useExternalBrowserRedirect() {
   useEffect(() => {
@@ -34,114 +40,64 @@ export function useExternalBrowserRedirect() {
       return;
     }
 
-    const isIOS = /iphone|ipad|ipod/.test(userAgent);
-    const isAndroid = /android/.test(userAgent);
+    const kind = detectForAutoRedirect(userAgent);
 
-    const isKakao = userAgent.includes("kakaotalk");
-    const isLine = userAgent.includes("line");
+    // iOS 의 일반 인앱 브라우저는 밖으로 나가는 주소가 없다. 주소를 복사해 두고 Safari 를 띄운다.
+    if (kind === "other" && /iphone|ipad|ipod/.test(userAgent)) {
+      void (async () => {
+        // 복사에 실패해도 안내와 Safari 열기는 그대로 한다.
+        await copyText(href).catch(() => undefined);
+        alert(
+          'URL이 클립보드에 복사되었어요.\n\n아래에서 Safari가 열리면 주소창을 길게 눌러 "붙여넣기 및 이동"을 선택해 주세요.',
+        );
+        window.location.replace("x-web-search://?");
+      })();
+      return;
+    }
 
-    const isInstagram = userAgent.includes("instagram");
-    const isFacebook =
-      userAgent.includes("fb_iab") ||
-      userAgent.includes("fban") ||
-      userAgent.includes("fbios") ||
-      userAgent.includes("fbss") ||
-      userAgent.includes("fb4a");
-
-    const isTwitter = userAgent.includes("twitter");
-    const isNaverApp = userAgent.includes("naver");
-    const isKakaoStory = userAgent.includes("kakaostory");
-    const isBand = userAgent.includes("band");
-    const isEverytime = userAgent.includes("everytimeapp");
-    const isSnapchat = userAgent.includes("snapchat");
-
-    // 일반 브라우저 UA 판별
-    const isRegularBrowser =
-      userAgent.includes("samsungbrowser") ||
-      (userAgent.includes("wv") === false &&
-        (userAgent.includes("chrome") ||
-          userAgent.includes("firefox") ||
-          userAgent.includes("fxios") ||
-          userAgent.includes("safari") ||
-          userAgent.includes("crios") ||
-          userAgent.includes("edgios") ||
-          userAgent.includes("edga") ||
-          userAgent.includes("whale")));
-
-    // 인앱 브라우저 판별
-    const isGenericInApp =
-      (isInstagram ||
-        isFacebook ||
-        isTwitter ||
-        isKakaoStory ||
-        isBand ||
-        isEverytime ||
-        isSnapchat ||
-        isNaverApp) &&
-      !isRegularBrowser;
-
-    // 클립보드 복사 폴백 처리
-    const copyToClipboard = async (text: string) => {
-      try {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(text);
-          return true;
-        }
-      } catch {}
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = text;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    // 플랫폼/앱별 외부 브라우저 열기 로직
-    const redirect = async () => {
-      if (isKakao) {
-        const target =
-          "kakaotalk://web/openExternal?url=" + encodeURIComponent(href);
-        window.location.replace(target);
-        return;
-      }
-
-      if (isLine) {
-        const lineUrl = new URL(href);
-        lineUrl.searchParams.set("openExternalBrowser", "1");
-        window.location.replace(lineUrl.toString());
-        return;
-      }
-
-      if (isGenericInApp) {
-        if (isIOS) {
-          await copyToClipboard(href);
-          alert(
-            'URL이 클립보드에 복사되었어요.\n\n아래에서 Safari가 열리면 주소창을 길게 눌러 "붙여넣기 및 이동"을 선택해 주세요.',
-          );
-          window.location.replace("x-web-search://?");
-          return;
-        } else if (isAndroid) {
-          const hostAndPath = href.replace(/^https?:\/\//i, "");
-          const fallback = encodeURIComponent(href);
-          const intent =
-            `intent://${hostAndPath}` +
-            `#Intent;scheme=${href.startsWith("https") ? "https" : "http"}` +
-            `;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
-          window.location.replace(intent);
-          return;
-        }
-      }
-    };
-
-    redirect();
+    leaveInAppBrowser(href, kind, /android/.test(userAgent));
   }, []);
 
   return null;
+}
+
+/**
+ * 자동으로 내보낼 인앱 브라우저인가(소문자 UA).
+ *
+ * `detectInAppBrowser`(lib/externalBrowser.ts)보다 **넓고, 한 군데는 좁다.**
+ *  - 라인·밴드는 `line`·`band` 가 들어 있기만 하면 참이다(그쪽은 `line/`·` line `·`band/`).
+ *  - 그 밖의 앱은 일반 브라우저 UA 면 뺀다 — 네이버 웨일처럼 앱 이름이 든 일반 브라우저를 내보내지 않는다.
+ */
+function detectForAutoRedirect(userAgent: string): InAppKind {
+  if (userAgent.includes("kakaotalk")) return "kakao";
+  if (userAgent.includes("line")) return "line";
+
+  const isInAppName =
+    userAgent.includes("instagram") ||
+    userAgent.includes("fb_iab") ||
+    userAgent.includes("fban") ||
+    userAgent.includes("fbios") ||
+    userAgent.includes("fbss") ||
+    userAgent.includes("fb4a") ||
+    userAgent.includes("twitter") ||
+    userAgent.includes("kakaostory") ||
+    userAgent.includes("band") ||
+    userAgent.includes("everytimeapp") ||
+    userAgent.includes("snapchat") ||
+    userAgent.includes("naver");
+
+  // 일반 브라우저 UA 판별
+  const isRegularBrowser =
+    userAgent.includes("samsungbrowser") ||
+    (userAgent.includes("wv") === false &&
+      (userAgent.includes("chrome") ||
+        userAgent.includes("firefox") ||
+        userAgent.includes("fxios") ||
+        userAgent.includes("safari") ||
+        userAgent.includes("crios") ||
+        userAgent.includes("edgios") ||
+        userAgent.includes("edga") ||
+        userAgent.includes("whale")));
+
+  return isInAppName && !isRegularBrowser ? "other" : null;
 }

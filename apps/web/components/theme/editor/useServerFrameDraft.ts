@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FrameId } from "@/constants/frames";
 import { getApiErrorDetails } from "@/lib/apiError";
-import { resolveThemeAssetUrls } from "@/lib/frameAssets";
+import {
+  hasUserEdits,
+  hydrateEditorFromSnapshot,
+  selectEditorContent,
+} from "@/components/theme/editor/editorContent";
 import {
   DRAFT_CONFLICT_CODE,
   DRAFT_TOO_LARGE_CODE,
@@ -14,11 +18,9 @@ import {
   updateFrameDraft,
   type FrameDraftSummary,
 } from "@/lib/frameDraftApi";
-import { getImageUrlByKey } from "@/lib/presignedUploadApi";
 import { parseServerDocument, toServerDocument, type ServerEditorDocument } from "@/lib/serverEditorDocument";
 import { loadEditorDraft, type SavedFrameScope } from "@/lib/themeEditorDraft";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
-import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 /** 편집이 멈추고 이만큼 지나면 서버 초안을 쓴다. 로컬 초안(1초)보다 길다 — 왕복과 업로드가 든다. */
 export const SERVER_DRAFT_DEBOUNCE_MS = 4000;
@@ -50,52 +52,27 @@ function newestFirst(a: FrameDraftSummary, b: FrameDraftSummary) {
 
 function currentDocument() {
   const s = useThemeEditorStore.getState();
-  if (!s.frameId) return null;
-  return toServerDocument({
-    frameId: s.frameId,
-    backgroundColor: s.backgroundColor,
-    background: s.background,
-    cellCutouts: s.cellCutouts,
-    cells: s.cells,
-    components: s.components,
-    pendingBackgroundFile: s.pendingBackgroundFile,
-  });
+  const content = selectEditorContent(s);
+  if (!content) return null;
+  return toServerDocument({ ...content, pendingBackgroundFile: s.pendingBackgroundFile });
 }
 
-/**
- * 이번 세션에 사용자가 고친 것이 있다. 저장본 불러오기와 초안 들이기(hydrateDraft)는 되돌리기 이력을 비우고 편집만
- * 이력을 쌓는다 — 그래서 이 기기 임시본을 되살린 것은 편집으로 치지 않는다(내용을 견주면 그것까지 편집으로 본다).
- */
-function hasUserEdits() {
-  return useThemeEditorStore.getState().past.length > 0;
-}
-
-/**
- * 서버 문서를 편집기에 들인다. key 로 된 이미지는 그릴 주소를 먼저 붙인다(저장본을 열 때와 같다).
- * 주소를 받는 사이 편집이 들어왔으면(canApply 가 false) 들이지 않고 false 를 돌려준다 — 들이면 방금 한 편집과
- * 되돌리기 이력까지 덮는다(Codex 리뷰 #604).
- */
-async function hydrateFromDocument(ownerId: string, doc: ServerEditorDocument, canApply: () => boolean) {
-  const resolved = await resolveThemeAssetUrls({
-    frameId: doc.frameId,
-    components: doc.components as ThemeExportJson["components"],
-  });
-  const background =
-    doc.background.type === "IMAGE" && doc.background.key
-      ? { ...doc.background, url: (await getImageUrlByKey(doc.background.key)) ?? undefined }
-      : doc.background;
-  if (!canApply()) return false;
-  useThemeEditorStore.getState().hydrateDraft({
-    ownerId,
-    frameId: doc.frameId,
-    backgroundColor: doc.backgroundColor,
-    background,
-    cellCutouts: doc.cellCutouts,
-    cells: doc.cells ?? null,
-    components: resolved.components as ServerEditorDocument["components"],
-    savedAt: Date.now(),
-  }, { preserveHidden: true });
-  return true;
+/** 서버 문서를 편집기에 들인다. 절차와 「그사이 편집했으면 덮지 않는다」 규칙은 hydrateEditorFromSnapshot 이 쥔다. */
+function hydrateFromDocument(ownerId: string, doc: ServerEditorDocument, canApply: () => boolean) {
+  return hydrateEditorFromSnapshot(
+    {
+      ownerId,
+      frameId: doc.frameId,
+      backgroundColor: doc.backgroundColor,
+      background: doc.background,
+      cellCutouts: doc.cellCutouts,
+      cells: doc.cells ?? null,
+      components: doc.components,
+      savedAt: Date.now(),
+    },
+    canApply,
+    { keepBackgroundUrlOnMiss: false },
+  );
 }
 
 /**
@@ -163,7 +140,7 @@ export function useServerFrameDraft(options: {
       return;
     }
     // 새 초안은 이번 세션에 손댄 것이 있을 때만 만든다. 연 것만으로 빈 초안이 생기면 안 된다.
-    if (!draftRef.current && useThemeEditorStore.getState().past.length === 0) return;
+    if (!draftRef.current && !hasUserEdits()) return;
 
     inFlightRef.current = true;
     // 올리는 사이 편집기를 나가 다른 프레임을 열면 전역 스토어는 그 프레임이다 — 그 내용을 이 세션의 초안에 쓰지 않는다(Codex 리뷰 #606).
@@ -304,7 +281,7 @@ export function useServerFrameDraft(options: {
       setSettled(true);
       // 찾는 동안(또는 계정을 알기 전에) 한 편집은 예약된 저장이 찾기 전이라 건너뛰었을 수 있다. 지금 한 번 맡긴다
       // — 다음 편집을 기다리면 그대로 다른 기기로 옮겼을 때 그 편집이 서버에 없다(Codex 리뷰 #528).
-      if (!blockedRef.current && useThemeEditorStore.getState().past.length > 0) void syncRef.current();
+      if (!blockedRef.current && hasUserEdits()) void syncRef.current();
     })();
     return () => {
       cancelled = true;

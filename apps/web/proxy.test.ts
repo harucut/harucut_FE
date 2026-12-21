@@ -7,6 +7,7 @@ import {
   GUEST_TRIAL_COOKIE,
   GUEST_TRIAL_COOKIE_MAX_AGE,
 } from "@/lib/guestTrialShared";
+import { PROTECTED_PATHS } from "@/lib/protectedPaths";
 import { config, proxy } from "@/proxy";
 
 const ORIGIN = "https://harucut.test";
@@ -37,13 +38,18 @@ const BROKEN_BASE64_AUTH = "accessToken=header.not*base64.signature";
 /** base64 로는 읽히는데 JSON 이 아닌 페이로드 — JSON.parse 가 던진다. */
 const BROKEN_JSON_AUTH = `accessToken=header.${Buffer.from("not-json").toString("base64url")}.signature`;
 
-/** exp 만 든 access 토큰. 프록시는 서명을 보지 않으므로 머리·꼬리는 자리만 채운다. */
-function accessToken(secondsFromNow: number) {
-  const claims = Buffer.from(
-    JSON.stringify({ exp: Math.floor(Date.now() / 1000) + secondsFromNow }),
+/** JWT 모양의 토큰. 프록시는 서명을 보지 않으므로 머리·꼬리는 자리만 채운다. */
+function jwt(secondsFromNow: number, claims: Record<string, unknown> = {}) {
+  const payload = Buffer.from(
+    JSON.stringify({ exp: Math.floor(Date.now() / 1000) + secondsFromNow, ...claims }),
   ).toString("base64url");
 
-  return `accessToken=header.${claims}.signature`;
+  return `header.${payload}.signature`;
+}
+
+/** exp 만 든 access 토큰 쿠키. */
+function accessToken(secondsFromNow: number) {
+  return `accessToken=${jwt(secondsFromNow)}`;
 }
 
 describe("proxy 비회원 체험 분기", () => {
@@ -63,25 +69,19 @@ describe("proxy 비회원 체험 분기", () => {
     }
   });
 
-  test("촬영 흐름은 세그먼트 프리페치 주소로 불러도 지나간다", async () => {
-    const response = await proxy(
-      guestRequest("/create/capture.segments/_tree.segment"),
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("location")).toBeNull();
-  });
-
   /*
-    사진 고르기 화면도 비회원에게 열려 있다. 갤러리에서 불러오기는 그 화면 안의 칸이고(2026-11-15 따로 있던
-    화면을 합쳤다) 회원에게만 보인다 — 막는 것은 화면이다(app/create/select/page.tsx).
+    사진 고르기 화면도 비회원에게 열려 있다. 갤러리에서 불러오기는 그 화면 안의 칸이고 회원에게만
+    보인다 — 막는 것은 화면이다(app/create/select/page.tsx).
   */
-  test("사진 고르기는 세그먼트 프리페치 주소로 불러도 지나간다", async () => {
-    const response = await proxy(guestRequest("/create/select.segments/_tree.segment"));
+  test.each(["/create/capture", "/create/select"])(
+    "%s 는 세그먼트 프리페치 주소로 불러도 지나간다",
+    async (path) => {
+      const response = await proxy(guestRequest(`${path}.segments/_tree.segment`));
 
-    expect(response.status).toBe(200);
-    expect(response.headers.get("location")).toBeNull();
-  });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    },
+  );
 
   test("촬영 밖 보호 경로는 막는다", async () => {
     for (const path of ["/home", "/history", "/theme", "/mypage"]) {
@@ -101,6 +101,18 @@ describe("proxy 비인증 분기", () => {
     expect(response.headers.get("location")).toBe(
       `${ORIGIN}/login?redirectTo=%2Fcreate%2Fselect`,
     );
+  });
+
+  // 체험은 공개 진입점(`/create/start`)에서만 시작한다 — 보호 경로에서는 쿠키를 심지 않는다.
+  test("쿼리가 붙은 보호 경로는 쿼리째 redirectTo 에 싣고, 체험 쿠키를 심지 않는다", async () => {
+    const path = "/create?frame=classic&event=hongdae-2026";
+    const response = await proxy(request(path));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `${ORIGIN}/login?redirectTo=${encodeURIComponent(path)}`,
+    );
+    expect(response.headers.get("set-cookie")).toBeNull();
   });
 
   test("공개 경로는 건드리지 않는다", async () => {
@@ -178,25 +190,6 @@ describe("proxy 회원 전환", () => {
   test("콜백 경로가 matcher 에 들어 있다", () => {
     // 여기 빠지면 프록시가 콜백에서 아예 돌지 않아 위 두 케이스가 실제로는 일어나지 않는다.
     expect(config.matcher).toContain("/oauth2/callback");
-  });
-});
-
-/*
-  옛 행사 QR 주소(`/shoot?event=…`)는 걷어냈다 — 행사는 `/e/{slug}` 로 옮겼고, 배포한 QR 이
-  없어 호환하지 않는다(기획 R3·R4 검수 D01). 이 주소는 이제 평범한 `/create` 이다.
-  예전에는 쿠키 없는 방문자에게 여기서 체험 쿠키를 심었다. 체험은 이제 랜딩의 공개 진입점
-  (`/create/start`)에서만 시작한다.
-*/
-describe("proxy 옛 행사 QR 주소", () => {
-  test("event 쿼리가 있어도 체험 쿠키를 심지 않고 로그인으로 보낸다", async () => {
-    const path = "/create?frame=classic&event=hongdae-2026";
-    const response = await proxy(request(path));
-
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe(
-      `${ORIGIN}/login?redirectTo=${encodeURIComponent(path)}`,
-    );
-    expect(response.headers.get("set-cookie")).toBeNull();
   });
 });
 
@@ -333,12 +326,59 @@ describe("공개 촬영 진입", () => {
   });
 });
 
+/*
+  프록시는 matcher 에 든 경로에서만 돈다. 보호 경로가 목록(lib/protectedPaths.ts)에만 있고
+  matcher 에 없으면 그 경로는 쿠키 없이도 열린다. 예전에는 proxy.ts 원문을 글자로 읽어 봤다 —
+  `config` 를 직접 본다.
+*/
+describe("proxy matcher", () => {
+  test("보호 경로는 하위 경로까지 전부 matcher 에 들어 있다", () => {
+    // `:path*` 는 0개도 받아 /mypage 자체도, 하위 페이지(/mypage/policies)도 걸린다.
+    expect(config.matcher).toEqual(
+      expect.arrayContaining(PROTECTED_PATHS.map((path) => `${path}/:path*`)),
+    );
+  });
+
+  // 사진 공유 링크(/s/<토큰>, 2026-11-16)는 받은 사람이 로그인 없이 연다 — 프록시가 돌 이유가 없다.
+  test("사진 공유 링크는 matcher 에 없다", () => {
+    expect(config.matcher.some((matcher) => matcher.startsWith("/s/"))).toBe(false);
+  });
+});
+
+/*
+  정지 계정은 마이페이지만 쓴다(lib/protectedPaths.ts 의 isBlockedAccountPath). 다른 보호 화면은
+  API 가 전부 403 이라 빈 화면만 남으니 프록시가 미리 돌려보낸다.
+*/
+describe("proxy 정지 계정", () => {
+  const blocked = `accessToken=${jwt(600, { status: "BLOCKED" })}`;
+
+  test("마이페이지 밖의 보호 화면은 마이페이지로 돌려보낸다", async () => {
+    for (const path of ["/home", "/history", "/studio/events/Ev1", "/admin"]) {
+      const response = await proxy(request(path, blocked));
+
+      expect(response.headers.get("location")).toBe(`${ORIGIN}/mypage?restricted=1`);
+    }
+  });
+
+  test("마이페이지와 그 하위 화면은 그대로 연다", async () => {
+    for (const path of ["/mypage", "/mypage/policies"]) {
+      const response = await proxy(request(path, blocked));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    }
+  });
+
+  test("만료된 토큰의 정지 표시는 믿지 않는다", async () => {
+    const response = await proxy(request("/home", `accessToken=${jwt(-60, { status: "BLOCKED" })}`));
+
+    expect(response.headers.get("location")).not.toBe(`${ORIGIN}/mypage?restricted=1`);
+  });
+});
+
 describe("이미 로그인한 사람의 로그인·가입 화면", () => {
   function accessWith(claims: Record<string, unknown>) {
-    const payload = Buffer.from(
-      JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600, ...claims }),
-    ).toString("base64url");
-    return `accessToken=header.${payload}.signature`;
+    return `accessToken=${jwt(600, claims)}`;
   }
 
   test("살아 있는 access 면 화면을 그리지 않고 홈으로 보낸다", async () => {
@@ -407,11 +447,8 @@ describe("이미 로그인한 사람의 로그인·가입 화면", () => {
     });
 
     function reissued(claims: Record<string, unknown> = {}) {
-      const payload = Buffer.from(
-        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 1800, ...claims }),
-      ).toString("base64url");
       const headers = new Headers();
-      headers.append("set-cookie", `accessToken=header.${payload}.signature; Path=/; HttpOnly; SameSite=Lax`);
+      headers.append("set-cookie", `accessToken=${jwt(1800, claims)}; Path=/; HttpOnly; SameSite=Lax`);
       headers.append("set-cookie", "refreshToken=rotated; Path=/; HttpOnly; SameSite=Lax");
       return new Response("{}", { status: 200, headers });
     }

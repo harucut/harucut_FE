@@ -8,6 +8,8 @@
  * 규칙은 여기 둔다 — 모바일에는 테스트 러너가 없어 웹 jest(apps/web/lib/storePurchase.test.ts)로 지킨다.
  */
 
+import { BRIDGE_FEATURE_VERSION } from './native-bridge-protocol';
+
 /**
  * 앱 결제를 화면에 여는가. **사업 결정이다**(웹 결제 PAYMENTS_ENABLED 와 별개). 2026-10-27 사용자 결정으로 열었다가
  * 2026-11-29 첫 출시를 요금제 없이 내기로 하며 닫았다(PRICING_VISIBLE). 스토어 상품은 심사에 올리지 않고 남겨 둔다.
@@ -25,8 +27,8 @@ export function storePurchasesOpenOn(platform: 'ios' | 'android'): boolean {
   return STORE_PURCHASES_ENABLED && platform === 'ios';
 }
 
-/** 구매·복원 메시지를 아는 셸의 브리지 판(apps/mobile/lib/native-bridge.ts 의 BRIDGE_VERSION). */
-export const STORE_PURCHASE_SHELL_VERSION = 3;
+/** 구매·복원 메시지를 아는 셸의 브리지 판. 판의 표는 native-bridge-protocol.ts 한 벌이다. */
+export const STORE_PURCHASE_SHELL_VERSION = BRIDGE_FEATURE_VERSION.storePurchase;
 
 export type StorePlatform = 'APP_STORE' | 'PLAY_STORE';
 

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ImagePlus, LayoutGrid, Layers, Paintbrush, Scissors, SlidersHorizontal } from "lucide-react";
-import { getSubscriptionUsage } from "@/lib/userApi";
 import { useRouter } from "next/navigation";
 import type { FrameId } from "@/constants/frames";
 import { BackgroundPanel } from "@/components/theme/editor/BackgroundPanel";
@@ -31,7 +30,6 @@ import { buildFrameContentKey, useShootSession } from "@/lib/shootSessionStore";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import { useThemeSession } from "@/lib/themeSessionStore";
-import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import {
@@ -42,7 +40,13 @@ import {
   type SavedFrameScope,
   draftOwnerKey,
 } from "@/lib/themeEditorDraft";
-import { getMyUserInfo } from "@/lib/userApi";
+import { getMyUserInfo, getSubscriptionUsage } from "@/lib/userApi";
+import {
+  hasUserEdits,
+  hydrateEditorFromSnapshot,
+  selectEditorContent,
+  type EditorContent,
+} from "@/components/theme/editor/editorContent";
 import {
   useServerFrameDraft,
   type ServerDraftStatus,
@@ -66,8 +70,8 @@ const DEFAULT_FRAME_DESCRIPTION = "하루컷에서 직접 꾸민 나만의 프�
 /**
  * 이탈 경고 판정용 편집 상태 지문. 기준 시점과 지금을 비교하는 데만 쓴다.
  *
- * 포함 범위는 자동 초안(saveEditorDraft)이 남기는 값과 같다 — 잃으면 아까운 작업이
- * 곧 초안에 담기는 값이기 때문이다. cellCutouts도 사용자가 칸마다 직접 켠 값이라
+ * 포함 범위는 자동 초안(saveEditorDraft)이 남기는 값과 같다(EditorContent — 판형은 기준을 프레임마다
+ * 따로 잡으므로 뺀다) — 잃으면 아까운 작업이 곧 초안에 담기는 값이기 때문이다. cellCutouts도 사용자가 칸마다 직접 켠 값이라
  * 같은 기준으로 들어간다.
  *
  * 이 지문이 보는 것은 "사용자가 손댔는가" 하나뿐이라, 어떤 값이 서버로 가는지와는
@@ -76,13 +80,13 @@ const DEFAULT_FRAME_DESCRIPTION = "하루컷에서 직접 꾸민 나만의 프�
  * 배경의 `url`은 뺀다. IMAGE 배경은 저장된 key만 들고 오고 서명 URL은 불러온 뒤에
  * 따로 주입하는 렌더 전용 값이라, 포함하면 사용자가 아무것도 안 해도 지문이 바뀐다.
  */
-function buildEditorSignature(
-  components: ReturnType<typeof useThemeEditorStore.getState>["components"],
-  background: ReturnType<typeof useThemeEditorStore.getState>["background"],
-  backgroundColor: string,
-  cellCutouts: boolean[],
-  cells: ReturnType<typeof useThemeEditorStore.getState>["cells"],
-) {
+function buildEditorSignature({
+  components,
+  background,
+  backgroundColor,
+  cellCutouts,
+  cells,
+}: Omit<EditorContent, "frameId">) {
   return JSON.stringify({
     components,
     background:
@@ -229,7 +233,13 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
   // 매번 이탈 경고가 떠서, 아무것도 고치지 않은 사용자까지 붙잡는다.
   const editorSignature = useMemo(
     () =>
-      buildEditorSignature(editorComponents, background, backgroundColor, cellCutouts, cells),
+      buildEditorSignature({
+        components: editorComponents,
+        background,
+        backgroundColor,
+        cellCutouts,
+        cells,
+      }),
     [editorComponents, background, backgroundColor, cellCutouts, cells],
   );
   // 기준은 프레임마다 새로 잡되, 스토어가 이 프레임 상태로 자리잡은 뒤에 잡는다.
@@ -491,7 +501,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
   useEffect(() => {
     if (!remoteFrameId || !draftOwnerId || savedScope?.remoteFrameId !== remoteFrameId) return;
     // 그사이 이미 고치기 시작했으면 묻지 않는다. 다음 자동 저장이 지금 편집으로 바꾼다.
-    if (useThemeEditorStore.getState().past.length > 0) return;
+    if (hasUserEdits()) return;
     const draft = loadEditorDraft(draftOwnerId, frameId, savedScope);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 저장소는 브라우저에서만 읽는다
     if (draft) setLocalRecovery(draft);
@@ -516,20 +526,18 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
     const session = editorSessionRef.current;
     setLocalRecovery(null);
     // 저장본의 이미지 주소는 서명 URL 이라 하루 뒤면 죽는다. key 로 새로 받는다. 이 기기의 로컬 이미지(data:)는 그대로다.
-    const resolved = await resolveThemeAssetUrls({
-      frameId: draft.frameId,
-      components: draft.components.map((c) =>
-        c.renderUrl?.startsWith("http") ? { ...c, renderUrl: undefined } : c,
-      ) as ThemeExportJson["components"],
-    });
-    const background =
-      draft.background.type === "IMAGE" && draft.background.key
-        ? { ...draft.background, url: (await getImageUrlByKey(draft.background.key)) ?? draft.background.url }
-        : draft.background;
     // 주소를 받는 사이 편집기를 나갔거나 다른 프레임을 열었으면, 또는 고치기 시작했으면 덮지 않는다(아래 effect 와 같은 규칙).
-    if (editorSessionRef.current !== session || useThemeEditorStore.getState().past.length > 0) return;
-    recoveredLocalDraftRef.current = true;
-    hydrateDraft({ ...draft, background, components: resolved.components as EditorDraft["components"] }, { preserveHidden: true });
+    const applied = await hydrateEditorFromSnapshot(
+      {
+        ...draft,
+        components: draft.components.map((c) =>
+          c.renderUrl?.startsWith("http") ? { ...c, renderUrl: undefined } : c,
+        ),
+      },
+      () => editorSessionRef.current === session && !hasUserEdits(),
+      { keepBackgroundUrlOnMiss: true },
+    );
+    if (applied) recoveredLocalDraftRef.current = true;
   };
 
   /*
@@ -543,7 +551,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
     if (serverDraft.restored) dropLocalRecovery();
     // 찾는 사이 이미 고치기 시작했으면 되살리지 않는다 — 되살리면 그 편집과 되돌리기 이력이 사라진다(Codex 리뷰 #604).
     // 복구본을 꺼낼 때와 같은 규칙이다 — 다음 자동 저장이 남은 복구본을 지금 편집으로 바꾼다.
-    else if (useThemeEditorStore.getState().past.length > 0) setLocalRecovery(null);
+    else if (hasUserEdits()) setLocalRecovery(null);
     else void restoreLocalRecovery();
     /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 복구본·찾기 결과가 바뀔 때만 판단한다
@@ -610,7 +618,8 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           idle = undefined;
           if (stopped) return;
           const s = useThemeEditorStore.getState();
-          if (!s.frameId) return;
+          const content = selectEditorContent(s);
+          if (!content) return;
           // 복구를 묻는 동안에는 남은 복구본을 건드리지 않는다.
           if (remoteFrameId && recoveryPendingRef.current) return;
           // 저장본은 불러오기와 배경 주소 주입도 스토어를 바꾼다. 손댄 것이 있을 때만 쓴다 — 안 그러면 안 고친 프레임을 열 때마다 복구를 묻는다.
@@ -618,7 +627,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           // 손대기 전에는 지우지 않는다. 불러오는 동안의 변경이 지난번 복구본을 지워 버리면 안 된다.
           // 되살린 편집까지 되돌아왔으면 저장본이 아니다. 지우지 않고 아래에서 지금 모습을 남긴다 — 저장 안 한 내용이 아직 화면에 있다.
           if (remoteFrameId && s.past.length === 0 && (!editedThisSession || !recoveredLocalDraftRef.current)) {
-            if (editedThisSession && savedScope) discardEditorDraft(draftOwnerId, s.frameId, savedScope);
+            if (editedThisSession && savedScope) discardEditorDraft(draftOwnerId, content.frameId, savedScope);
             editedThisSession = false;
             return;
           }
@@ -627,12 +636,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           void saveEditorDraft({
             ownerId: draftOwnerId,
             ...(remoteFrameId && savedScope ? { saved: savedScope } : {}),
-            frameId: s.frameId,
-            backgroundColor: s.backgroundColor,
-            background: s.background,
-            cellCutouts: s.cellCutouts,
-            cells: s.cells,
-            components: s.components,
+            ...content,
             now: Date.now(),
           });
         });
@@ -640,7 +644,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
     };
     const unsubscribe = useThemeEditorStore.subscribe(schedule);
     // 구독은 계정 조회가 끝난 뒤에 시작한다. 그 사이에 한 편집은 구독이 못 봤으니 지금 한 번 맡긴다.
-    if (useThemeEditorStore.getState().past.length > 0) schedule();
+    if (hasUserEdits()) schedule();
     const stop = () => {
       stopped = true;
       cancelScheduled();

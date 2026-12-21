@@ -4,6 +4,7 @@ import { CLIENT_NETWORK_UNREACHABLE_CODE } from "@harucut/shared";
 import { ApiRequestError, extractEnvelopeLike } from "@/lib/clientApi";
 import type { ApiEnvelope } from "@/lib/api-types";
 import { requireData } from "@/lib/apiEnvelope";
+import { DEFAULT_REQUEST_DEADLINE_MS } from "@/lib/requestDeadline";
 
 /**
  * 행사 화면(참가자·부스·결과 수령)이 BFF 를 부르는 전송 계층.
@@ -28,7 +29,7 @@ const CREDENTIAL_HEADER: Record<EventCredential["kind"], string> = {
 };
 
 /** 행사 API 한 번을 기다리는 상한. 사진 바이트는 저장소로 바로 가므로(captureUpload) 여기는 짧은 요청뿐이다. */
-const EVENT_REQUEST_TIMEOUT_MS = 30_000;
+const EVENT_REQUEST_TIMEOUT_MS = DEFAULT_REQUEST_DEADLINE_MS;
 
 export async function sendEventRequest<T>(
   method: "GET" | "POST",

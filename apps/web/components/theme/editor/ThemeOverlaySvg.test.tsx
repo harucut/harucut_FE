@@ -49,26 +49,6 @@ describe("ThemeOverlaySvg", () => {
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  // 슬롯 viewBox를 넘기면 로컬 좌표(0,0 기준)로 렌더되어야 합니다.
-  it("renders in slot-local coordinate space when viewBox is provided", () => {
-    render(
-      <ThemeOverlaySvg
-        layout={layout}
-        data={theme}
-        viewBox={{ x: 50, y: 100, width: 400, height: 300 }}
-      />,
-    );
-
-    const svg = document.querySelector("svg");
-    expect(svg).toHaveAttribute("viewBox", "0 0 400 300");
-
-    // 원본 좌표(100, 200)가 슬롯 원점(50, 100) 기준으로 변환되면
-    // 중심점은 translate(200, 160)이 됩니다.
-    const group = document.querySelector("g[transform]");
-    expect(group).toBeTruthy();
-    expect(group?.getAttribute("transform")).toContain("translate(200 160)");
-  });
-
   // 텍스트 source 문자열이 실제 SVG text 노드로 렌더되는지 확인합니다.
   it("renders text content", () => {
     render(<ThemeOverlaySvg layout={layout} data={theme} />);

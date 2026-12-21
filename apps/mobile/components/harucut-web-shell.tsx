@@ -63,7 +63,7 @@ const START_URL = `${WEB_ORIGIN}/home`;
  *
  * `version` 은 **이 셸이 어떤 메시지를 아는가**를 웹에 알린다. 옛 앱 바이너리가 최신 웹을
  * 열 수 있어, 이 값 없이는 웹이 답 없는 메시지를 보내고 타임아웃까지 기다린다
- * (lib/native-bridge.ts 의 BRIDGE_VERSION).
+ * (`@harucut/shared` 의 BRIDGE_VERSION — lib/native-bridge.ts 가 다시 내보낸다).
  */
 const INJECT_BEFORE_LOAD = `
   window.__HARUCUT_NATIVE__ = { version: ${BRIDGE_VERSION}, platform: ${JSON.stringify(SHELL_PLATFORM)} };

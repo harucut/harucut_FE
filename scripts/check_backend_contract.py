@@ -122,6 +122,45 @@ def collect_backend(spec: dict) -> dict[tuple[str, str], dict]:
     return out
 
 
+_METHOD_ALT = "|".join(METHODS)
+# route 파일이 핸들러를 내보내는 두 모양.
+#   한 줄 팩토리:  export const POST = proxyRoute("POST", "/api/auth/events/[eventId]/exports");
+#   직접 쓴 함수:  export async function GET(req) { … `${BASE_URL}/api/…` … }
+FACTORY_RE = re.compile(
+    r"export\s+const\s+(" + _METHOD_ALT + r")\s*=\s*proxyRoute\(\s*"
+    r"\"(" + _METHOD_ALT + r")\"\s*,\s*\"(/api/[^\"]*)\""
+)
+HANDLER_RE = re.compile(r"export\s+(?:async\s+)?function\s+(" + _METHOD_ALT + r")\s*\(")
+UPSTREAM_RE = re.compile(r"\$\{[A-Z_]*BASE_URL\}(/api/[^`\"']*)")
+
+
+def routes_in_source(src: str, route: str) -> list[tuple[str, str, str]]:
+    """route 파일 하나에서 (메서드, 백엔드경로, 라우트경로) 를 뽑는다.
+
+    직접 쓴 함수는 자기 몸통(다음 export 앞까지)에서 백엔드 주소를 찾는다. 몸통에 없으면 **첫 핸들러보다
+    앞에 있는 주소**를 쓴다 — 여러 메서드가 파일 위쪽의 지역 헬퍼 하나를 나눠 쓰는 모양이다. 예전에는
+    몸통만 봐서 그런 파일의 핸들러가 A·B·D 에서 통째로 빠졌다(23개). 그래도 못 찾으면 조용히 넘기지
+    않고 경고로 남긴다.
+    """
+    found = []
+    for m in FACTORY_RE.finditer(src):
+        exported, method, raw = m.groups()
+        if exported != method:
+            problems.append(f"A: {route} 가 {exported} 로 내보낸 핸들러가 백엔드에는 {method} 로 보낸다")
+        found.append((exported, re.sub(r"\[[^\]]*\]", "{}", raw).rstrip("/"), route))
+    handlers = list(HANDLER_RE.finditer(src))
+    shared = UPSTREAM_RE.findall(src[: handlers[0].start()]) if handlers else []
+    for i, m in enumerate(handlers):
+        end = handlers[i + 1].start() if i + 1 < len(handlers) else len(src)
+        urls = UPSTREAM_RE.findall(src[m.end():end]) or shared
+        if not urls:
+            warnings.append(f"A: {m.group(1)} {route} 의 백엔드 경로를 읽지 못했다 — A·D 에서 빠졌다")
+        for raw in urls:
+            target = re.sub(r"\$\{[^}]*\}", "{}", raw).split("?")[0].rstrip("/")
+            found.append((m.group(1), target, route))
+    return found
+
+
 def collect_fe_routes() -> list[tuple[str, str, str]]:
     """(메서드, 백엔드경로, 라우트경로) 목록."""
     found = []
@@ -134,18 +173,7 @@ def collect_fe_routes() -> list[tuple[str, str, str]]:
         # "/api/client/..." 와 **문자 그대로** 비교되므로 항상 POSIX 로 맞춘다.
         # (안 맞추면 B 검사가 전부 "부르는 곳이 없다" 로 오답을 낸다.)
         route = dirpath.replace(os.path.join(ROOT, "apps/web/app"), "").replace(os.sep, "/")
-        for m in re.finditer(
-            r"export\s+(?:async\s+)?function\s+(" + "|".join(METHODS) + r")\s*\(", src
-        ):
-            method = m.group(1)
-            tail = src[m.end():]
-            nxt = re.search(
-                r"export\s+(?:async\s+)?function\s+(?:" + "|".join(METHODS) + r")\s*\(", tail
-            )
-            block = tail[: nxt.start()] if nxt else tail
-            for raw in re.findall(r"\$\{[A-Z_]*BASE_URL\}(/api/[^`\"']*)", block):
-                target = re.sub(r"\$\{[^}]*\}", "{}", raw).split("?")[0].rstrip("/")
-                found.append((method, target, route))
+        found.extend(routes_in_source(src, route))
     return sorted(found, key=lambda x: (x[2], x[0]))
 
 
@@ -197,20 +225,79 @@ def fe_error_codes() -> set[str]:
     return codes
 
 
+def caller_pattern(route: str) -> re.Pattern:
+    """라우트 **전체 경로**를 호출부 글자와 맞추는 정규식. `[x]` 자리는 `${…}` 하나다.
+
+    예전에는 첫 `[` 앞까지만 잘라 찾았다. 그러면 `/a/[id]` 는 `/a` 가 되어 `/a/${id}/download` 같은
+    형제 호출부 하나만 있어도 「호출됨」이 됐다 — 부르는 곳 없는 핸들러 3개가 그렇게 가려져 있었다.
+    뒤에 경로가 더 이어지는 글자(`…/download`)는 다른 라우트라 맞추지 않는다. 쿼리(`?`·`${qs}`)는 받는다.
+    """
+    parts = re.split(r"\[[^\]]*\]", route.replace(os.sep, "/").rstrip("/"))
+    return re.compile(r"\$\{[^{}]*\}".join(re.escape(p) for p in parts) + r"(?![A-Za-z0-9_/-])")
+
+
+_DECL_RE = re.compile(r"^(?:export\s+)?(?:async\s+)?(?:const|function)\s+(\w+)", re.M)
+_API_TEMPLATE_RE = re.compile(r"`(/api/client/[^`]*)`")
+_HELPER_TEMPLATE_RE = re.compile(r"`\$\{(\w+)\([^{}]*\)\}([^`]*)`")
+_BARE_VAR_RE = re.compile(r"\$\{(\w+)\}")
+
+
+def expand_callers(src: str) -> str:
+    """호출부가 경로를 **조립**하는 두 모양을 풀어 쓴 글자를 돌려준다(원문 뒤에 붙여 찾는다).
+
+    1) 앞부분을 만드는 헬퍼:  const ws = (id) => `/api/client/workspaces/${id}`  …  `${ws(id)}/members`
+       → `/api/client/workspaces/${id}/members`
+    2) 마지막 조각이 글자 유니온인 변수:  action: "publish" | "pause"  …  `/api/client/events/${id}/${action}`
+       → `…/publish`, `…/pause`
+    이것을 풀지 않으면 전체 경로로 맞추는 has_caller 가 이런 호출부를 전부 「부르는 곳 없음」으로 짚는다.
+    못 푸는 조립(다른 파일의 헬퍼 등)은 경고로 남는다 — 가리는 쪽이 아니라 드러나는 쪽으로 틀린다.
+    """
+    decls = [(m.start(), m.group(1)) for m in _DECL_RE.finditer(src)]
+    prefixes: dict[str, list[str]] = {}
+    templates = []
+    for m in _API_TEMPLATE_RE.finditer(src):
+        owner = next((name for pos, name in reversed(decls) if pos < m.start()), None)
+        prefixes.setdefault(owner, []).append(m.group(1))
+        templates.append(m.group(1))
+    for m in _HELPER_TEMPLATE_RE.finditer(src):
+        templates.extend(prefix + m.group(2) for prefix in prefixes.get(m.group(1), []))
+    out = []
+    for template in templates:
+        out.append(template)
+        for var in _BARE_VAR_RE.findall(template):
+            typed = re.search(r"\b" + re.escape(var) + r"\s*:\s*(\w+)", src)
+            union = typed and re.search(
+                r"\btype\s+" + re.escape(typed.group(1)) + r"\s*=\s*((?:\s*\|?\s*\"[\w-]+\")+)", src
+            )
+            for literal in re.findall(r"\"([\w-]+)\"", union.group(1)) if union else []:
+                out.append(template.replace("${" + var + "}", literal))
+    return "\n".join("`" + t + "`" for t in out)
+
+
+_caller_sources: list[str] | None = None
+
+
+def caller_sources() -> list[str]:
+    """호출부가 있을 수 있는 소스 전부(프록시 route 자신은 뺀다). 한 번만 읽는다."""
+    global _caller_sources
+    if _caller_sources is None:
+        _caller_sources = []
+        for d in CALLER_DIRS:
+            for dirpath, _dirs, files in os.walk(os.path.join(ROOT, d)):
+                norm_dir = dirpath.replace(os.sep, "/") + "/"
+                if "/node_modules/" in norm_dir or "/.next" in norm_dir or "/app/api/" in norm_dir:
+                    continue
+                for f in files:
+                    if f.endswith((".ts", ".tsx")):
+                        with open(os.path.join(dirpath, f), encoding="utf-8", errors="ignore") as fh:
+                            src = fh.read()
+                        _caller_sources.append(src + "\n" + expand_callers(src))
+    return _caller_sources
+
+
 def has_caller(route: str) -> bool:
-    literal = route.replace(os.sep, "/").split("[")[0].rstrip("/")
-    if not literal:
-        return True
-    res = subprocess.run(
-        ["grep", "-rl", "--include=*.ts", "--include=*.tsx", "-F", literal,
-         *[os.path.join(ROOT, d) for d in CALLER_DIRS]],
-        capture_output=True, text=True,
-    )
-    for line in res.stdout.splitlines():
-        # grep 이 돌려주는 경로도 플랫폼에 따라 구분자가 다르다.
-        if "/app/api/" not in line.replace(os.sep, "/"):
-            return True
-    return False
+    pattern = caller_pattern(route)
+    return any(pattern.search(src) for src in caller_sources())
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -341,7 +428,10 @@ def collect_fe_payloads():
                             keys = _top_level_keys(obj) if obj else None
                         else:
                             ident = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*[,)]", after)
-                            keys = _keys_from_identifier(src, ident.group(1)) if ident else None
+                            keys = (
+                                _keys_from_identifier(src, ident.group(1), before=m.start())
+                                if ident else None
+                            )
                     out.setdefault((method, path), []).append((site, keys))
     return out
 
@@ -381,17 +471,32 @@ def _required_keys_of_type(body: str):
     return keys
 
 
-def _keys_from_identifier(src: str, ident: str, seen: frozenset[str] = frozenset()):
+def _nearest(pattern: str, src: str, before: int | None):
+    """호출부보다 **앞에서 가장 가까운** 선언. 앞에 없으면 파일의 첫 선언.
+
+    한 파일의 함수 여럿이 같은 이름(`body`)의 파라미터를 서로 다른 타입으로 받는다. 파일의 첫 선언만
+    보면 다른 함수의 타입을 읽어 멀쩡한 호출부를 「필수 필드 누락」으로 잡는다.
+    """
+    last = None
+    if before is not None:
+        for last in re.finditer(pattern, src[:before]):
+            pass
+    return last or re.search(pattern, src)
+
+
+def _keys_from_identifier(
+    src: str, ident: str, seen: frozenset[str] = frozenset(), before: int | None = None
+):
     """식별자로 넘긴 본문의 키를 찾는다. 못 찾으면 None(사람이 본다).
 
     배열이면 결과에 `...array` 를 얹고 나머지는 **항목**의 키다.
-    `seen` 은 별칭을 따라가다 도는 것을 막는다.
+    `seen` 은 별칭을 따라가다 도는 것을 막는다. `before` 는 호출부의 위치다(_nearest).
     """
     if ident in seen:
         return None
     seen = seen | {ident}
     # (a) 같은 파일의 지역 변수: const ident = { ... }
-    m = re.search(r"\bconst\s+" + re.escape(ident) + r"\s*(?::[^=]+)?=\s*\{", src)
+    m = _nearest(r"\bconst\s+" + re.escape(ident) + r"\s*(?::[^=]+)?=\s*\{", src, before)
     if m:
         obj = _balanced(src, src.index("{", m.end() - 1))
         if obj:
@@ -399,20 +504,22 @@ def _keys_from_identifier(src: str, ident: str, seen: frozenset[str] = frozenset
     # (a') 걸러 만든 배열: const ident = other.filter(...)
     # `.filter` 는 항목 타입을 바꾸지 않으므로 원본을 따라가면 항목 키를 알 수 있다.
     # (`.map` 은 항목 모양을 바꾸니 따라가지 않는다 — 틀린 키로 통과시키느니 모르는 게 낫다.)
-    m = re.search(
+    m = _nearest(
         r"\bconst\s+" + re.escape(ident)
         + r"\s*(?::[^=]+)?=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.filter\s*\(",
-        src,
+        src, before,
     )
     if m:
-        return _keys_from_identifier(src, m.group(1), seen)
+        return _keys_from_identifier(src, m.group(1), seen, before)
     # (b) 함수 파라미터의 타입 주석: (ident: SomeType) / (ident: SomeType[]) / (ident: { ... })
-    m = re.search(re.escape(ident) + r"\s*:\s*\{", src)
+    m = _nearest(r"\b" + re.escape(ident) + r"\s*:\s*\{", src, before)
     if m:
         obj = _balanced(src, src.index("{", m.end() - 1))
         if obj:
             return _required_keys_of_type(obj)
-    m = re.search(re.escape(ident) + r"\s*:\s*([A-Za-z_][A-Za-z0-9_]*)(\s*\[\s*\])?", src)
+    m = _nearest(
+        r"\b" + re.escape(ident) + r"\s*:\s*([A-Za-z_][A-Za-z0-9_]*)(\s*\[\s*\])?", src, before
+    )
     if m:
         name = m.group(1)
         mark = {"...array"} if m.group(2) else set()

@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { AuthField } from "@/components/auth/AuthField";
 import { useModalDialog } from "@/hooks/useModalDialog";
+import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
 
 type Props = {
@@ -113,103 +114,93 @@ export function PasswordChangeDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-120 flex items-end justify-center hc-modal px-4 py-6 sm:items-center">
-      <button
-        type="button"
-        aria-label="닫기"
-        onClick={requestClose}
-        disabled={saving}
-        className="absolute inset-0"
-      />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="password-change-title"
-        className="hc-surface-card relative w-full max-w-sm rounded-3xl border p-5 shadow-(--hc-card-shadow)"
+    <ModalShell
+      dialogRef={dialogRef}
+      labelledBy="password-change-title"
+      onBackdropClick={requestClose}
+      backdropDisabled={saving}
+    >
+      <h2 id="password-change-title" className="text-[18px] font-extrabold">
+        비밀번호 바꾸기
+      </h2>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (saving) return;
+
+          const nextErrors = validate();
+          setFieldErrors(nextErrors ?? {});
+          if (nextErrors) return;
+
+          onSubmit({ oldPassword, newPassword });
+        }}
+        className="mt-4 flex flex-col gap-3"
       >
-        <h2 id="password-change-title" className="text-[18px] font-extrabold">
-          비밀번호 바꾸기
-        </h2>
+        <AuthField
+          id="mypage-old-password"
+          name="oldPassword"
+          type="password"
+          label="현재 비밀번호"
+          placeholder="현재 비밀번호를 입력해 주세요"
+          autoComplete="current-password"
+          value={oldPassword}
+          onChange={(event) => setOldPassword(event.target.value)}
+          error={fieldErrors.oldPassword}
+          disabled={saving}
+        />
+        <AuthField
+          id="mypage-new-password"
+          name="newPassword"
+          type="password"
+          label="새 비밀번호"
+          placeholder={`${NEW_PASSWORD_LENGTH.min}~${NEW_PASSWORD_LENGTH.max}자`}
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          error={fieldErrors.newPassword}
+          disabled={saving}
+        />
+        <AuthField
+          id="mypage-confirm-password"
+          name="confirmPassword"
+          type="password"
+          label="새 비밀번호 확인"
+          placeholder="새 비밀번호를 한 번 더 입력해 주세요"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          error={fieldErrors.confirmPassword}
+          disabled={saving}
+        />
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (saving) return;
+        {error ? (
+          <p
+            role="alert"
+            className="text-[12px] font-medium text-(--hc-danger)"
+          >
+            <Sentences text={error} />
+          </p>
+        ) : null}
 
-            const nextErrors = validate();
-            setFieldErrors(nextErrors ?? {});
-            if (nextErrors) return;
-
-            onSubmit({ oldPassword, newPassword });
-          }}
-          className="mt-4 flex flex-col gap-3"
-        >
-          <AuthField
-            id="mypage-old-password"
-            name="oldPassword"
-            type="password"
-            label="현재 비밀번호"
-            placeholder="현재 비밀번호를 입력해 주세요"
-            autoComplete="current-password"
-            value={oldPassword}
-            onChange={(event) => setOldPassword(event.target.value)}
-            error={fieldErrors.oldPassword}
+        <div className="mt-1 flex gap-2">
+          <button
+            type="button"
+            onClick={requestClose}
             disabled={saving}
-          />
-          <AuthField
-            id="mypage-new-password"
-            name="newPassword"
-            type="password"
-            label="새 비밀번호"
-            placeholder={`${NEW_PASSWORD_LENGTH.min}~${NEW_PASSWORD_LENGTH.max}자`}
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            error={fieldErrors.newPassword}
+            className="hc-button-secondary flex-1 rounded-full border px-5 py-3 text-[13px] font-semibold disabled:opacity-50"
+          >
+            취소
+          </button>
+          <button
+            type="submit"
             disabled={saving}
-          />
-          <AuthField
-            id="mypage-confirm-password"
-            name="confirmPassword"
-            type="password"
-            label="새 비밀번호 확인"
-            placeholder="새 비밀번호를 한 번 더 입력해 주세요"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            error={fieldErrors.confirmPassword}
-            disabled={saving}
-          />
-
-          {error ? (
-            <p
-              role="alert"
-              className="text-[12px] font-medium text-(--hc-danger)"
-            >
-              <Sentences text={error} />
-            </p>
-          ) : null}
-
-          <div className="mt-1 flex gap-2">
-            <button
-              type="button"
-              onClick={requestClose}
-              disabled={saving}
-              className="hc-button-secondary flex-1 rounded-full border px-5 py-3 text-[13px] font-semibold disabled:opacity-50"
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="hc-button-primary flex-1 rounded-full px-5 py-3 text-[13px] font-semibold disabled:opacity-50"
-            >
-              {saving ? "바꾸는 중" : "바꾸기"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+            className="hc-button-primary flex-1 rounded-full px-5 py-3 text-[13px] font-semibold disabled:opacity-50"
+          >
+            {saving ? "바꾸는 중" : "바꾸기"}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
   );
 }

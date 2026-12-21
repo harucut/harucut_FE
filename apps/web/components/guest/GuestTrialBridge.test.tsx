@@ -41,7 +41,6 @@ jest.mock("@/lib/fourcutProcessing", () => ({
 }));
 
 jest.mock("@/lib/pendingGuestSave", () => ({
-  getPendingGuestSave: (...args: unknown[]) => mockGetPending(...args),
   // 삭제 판단은 보관소가 한다. 브리지는 지문만 넘기고 셋 중 하나를 받는다.
   clearPendingGuestSaveIfUnchanged: (...args: unknown[]) =>
     mockClearIfUnchanged(...args),
@@ -98,6 +97,30 @@ function pressNoticeAction(label: string) {
   fireEvent.click(screen.getByRole("button", { name: label }));
 }
 
+/** 그리고, 「이 계정에 저장하기」가 뜨기를 기다렸다 누른다. 보관물을 옮기는 시험의 공통 첫머리다. */
+async function renderAndSave() {
+  const view = render(<GuestTrialBridge />);
+  await screen.findByRole("button", { name: "이 계정에 저장하기" });
+  pressNoticeAction("이 계정에 저장하기");
+  return view;
+}
+
+/** 화면을 옮긴다 — 브리지는 경로가 바뀌면 한 회차를 새로 돈다. */
+function moveTo(view: ReturnType<typeof render>, path: string) {
+  mockPathname = path;
+  window.history.replaceState({}, "", path);
+  view.rerender(<GuestTrialBridge />);
+}
+
+/** (가짜 타이머 안에서) 로그인 여부를 「모르겠다」로 받은 채 첫 회차를 끝낸다. */
+async function renderUnknownSession() {
+  setSession("unknown");
+  render(<GuestTrialBridge />);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(0);
+  });
+}
+
 /**
  * 서버 합성을 **내가 끝낼 때까지** 붙잡아 둔다.
  *
@@ -144,7 +167,7 @@ beforeEach(() => {
   // 초기 조회는 상태를 보존한다. 삭제 경로의 독립성은 해당 테스트에서 따로 확인한다.
   mockReadForHandoff.mockImplementation(async () => {
     const entry = await mockGetPending();
-    return entry ? { status: "found", entry, opened: true } : { status: "empty" };
+    return entry ? { status: "found", entry } : { status: "empty" };
   });
   // 보관소가 지문을 대조해 셋 중 하나로 답한다. 실제 구현과 같은 규칙으로 흉내 낸다.
   mockClearIfUnchanged.mockImplementation(async (isSame: (e: unknown) => boolean) => {
@@ -239,33 +262,6 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(mockSaveFourcutToServer).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("ID가 없는 예전 보관물은 원본까지 대조해 폐기한다 (교체: %s)", async (changed) => {
-    const legacy = { ...PENDING, recordId: undefined };
-    mockGetPending.mockResolvedValue(legacy);
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "버리기" });
-    if (changed) mockGetPending.mockResolvedValue({ ...legacy, sources: ["e", "f", "g", "h"] });
-    pressNoticeAction("버리기");
-    await waitFor(() => expect(mockClearIfUnchanged).toHaveBeenCalledTimes(1));
-    if (changed) {
-      await screen.findByText("버리지 않았어요");
-      expect(mockClearPending).not.toHaveBeenCalled();
-    } else {
-      await waitFor(() => expect(mockClearPending).toHaveBeenCalledTimes(1));
-    }
-    expect(mockSaveFourcutToServer).not.toHaveBeenCalled();
-  });
-
-  it("ID가 없는 예전 보관물도 원본이 같으면 계정에 저장할 수 있다", async () => {
-    mockGetPending.mockResolvedValue({ ...PENDING, recordId: undefined });
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "이 계정에 저장하기" });
-    pressNoticeAction("이 계정에 저장하기");
-    await screen.findByText("기록에 저장됐어요");
-    expect(mockSaveFourcutToServer).toHaveBeenCalledTimes(1);
-    expect(mockClearPending).toHaveBeenCalledTimes(1);
-  });
-
   /*
     보관물에는 소유자 표식이 없고 24시간을 산다. 확인 없이 자동 저장하면 공용 기기에서
     앞사람이 만든 네컷이 뒷사람 계정 기록으로 넘어간다. 그래서 묻고 나서 올린다.
@@ -292,14 +288,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   });
 
   it("저장하기를 고르면 그때 서버 합성을 돌린다", async () => {
-    render(<GuestTrialBridge />);
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(mockSaveFourcutToServer).toHaveBeenCalledTimes(1);
@@ -327,13 +316,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("저장하는 동안 옮기고 있다고 알린다", async () => {
     const finishSave = holdSave();
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     // 누른 직후 — 모달이 닫혔다 열리는 것이 아니라 그 자리에서 바뀐다.
     expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -361,13 +344,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("저장이 끝났을 때 보관물이 갈아 끼워져 있으면 지우지 않는다", async () => {
     const finishSave = holdSave();
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
     await waitFor(() => {
       expect(mockSaveFourcutToServer).toHaveBeenCalledTimes(1);
     });
@@ -388,46 +365,6 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   });
 
   /*
-    회귀 — 저장이 끝나는 순간 보던 화면에서 끌어내지 않는다.
-
-    stripResumeParam 이 effect 가 잡아 둔 pathname 으로 replace 하던 시절에는, 저장을
-    맡겨 두고 기록 화면으로 옮긴 사람이 수십 초 뒤 /home 으로 끌려갔다. replace 라
-    뒤로 가기로 돌아오지도 못한다.
-  */
-  it("저장 중 화면을 옮기면 옮긴 주소를 그대로 둔다", async () => {
-    window.history.replaceState({}, "", "/home?resumeSave=1");
-    mockSearch = new URLSearchParams("resumeSave=1");
-    const finishSave = holdSave();
-
-    const view = render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
-    await waitFor(() => {
-      expect(mockSaveFourcutToServer).toHaveBeenCalledTimes(1);
-    });
-
-    // 저장을 맡겨 두고 기록 화면으로 옮겼다.
-    mockPathname = "/history";
-    mockSearch = new URLSearchParams();
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
-    await flushAsync();
-
-    finishSave();
-    await waitFor(() => {
-      expect(useGuestTrialStore.getState().notice?.title).toBe(
-        "기록에 저장됐어요",
-      );
-    });
-    // 옮겨 간 주소에는 정리할 파라미터가 없다. /home 으로 되돌리지 않는다.
-    expect(mockReplace).not.toHaveBeenCalled();
-  });
-
-  /*
     회귀 — 저장이 도는 동안 확인 안내가 되살아나지 않는다.
 
     화면을 한 번 옮기면 cleanup 이 "이미 물어봤다"를 그대로 두지만, 두 번째 정리에서는
@@ -437,21 +374,13 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("저장 중에는 화면을 두 번 옮겨도 확인 안내가 되살아나지 않는다", async () => {
     const finishSave = holdSave();
 
-    const view = render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    const view = await renderAndSave();
     await waitFor(() => {
       expect(mockSaveFourcutToServer).toHaveBeenCalledTimes(1);
     });
 
     for (const next of ["/history", "/home"]) {
-      mockPathname = next;
-      window.history.replaceState({}, "", next);
-      view.rerender(<GuestTrialBridge />);
+      moveTo(view, next);
       await flushAsync();
     }
 
@@ -479,13 +408,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("누를 때 보관물이 사라졌으면 올리지 않고 알린다", async () => {
     mockGetPending.mockResolvedValueOnce(PENDING).mockResolvedValue(null);
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -510,13 +433,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     };
     mockGetPending.mockResolvedValueOnce(PENDING).mockResolvedValue(NEWER);
 
-    const view = render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    const view = await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -527,9 +444,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(mockClearPending).not.toHaveBeenCalled();
 
     // 화면을 옮기면 새로 들어온 그 한 벌을 다시 묻는다 — 접었으니 "이미 물어봤다"도 접는다.
-    mockPathname = "/history";
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
+    moveTo(view, "/history");
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -565,13 +480,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       entry: { ...NEWER, composeIdempotencyKey: "web-guest-B" },
     }));
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -599,13 +508,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     };
     const release = holdSave();
 
-    const view = render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    const view = await renderAndSave();
     await flushAsync();
 
     // 합성이 도는 사이 다른 탭이 새로 찍었다.
@@ -621,9 +524,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(mockClearPending).not.toHaveBeenCalled();
 
     // — 화면을 옮기면 그것을 다시 묻는다.
-    mockPathname = "/history";
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
+    moveTo(view, "/history");
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -645,13 +546,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("보관물을 읽지 못했으면 지우지 않는다", async () => {
     const release = holdSave();
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
     await flushAsync();
 
     // 올리는 사이 저장소가 막혔다 — 있는지 없는지 알 수 없다.
@@ -710,9 +605,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
 
     // 서버가 돌아왔다. 화면을 옮기면 다시 묻는다.
     setSession("member");
-    mockPathname = "/history";
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
+    moveTo(view, "/history");
 
     await waitFor(() => {
       expect(
@@ -797,9 +690,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     const view = render(<GuestTrialBridge />);
     await flushAsync();
 
-    mockPathname = "/history";
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
+    moveTo(view, "/history");
     await flushAsync();
 
     expect(screen.queryByRole("button", { name: "이 계정에 저장하기" })).toBeNull();
@@ -852,12 +743,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("신호가 없어도 한 번은 시간을 재서 다시 묻는다", async () => {
     jest.useFakeTimers();
     try {
-      setSession("unknown");
-
-      render(<GuestTrialBridge />);
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(0);
-      });
+      await renderUnknownSession();
       expect(mockResolveMembership).toHaveBeenCalledTimes(1);
 
       // 아무 신호도 없다. 그래도 서버는 나았다.
@@ -884,12 +770,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("신호로 다시 물었으면 재던 시간은 접는다", async () => {
     jest.useFakeTimers();
     try {
-      setSession("unknown");
-
-      render(<GuestTrialBridge />);
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(0);
-      });
+      await renderUnknownSession();
       expect(mockResolveMembership).toHaveBeenCalledTimes(1);
 
       // 30초가 되기 전에 회선이 돌아온다 — 그 신호로 한 회차가 돈다.
@@ -919,12 +800,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("시간을 잰 되묻기는 되풀이하지 않는다", async () => {
     jest.useFakeTimers();
     try {
-      setSession("unknown");
-
-      render(<GuestTrialBridge />);
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(0);
-      });
+      await renderUnknownSession();
 
       // 30초 뒤 한 번 더 묻는다. 그것도 「모르겠다」다.
       await act(async () => {
@@ -1027,9 +903,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(mockResolveMembership).toHaveBeenCalledTimes(1);
 
     // 답을 기다리는 사이에 화면을 옮긴다 — 앞 회차는 취소되고 뒤 회차가 시작된다.
-    mockPathname = "/history";
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
+    moveTo(view, "/history");
     await flushAsync();
     expect(mockResolveMembership).toHaveBeenCalledTimes(2);
 
@@ -1135,9 +1009,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
 
     // 화면을 옮기면 한 회차가 더 돌고, 이번에는 확정된 비회원이다.
     setSession("guest");
-    mockPathname = "/history";
-    window.history.replaceState({}, "", "/history");
-    view.rerender(<GuestTrialBridge />);
+    moveTo(view, "/history");
     await flushAsync();
 
     const asked = mockResolveMembership.mock.calls.length;
@@ -1251,19 +1123,6 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(useGuestTrialStore.getState().notice).toBeNull();
   });
 
-  it("보관물이 없으면 resumeSave 파라미터만 걷어낸다", async () => {
-    mockGetPending.mockResolvedValue(null);
-    mockSearch = new URLSearchParams("resumeSave=1");
-    window.history.replaceState({}, "", "/home?resumeSave=1");
-
-    render(<GuestTrialBridge />);
-
-    await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith("/home");
-    });
-    expect(mockSaveFourcutToServer).not.toHaveBeenCalled();
-  });
-
   // 서버가 실패로 확정한 작업(TIMED_OUT)은 같은 키로 다시 보내면 그 실패가 돌아온다 — 보관물의 키를 떼어 다음 인계를 새 작업으로(Codex #565).
   it("서버가 실패로 확정한 합성이면 보관물의 멱등키를 떼고 보관물은 둔다", async () => {
     mockSaveFourcutToServer.mockRejectedValueOnce(new Error("timed out on server"));
@@ -1273,9 +1132,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       newJobOnRetry: true,
     });
 
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "이 계정에 저장하기" });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => expect(mockDropComposeKey).toHaveBeenCalled());
     expect(mockDropComposeKey.mock.calls[0][0]).toBe(mockSaveFourcutToServer.mock.calls[0][0].idempotencyKey);
@@ -1290,13 +1147,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       retryable: false,
     });
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(mockClearPending).toHaveBeenCalled();
@@ -1311,9 +1162,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       storedComposeKey = "web-guest-persisted";
       return "unreadable";
     });
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "이 계정에 저장하기" });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await screen.findByRole("button", { name: "다시 시도" });
     expect(useGuestTrialStore.getState().notice?.message).toContain("보관물은 지우지 않았고");
@@ -1338,9 +1187,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
 
   it("사진을 세 번 읽지 못하면 재시도를 멈추고 보관 또는 폐기를 안내한다", async () => {
     mockEnsureComposeKey.mockResolvedValue("unreadable");
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "이 계정에 저장하기" });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     for (let attempt = 1; attempt < 3; attempt += 1) {
       await screen.findByRole("button", { name: "다시 시도" });
@@ -1373,9 +1220,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
 
   it.each([false, true])("읽지 못한 보관물 폐기는 재확인하고 교체된 사진은 보존한다 (교체: %s)", async (changed) => {
     mockEnsureComposeKey.mockResolvedValue("unreadable");
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "이 계정에 저장하기" });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
     await screen.findByRole("button", { name: "보관물 버리기" });
     pressNoticeAction("보관물 버리기");
     expect(screen.getByText("이 보관물을 버릴까요?")).toBeInTheDocument();
@@ -1398,9 +1243,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
 
   it("읽지 못한 보관물의 폐기 확인을 취소하면 그대로 둔다", async () => {
     mockEnsureComposeKey.mockResolvedValue("unreadable");
-    render(<GuestTrialBridge />);
-    await screen.findByRole("button", { name: "이 계정에 저장하기" });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
     await screen.findByRole("button", { name: "보관물 버리기" });
     pressNoticeAction("보관물 버리기");
     pressNoticeAction("보관물 유지");
@@ -1422,10 +1265,8 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(mockClearPending).not.toHaveBeenCalled();
   });
 
-  it("초기 조회 실패도 세 번까지만 재시도하고 resumeSave와 보관물을 유지한다", async () => {
+  it("초기 조회 실패도 세 번까지만 재시도하고 보관물을 유지한다", async () => {
     mockReadForHandoff.mockResolvedValue({ status: "unreadable" });
-    mockSearch = new URLSearchParams("resumeSave=1");
-    window.history.replaceState({}, "", "/home?resumeSave=1");
     render(<GuestTrialBridge />);
 
     for (let attempt = 1; attempt < 3; attempt += 1) {
@@ -1437,7 +1278,6 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
     // 무엇이 있는지 못 읽었으므로 특정 보관물을 버리도록 안내할 근거도 없다.
     expect(screen.queryByRole("button", { name: "보관물 버리기" })).not.toBeInTheDocument();
-    expect(mockReplace).not.toHaveBeenCalled();
     expect(mockClearIfUnchanged).not.toHaveBeenCalled();
     expect(mockSaveFourcutToServer).not.toHaveBeenCalled();
     expect(jest.mocked(console.warn).mock.calls).toEqual(
@@ -1493,13 +1333,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       retryable: true,
     });
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -1532,13 +1366,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       retryable: true,
     });
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -1581,13 +1409,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
     first.unmount();
     useGuestTrialStore.setState({ hydrated: false, notice: null });
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(mockSaveFourcutToServer).toHaveBeenCalledTimes(2);
@@ -1619,13 +1441,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
       Object.assign(new Error("unauthorized"), { status: 401 }),
     );
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(
@@ -1642,13 +1458,7 @@ describe("GuestTrialBridge 비회원 결과 이관", () => {
   it("올리는 도중 401 이면 실패가 아니라 로그인 안내를 띄운다", async () => {
     mockSaveFourcutToServer.mockRejectedValueOnce({ status: 401 });
 
-    render(<GuestTrialBridge />);
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "이 계정에 저장하기" }),
-      ).toBeInTheDocument();
-    });
-    pressNoticeAction("이 계정에 저장하기");
+    await renderAndSave();
 
     await waitFor(() => {
       expect(useGuestTrialStore.getState().notice?.title).toBe(

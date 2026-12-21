@@ -1,42 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
+import { ExportList, ExportLoadError, openWithoutReferrer, useExportList } from "@/components/studio/exportShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   MAX_EXPORT_PHOTOS,
   createPhotoExport,
   getPhotoExportDownload,
   listPhotoExports,
-  type ExportStatus,
   type PhotoFilter,
   type PhotoExport,
 } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
-
-export const STATUS_LABEL: Record<ExportStatus, string> = {
-  PENDING: "기다리는 중",
-  RUNNING: "묶는 중",
-  DONE: "받을 수 있어요",
-  FAILED: "만들지 못했어요",
-  EXPIRED: "기간이 지났어요",
-};
-
-/** 만드는 중인 묶음이 있을 때 다시 묻는 간격. 압축은 서버 작업이 맡고 이 화면은 상태만 본다. */
-export const EXPORT_POLL_MS = 5_000;
-
-export function formatSize(bytes?: number | null) {
-  if (!bytes) return "";
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;
-}
-
-export function openWithoutReferrer(url: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.rel = "noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
 
 /**
  * 사진 묶음 다운로드(R5 8절, ADR-0008 §4). 요청 하나가 긴 압축을 맡지 않는다 — 만들기를 누르면 서버가 접수하고,
@@ -59,57 +34,16 @@ export function StudioPhotoExports({
   onClearSelection?: () => void;
 }) {
   const narrowed = Object.fromEntries(Object.entries(filter ?? {}).filter(([, value]) => value !== undefined)) as NonNullable<typeof filter>;
-  const [exports, setExports] = useState<PhotoExport[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  // 목록 요청의 세대. 새 요청과 묶음 만들기가 올린다 — 그 전에 시작한 목록 응답이 방금 만든 묶음을 지우지 않게(Codex #543).
-  const listGenerationRef = useRef(0);
-
-  const load = useCallback(async () => {
-    const generation = ++listGenerationRef.current;
-    try {
-      const list = await listPhotoExports(eventId);
-      if (generation !== listGenerationRef.current) return;
-      setExports(list);
-      setLoadError(null);
-    } catch (cause) {
-      if (generation !== listGenerationRef.current) return;
-      // 실패를 빈 목록으로 바꾸면 있던 묶음이 없는 것처럼 보인다. 있던 목록은 두고 실패를 알린다.
-      setLoadError(getUserFacingApiErrorMessage(cause, "묶음 목록을 불러오지 못했어요."));
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
-
-  const working = (exports ?? []).some((e) => e.status === "PENDING" || e.status === "RUNNING");
-  // 앞 조회가 끝난 뒤에 다음 조회를 예약한다. 고정 간격으로 쏘면 조회가 간격보다 오래 걸릴 때 매번 새 요청이
-  // 앞 응답을 세대 검사로 버리게 해 다 된 묶음이 영영 안 보인다(Codex #543).
-  useEffect(() => {
-    if (!working) return;
-    let cancelled = false;
-    let timer: number | undefined;
-    const tick = async () => {
-      await load();
-      if (!cancelled) timer = window.setTimeout(() => void tick(), EXPORT_POLL_MS);
-    };
-    timer = window.setTimeout(() => void tick(), EXPORT_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [working, load]);
+  const { exports, loadError, load, prepend } = useExportList(useCallback(() => listPhotoExports(eventId), [eventId]));
 
   const create = async (target: Parameters<typeof createPhotoExport>[1], key: string) => {
     setBusy(key);
     setNotice(null);
     try {
       const created = await createPhotoExport(eventId, target);
-      listGenerationRef.current += 1;
-      setExports((prev) => [created, ...(prev ?? []).filter((e) => e.exportId !== created.exportId)]);
+      prepend(created);
       setNotice(`${created.photoCount}장을 묶고 있어요. 다 되면 아래에서 받을 수 있어요.`);
       onCreated();
     } catch (cause) {
@@ -199,41 +133,9 @@ export function StudioPhotoExports({
           <Sentences text={notice} />
         </p>
       ) : null}
-      {loadError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-(--hc-danger)">
-          {loadError}
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="h-11 rounded-full border border-(--hc-border) px-4 font-semibold text-(--hc-text)"
-          >
-            목록 다시 불러오기
-          </button>
-        </div>
-      ) : null}
+      {loadError ? <ExportLoadError message={loadError} label="목록 다시 불러오기" onRetry={() => void load()} /> : null}
 
-      {exports && exports.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {exports.map((item) => (
-            <li key={item.exportId} className="hc-surface-well flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 text-[13px]">
-              <span>
-                {item.photoCount}장 · {STATUS_LABEL[item.status]}
-                {item.status === "DONE" && item.sizeBytes ? ` · ${formatSize(item.sizeBytes)}` : ""}
-              </span>
-              {item.status === "DONE" ? (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void download(item)}
-                  className="hc-button-primary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
-                >
-                  받기
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ExportList exports={exports} busy={busy !== null} onDownload={(item) => void download(item)} />
     </section>
   );
 }

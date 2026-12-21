@@ -12,6 +12,7 @@
  * 미리보기와 저장본이 기기에 따라 갈리는 것보다 느린 편이 낫다.
  */
 
+import { createFullscreenProgram } from "@/lib/canvas/glQuad";
 import { isSoftwareGl } from "@/lib/softwareGl";
 
 export type Lut = {
@@ -32,14 +33,6 @@ type Renderer = {
   currentLut: Lut | null;
 };
 
-const VERTEX = `#version 300 es
-out vec2 uv;
-void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  uv = p;
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
 // 사진 텍스처의 0행이 화면(프레임버퍼)의 0행에 오게 그린다. readPixels 도 0행부터 읽으니 뒤집을 일이 없다.
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -57,14 +50,6 @@ void main() {
 
 /** undefined: 아직 안 만듦, false: 이 세션은 못 씀. */
 let renderer: Renderer | false | undefined;
-
-function compile(gl: WebGL2RenderingContext, type: number, source: string) {
-  const shader = gl.createShader(type);
-  if (!shader) return null;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
 
 function texture(gl: WebGL2RenderingContext, unit: number, target: number, filter: number) {
   const created = gl.createTexture();
@@ -99,14 +84,8 @@ function create(): Renderer | null {
       return null;
     }
 
-    const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-    const program = gl.createProgram();
-    if (!vertex || !fragment || !program) return null;
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    const program = createFullscreenProgram(gl, FRAGMENT);
+    if (!program) return null;
     gl.useProgram(program);
     gl.disable(gl.DITHER);
     gl.disable(gl.BLEND);
@@ -212,9 +191,4 @@ export function applyLutGpu(
     return false;
   }
   return run(renderer, image, lut);
-}
-
-/** 시험용: 다음 호출에 다시 만든다. */
-export function resetLutGpuForTest() {
-  renderer = undefined;
 }

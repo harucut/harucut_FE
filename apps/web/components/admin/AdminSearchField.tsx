@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { adminErrorMessage } from "@/components/admin/adminShared";
+import { TextField, adminErrorMessage } from "@/components/admin/adminShared";
 import {
   ADMIN_SEARCH_MIN,
   searchEvents,
@@ -132,6 +132,16 @@ export function AdminSearchField(props: Props) {
           </ul>
         )
       ) : null}
+    </div>
+  );
+}
+
+/** 「공간 ID」 칸과 그 아래 공간 찾기. 찾은 공간을 고르면 칸에 그 ID 가 들어간다. */
+export function WorkspaceIdField({ value, onChange }: { value: string; onChange: (workspaceId: string) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <TextField label="공간 ID" value={value} onChange={onChange} required help="조직 공간에만 줄 수 있어요." />
+      <AdminSearchField kind="workspace" onPick={(w) => onChange(w.workspaceId)} />
     </div>
   );
 }
