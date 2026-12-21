@@ -41,8 +41,7 @@
       "source-map-js@<1.2.2": "1.2.2",
       "zod@>=4.0.0 <4.6.6": "4.6.7",
       "node-forge@<1.4.4": "1.4.4"
-    },
-    "patchedDependencies": {}
+    }
   },
   "scripts": {
     "dev": "pnpm dev:web",
@@ -55,13 +54,11 @@
     "check:classes:web": "pnpm --dir apps/web check:classes",
     "typecheck:shared": "node apps/web/node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "test:web": "pnpm --dir apps/web test",
-    "test:coverage:web": "pnpm --dir apps/web test:coverage",
     "test:e2e:web": "pnpm --dir apps/web test:e2e",
     "test:e2e:install:web": "pnpm --dir apps/web test:e2e:install",
     "test:a11y:web": "pnpm --dir apps/web test:a11y",
     "format": "prettier --check . --ignore-unknown",
     "format:write": "prettier --write . --ignore-unknown",
-    "generate:stickers:web": "pnpm --dir apps/web generate:stickers",
     "dev:mobile": "pnpm --dir apps/mobile start",
     "dev-client:mobile": "pnpm --dir apps/mobile dev-client",
     "android:mobile": "pnpm --dir apps/mobile android",
