@@ -9,10 +9,10 @@
 맡는다. ADR-0003(2026-08-18 채택)이 `screens/` 6,299줄 + 11,534줄을 셸·브리지 약 400줄로
 바꿨다.
 
-- `apps/mobile` 의 소스는 5개 파일이다 — `app/_layout.tsx`, `app/index.tsx`,
-  `components/harucut-web-shell.tsx`, `lib/native-bridge.ts`, `constants/shell.ts`.
-  라우트는 1개다. 마지막 파일은 **어느 오리진이 브리지를 부를 수 있는지**를 쥔다 —
-  브리지의 문이라 목록에서 빠뜨리면 보안 경계 변경을 놓친다.
+- `apps/mobile` 은 화면 라우트가 1개다(`app/index.tsx`). 소스의 **목록도 개수도 여기 적지 않는다** —
+  `git ls-files apps/mobile` 이 진실이다(「5개 파일」이라고 적어 뒀다가 로그인·결제·인스타 모듈이
+  붙으며 조용히 틀렸다). 다만 `constants/shell.ts` 는 기억한다 — **어느 오리진이 브리지를 부를 수
+  있는지**를 쥔다. 브리지의 문이라 빠뜨리면 보안 경계 변경을 놓친다.
 - **그래서 "모바일 화면을 고쳐라"의 정답은 거의 항상 `apps/web` 이다.**
 - 네이티브가 맡는 것은 열한 가지다: 사진첩 저장 · 공유 시트 · 햅틱 · **알림** · **상태바 색** ·
   **안전영역** · **카메라 권한(안드로이드)** · 하드웨어 뒤로가기 · **구글·Apple 로그인(시스템 브라우저)** · **앱 구독 결제(스토어)** ·
@@ -31,7 +31,7 @@
 ## 저장소 구조
 
 - `apps/web`: Next.js App Router 웹 앱. 화면은 전부 여기 있다.
-- `apps/mobile`: Expo 웹뷰 셸(위 참조). 소스 5개 파일.
+- `apps/mobile`: Expo 웹뷰 셸(위 참조).
 - `packages/shared`: 웹·앱 공용 모듈 `@harucut/shared`.
   **목록도 개수도 문서에 복사하지 않는다** — `packages/shared/src/index.ts` 의 재수출이 곧
   진실이다. 한때 여기 개수를 적어 뒀는데, 모듈이 하나 늘 때마다 조용히 틀려서 뺐다.
@@ -40,7 +40,8 @@
   `roots` 로 끌어다 돌린다.
 - `docs/`: 진입점은 [`docs/README.md`](docs/README.md).
 - `scripts/`: 검증 스크립트는 `verify_workspace.py`, `check_backend_contract.py`,
-  `check_backend_contract_test.py` 셋이다. 나머지는 검증이 아니다 —
+  `check_backend_contract_test.py`, `check_mobile_runtime.mjs`(`pnpm check:runtime:mobile`)다.
+  나머지는 검증이 아니다 —
   `camera-probe.html`(실기기에서 열어 카메라를 실측하는 페이지)와
   `gen-brand-icons.mjs`(웹·앱 아이콘 생성기), `gen-notification-icon.mjs`(알림 아이콘 생성기).
   웹 전용 검사 하나가 더 있다 — `apps/web/scripts/check-canonical-classes.mjs`
@@ -53,15 +54,15 @@
 
 | 규칙                              | 소유자                                                                                                                             | 같이 봐야 할 곳                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 라우트 보호·게스트 허용 판정      | `apps/web/lib/protectedPaths.ts` (`PROTECTED_PATHS`, `GUEST_ALLOWED_PREFIXES`, `GUEST_MEMBER_ONLY_PREFIXES`, `isGuestAllowedPath`) | 분기 순서는 `apps/web/proxy.ts`, 문서는 [`docs/auth-routing.md`](docs/auth-routing.md) |
+| 라우트 보호·게스트 허용 판정      | `apps/web/lib/protectedPaths.ts` (`PROTECTED_PATHS`, `GUEST_ALLOWED_PREFIXES`, `isGuestAllowedPath`) | 분기 순서는 `apps/web/proxy.ts`, 문서는 [`docs/auth-routing.md`](docs/auth-routing.md) |
 | 게스트가 되는 것·안 되는 것(문구) | `packages/shared/src/guest-trial.ts`                                                                                               | 실제 권한은 `protectedPaths.ts` 가 정한다. 문구와 권한이 갈리면 화면이 거짓말을 한다   |
 | 합성 멱등키                       | `apps/web/lib/shootSessionStore.ts` 의 `ensureComposeIdempotencyKey`                                                               | 호출처 `apps/web/app/create/result/page.tsx`, `apps/web/lib/pendingGuestSave.ts`        |
 | 프레임 **내용**이 달라졌는가      | `apps/web/lib/shootSessionStore.ts` 의 `buildFrameContentKey`                                                                      | 편집기 저장(`ThemeEditorPage`)도 이 함수로 판정한다. 이탈 경고용 `buildEditorSignature` 로 대신하면 안 된다 — 그림에 안 나오는 값까지 본다 |
 | 저장 요청에서 빠지는 컴포넌트     | `apps/web/lib/frameApi.ts` 의 `isBlankSourceComponent`                                                                             | `toCreateFrameRequest` 의 필터와 위 지문이 **같은 함수**를 쓴다. 갈라지면 서버에 안 가는 레이어로 멱등키가 버려진다 |
-| 브라우저 보관물의 기한 판정       | `apps/web/lib/pendingStorageTtl.ts` 의 `isFreshSavedAt`                                                                            | 게스트 인계(`pendingGuestSave.ts`)와 약관 동의(`pendingTermsConsent.ts`)가 같이 쓴다. 둘 다 공용 기기에서 앞사람 것이 넘어가지 않게 하는 장치다 |
+| 브라우저 보관물의 기한 판정       | `apps/web/lib/pendingStorageTtl.ts` 의 `isFreshSavedAt`                                                                            | 게스트 인계(`pendingGuestSave.ts`)·약관 동의(`pendingTermsConsent.ts`)·촬영 임시 보관(`shootSessionStorage.ts`)·편집기 초안(`themeEditorDraft.ts`)이 같이 쓴다. 공용 기기에서 앞사람 것이 넘어가지 않게 하는 장치다 |
 | `cellCutouts` 계약                | [`docs/backend-contract.md`](docs/backend-contract.md)                                                                             | 저장되는가·누가 그리는가를 여기만 적는다                                               |
 | 모달 초기 포커스·Tab 트랩·Escape  | `apps/web/hooks/useModalDialog.ts`                                                                                                 | 모달을 새로 만들면 이 훅을 쓴다. 겹친 모달의 최상단 판정까지 여기 있다                 |
-| 네이티브 브리지 프로토콜          | `apps/web/lib/nativeBridge.ts` ↔ `apps/mobile/lib/native-bridge.ts`                                                                | 한 쌍. 둘을 같은 커밋에서 고친다                                                       |
+| 네이티브 브리지 프로토콜          | `apps/web/lib/nativeBridge.ts` ↔ `apps/mobile/lib/native-bridge.ts`                                                                | 한 쌍. 둘을 같은 커밋에서 고친다. 둘이 같이 쓰는 값(메시지 타입·실패 코드·조각 크기·판 수 표)은 `packages/shared/src/native-bridge-protocol.ts` 에 있다 |
 | 요금제 사실(이름·기능·표시)       | `packages/shared/src/plans.ts`                                                                                                     | 프레임 한도 상수는 `apps/web/constants/planLimits.ts` — 다른 패키지다                  |
 
 라우트 목록도 여기 복사하지 않는다. 공개·보호 경로의 진실은 `apps/web/lib/protectedPaths.ts`,
@@ -94,8 +95,8 @@ git config core.hooksPath .githooks
 
 ## 검증
 
-- 통합: `pnpm verify:standard` — 락파일 검사 → `lint:web` → `check:classes:web` → `typecheck:shared`
-  → `test:web` → `build:web` → `lint:mobile` → `typecheck:mobile`.
+- 통합: `pnpm verify:standard` — 락파일 검사 → `check:runtime:mobile` → `lint:web` → `check:classes:web`
+  → `typecheck:shared` → `test:web` → `build:web` → `lint:mobile` → `typecheck:mobile`.
   실제 목록은 `scripts/verify_workspace.py` 의 `GROUPS`.
 - 개별: `pnpm lint:web`, `pnpm check:classes:web`, `pnpm typecheck:shared`, `pnpm test:web`,
   `pnpm build:web`, `pnpm lint:mobile`, `pnpm typecheck:mobile`
@@ -108,7 +109,7 @@ git config core.hooksPath .githooks
 `npx knip` 으로 본다 — 루트에서 돌리면 jest 설정을 못 읽어 테스트 파일이 전부 미사용으로 뜬다.
 
 > **인증 흐름을 검증할 때는 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 를 끈다.**
-> 켜져 있으면 `apps/web/proxy.ts:51-53` 이 보호 경로 판정을 통째로 건너뛴다(`return NextResponse.next()`).
+> 켜져 있으면 `apps/web/proxy.ts` 의 `if (DEV_AUTH_BYPASS)` 분기가 보호 경로 판정을 통째로 건너뛴다(`return NextResponse.next()`).
 > 리다이렉트도 401 처리도 돌지 않으므로 **인증 e2e 가 조용히 초록불이 된다.**
 > 스위치는 `apps/web/lib/devAuthBypass.ts`, 설명은 `docs/auth-routing.md` 의 `DEV_AUTH_BYPASS` 절.
 

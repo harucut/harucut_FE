@@ -52,7 +52,7 @@ web
 - 요금제: FREE(커스텀 프레임 0개·3일 보관) / PLUS ₩3,900(3개·3달) / PRO ₩9,900(무제한·무제한).
 - **결제 기능 미오픈** — 현재 아무도 유료 플랜에 올라갈 수 없다. 보정 필터와 광고 제거는 유료 혜택으로 정의돼 있으나 아직 게이팅되지 않았고(서버에 해당 권한 개념이 없다), 결제 오픈 시 서버 권한과 함께 넣는 일이 남아 있다.
 - **Enterprise는 문의로 판다.** 자가 결제가 아니라 **「도입 문의」**로 받고, 계약 뒤 직원이 이용권을 연다. 정찰가는 없다.
-- **행사 기능은 있다. 다만 실연동은 남았다.** 참가·부스·결과·Studio·CMS 는 동작한다. 실제 AWS(S3 CORS·Lambda 합성)와 실기기·스토어 콘솔 확인은 `docs/plan-implementation-status.md` 가 쥔다. 확인하지 않은 것을 됐다고 말하지 않는다.
+- **행사 기능은 있다. 다만 실연동은 남았다.** 참가·부스·결과·Studio·CMS 는 동작한다. 실제 AWS(S3 CORS·Lambda 합성)와 실기기·스토어 콘솔에서 무엇을 확인하지 못했는지는 `docs/archive/plan-implementation-status.md`(2026-11-22 까지의 기록)와 `docs/release/launch-status.md` 에 있다. 확인하지 않은 것을 됐다고 말하지 않는다.
 - 용어: 네컷/4컷, 프레임(테두리와 구성), 꾸미기, 기록, 비회원 체험, 행사·주최자·참가자.
 
 ## Brand Commitments
@@ -65,7 +65,7 @@ web
 
 - 실제 제품 카피와 흐름이 코드에 있다: 랜딩 3단계(`촬영하기 / 꾸미기 / 기록하기`), features 3축, FAQ(`constants/faq.ts`), 요금제표와 Enterprise 티저(`constants/plans.ts`), 약관·개인정보(`packages/shared/src/legal.ts`).
 - 데모 테마(`constants/demoTheme.ts`)와 데모 사진 넉 장(`constants/demoPhotos.ts`, AI 로 만든 예시 이미지)이 있다.
-- 로컬 백엔드를 띄워 실측한 API 계약이 `docs/`와 `BACKEND-ISSUES.md`에 있다.
+- 로컬 백엔드를 띄워 실측한 API 계약이 `docs/backend-contract.md` 에 있다.
 - **없는 것**: 실제 사용자 후기, 사용량·다운로드 수치, 언론 언급, 도입 행사 사례, Enterprise 가격. 지어내면 안 된다.
 
 ## Product Principles

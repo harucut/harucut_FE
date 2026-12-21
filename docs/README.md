@@ -17,11 +17,20 @@
 | 앱 QA 수동 확인 | [mobile-qa-checklist.md](./mobile-qa-checklist.md) |
 | harucut 앱 이름·설명과 vailen 운영 표기 | [release/store-listing-ko.md](./release/store-listing-ko.md) |
 | 웹·앱 출시 변경과 검증 범위 및 남은 조건 | [release/launch-status.md](./release/launch-status.md) |
-| 디자인 검수 — 어떻게 봤고 무엇이 남았나 | [2026-11-02(행사·Studio)](./design-audit-2026-11-02.md) · [2026-09-06(개인)](./design-audit-2026-09-06.md) |
-| 고도화 구현 진행 상태 — 작업 목록·의존·사용자에게 필요한 것 | [plan-implementation-status.md](./plan-implementation-status.md) |
-| 고도화 기획서 코드 검수 — 최신 판정은 R5 (이전 회차는 기록용) | [R5 판정](./plan-review-r5-verdict-2026-10-26.md) · [R4 판정](./plan-review-r4-verdict-2026-10-26.md) · [R4](./plan-review-r4-2026-10-26.md) · [R3](./plan-review-r3-2026-10-26.md) · [R1](./plan-review-2026-10-25.md) |
 | 왜 이렇게 정했나 | [adr/](./adr/) |
-| 지난 계획 — **실행 기준 아님** | [archive/](./archive/) (각 문서 머리에 왜 보관인지 적혀 있다) |
+| 지난 계획·검수 기록 — **실행 기준 아님** | [archive/](./archive/) (각 문서 머리에 왜 보관인지 적혀 있다) |
+
+`archive/` 에 든 것 중 다른 곳이 이름으로 가리키는 것은 이렇다.
+
+- 코드 주석의 「기획 R5 N절」 — 기획서 본문은 저장소에 없다. 그 기획서를 코드와 대조한 판정이
+  [R5 판정](./archive/plan-review-r5-verdict-2026-10-26.md)이다. 이전 회차:
+  [R4 판정](./archive/plan-review-r4-verdict-2026-10-26.md) · [R4](./archive/plan-review-r4-2026-10-26.md) ·
+  [R3](./archive/plan-review-r3-2026-10-26.md) · [R1](./archive/plan-review-2026-10-25.md)
+- 고도화 구현 진행 기록(2026-11-22 까지) — [plan-implementation-status.md](./archive/plan-implementation-status.md).
+  「AGPL 확인 결과」 절(`@imgly/background-removal` 은 AGPL-3.0, 쓰는 곳은 편집기 자산 누끼 하나)이 여기 있다.
+  이 의존성은 지금도 `apps/web/package.json` 에 있다.
+- 디자인 검수 기록 — [2026-11-02(행사·Studio)](./archive/design-audit-2026-11-02.md) ·
+  [2026-09-06(개인)](./archive/design-audit-2026-09-06.md)
 
 이 문서를 뺀 `docs/` 아래 전부가 위 표에 있다. 표에 없는 문서를 다른 곳이 가리키고 있다면
 그쪽 링크가 낡은 것이다.
@@ -84,8 +93,8 @@ argparse 가 `unrecognized arguments: -- --show-required` 로 끊는다(종료�
 로 본다 — 백엔드도 도커도 없이 돈다.
 
 전체 검증은 `pnpm verify:standard`. 맨 앞에 `pnpm install --frozen-lockfile` 락파일 검사가
-붙고 그다음이 lint:web·**check:classes:web**·**typecheck:shared**·test:web·build:web·
-lint:mobile·typecheck:mobile 이다 — 목록의 진실은 `scripts/verify_workspace.py` 의 `GROUPS`
+붙고 그다음이 check:runtime:mobile·lint:web·**check:classes:web**·**typecheck:shared**·test:web·
+build:web·lint:mobile·typecheck:mobile 이다 — 목록의 진실은 `scripts/verify_workspace.py` 의 `GROUPS`
 딕셔너리다. macOS 에서도 그냥 돈다.
 
 새로 붙은 둘은 이렇다.
@@ -114,7 +123,8 @@ E2E 를 돌릴 때는 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 가 켜져 있으면 인증 
 | FE 가 보내는 본문 ↔ 스웨거 required | **빠진 필수 필드 없음** (2026-09-01 손 대조에서 나온 다섯 건은 전부 프론트를 고쳐 맞췄고, 지금은 D 가 기계로 본다) |
 
 네 줄 전부 `pnpm check:contract` 한 번이면 다시 나오는 값이다 — 숫자가 의심되면 여기를
-읽지 말고 돌린다. 다만 **엔드포인트 개수를 여기 적어 두면 그 자체가 낡는다** —
+읽지 말고 돌린다. **표의 숫자는 2026-09-02 의 값이다** — 그 뒤 행사·Studio·CMS 가 들어와
+`apps/web/app/api/**/route.ts` 만 134개다(2026-12-21). 다만 **엔드포인트 개수를 여기 적어 두면 그 자체가 낡는다** —
 `--show-required` 출력이 목록이다(8-28 에 15개였던 것이 9-01 에 16개가 됐다). 다섯 건이
 무엇이었고 어떻게 고쳤는지는
 [backend-contract.md 「이번에 고친 어긋남」](backend-contract.md) 5~9 번에 있다.
@@ -176,8 +186,8 @@ E2E 를 돌릴 때는 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 가 켜져 있으면 인증 
 **그래서 저장소를 바꿨다.** IndexedDB 는 Blob 을 그대로 담아 base64 +33% 가 없고 4.75MB 벽도
 없다. 바깥에서 보이는 모양은 그대로다 — 들어오고 나가는 `sources` 는 여전히 data URL 이고
 (변환은 `pendingGuestSave.ts` 안에서만 한다), 달라진 것은 **API 가 비동기라는 것 하나**다.
-예전 localStorage 보관물(v2)은 **한 번 더 읽어 주고** 읽는 김에 걷어낸다 — 배포되는 순간
-보관물을 들고 로그인하러 간 사람의 인계를 우리 사정으로 버리지 않는다.
+옮긴 직후에는 예전 localStorage 보관물(v2)을 한 번 더 읽어 주는 길을 뒀다. 보관물 기한이
+24시간이라 그 길은 할 일이 끝났고, 지금 코드에는 없다.
 
 같이 없앤 것이 **조용한 실패**다. 예전 구현은 `setItem` 예외를 삼키고 `false` 만 돌려줬다.
 지금은 쓴 뒤 되읽어 확인하고(트랜잭션 `oncomplete` 까지 기다린다), 못 담으면 닫힌 실패로
@@ -238,7 +248,7 @@ E2E 를 돌릴 때는 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 가 켜져 있으면 인증 
 가져왔으므로 **남는 차이는 렌즈 선택뿐이다**(iOS 는 후면 렌즈를 하나만 노출한다).
 ADR-0003 을 되돌리는 일이라 손대지 않았다.
 
-## 요금제 — ⚠️ 서버와 화면이 다르다 (백엔드 확인 필요)
+## 요금제 — 서버는 전 등급 무제한, 화면은 숨겼다 (2026-11-29 결정)
 
 **지금 도는 백엔드는 세 등급이 전부 무제한이다.** 스웨거 설명("BASIC 0 / PLUS 3 / PRO -1")
 과도, 이 레포의 8-20 실측과도 다르다. 근거 셋이 같은 말을 한다 — 사용량 API 응답,
@@ -246,12 +256,16 @@ BASIC 계정으로 프레임 저장 성공(200), jar 의 `PlanTier` enum 이 세
 `FrameLimit$Unlimited`. 자세한 근거는 [backend-contract.md](./backend-contract.md) 의
 요금제 절이 갖는다.
 
-결제가 닫혀 있어서 일부러 연 것인지 정책이 빠진 것인지에 따라 프론트가 할 일이 갈린다.
-**답을 받기 전까지 가격표 문구를 고치지 않는다.**
+2026-11-29 사용자 결정으로 닫혔다 — **첫 출시는 요금제 없이 모두 무료로 내고, 사용자가 생긴 뒤
+유료로 바꾼다.** 서버 한도는 그대로 두고 화면에서 요금제를 숨겼다(`PRICING_VISIBLE = false`,
+`packages/shared/src/company.ts`). 앱 구독도 닫았다(`STORE_PURCHASES_ENABLED = false`,
+`packages/shared/src/store-purchase.ts`). 코드는 지우지 않았다 — 무엇을 숨겼고 다시 열 때 순서가
+어떤지는 [release/launch-status.md](./release/launch-status.md) 「2026-11-29 첫 출시는 요금제 없이」.
 
 ## 요금제 화면 구성 (2026-08-28 결정)
 
-가격표는 **무료 · 베이직 · 엔터프라이즈** 셋이다.
+위 결정으로 지금은 화면에 나오지 않는다. 다시 켰을 때의 구성이다. 가격표는
+**무료 · 베이직 · 엔터프라이즈** 셋이다.
 
 | 화면 | 서버 등급 | 비고 |
 |---|---|---|
@@ -260,7 +274,8 @@ BASIC 계정으로 프레임 저장 성공(200), jar 의 `PlanTier` enum 이 세
 | 엔터프라이즈 | (등급 아님) | 행사용, 견적 문의 |
 
 `PRO`(₩9,900)는 **가격표에서 내렸지만 등급은 살아 있다** — 쿠폰(`grantTier: PRO`)으로 받은
-사용자가 실제로 존재한다. 그래서 `toPlanId`·`PLAN_NAMES`(`packages/shared/src/plans.ts`)와
+사용자가 실제로 존재한다(쿠폰 화면은 2026-12-04 에 지웠다. 이미 받은 등급은 운영 데이터에 남는다).
+그래서 `toPlanId`·`PLAN_NAMES`(`packages/shared/src/plans.ts`)와
 `PLAN_FRAME_LIMITS`(`apps/web/constants/planLimits.ts` — 패키지가 다르다)는 계속 PRO 를
 안다. 여기서 PRO 를 지우면 그 사용자의 등급이 "모르는 값"이 되어 마이페이지가 **무료라고
 잘못 표시한다.**
@@ -314,12 +329,14 @@ BASIC 계정으로 프레임 저장 성공(200), jar 의 `PlanTier` enum 이 세
 |---|---|---|
 | 앱 구글 로그인 실기기 확인 | **사용자** | 구현은 됐다 — 셸이 구글 시작을 시스템 브라우저로 가로채고 코드를 WebView 에서 교환한다(`apps/mobile/lib/app-login.ts`). 웹은 브리지 판 4 이상에서만 버튼을 보인다. 실기기 왕복과 구글 콘솔 리디렉션 URI 는 아직 확인하지 못했다 |
 | Apple 로그인 실기기 확인 | **사용자** | 구현은 됐다 — 웹은 어디서나 「Apple로 로그인」, 앱은 셸 판 7부터 시스템 브라우저로 연다(구글과 같은 길). iPhone 앱은 구글을, 안드로이드 앱은 Apple 을 보이지 않는다. 운영 백엔드가 appleid.apple.com 으로 넘기는 것까지 확인했다(서비스 ID `com.harucut.web`). Apple 계정으로 끝까지 들어가는 왕복과 새 앱 빌드 위 동작은 아직 확인하지 못했다 |
-| 비회원 서버 합성 | **백엔드** | 합성·업로드가 전부 인증 경로 아래. 행사 참가자 판매 문구와 어긋난다 |
-| 서버 발신 알림 | **백엔드** | 기기 토큰 등록 엔드포인트 0건. 로컬 알림만 넣었다 |
-| 요금제 정책 | **백엔드** | 위 "요금제" 절 |
 | 네이티브 카메라 전환 | **결정** | ADR-0003 을 되돌리는 일 |
 
-⚠️ **백엔드 요청의 정본은 이 표가 아니다.** 여기 있는 것은 자주 묻는 넷뿐이고, 전체
-목록과 오늘 상태는 [`app-shell-backend-requests.md`](./app-shell-backend-requests.md) 맨
-아래 표가 쥔다(현재 §1~§7). 이 표에 개수를 적어 두면 그쪽이 늘 때 조용히 낡는다 —
-실제로 §4·§6·§7 이 빠진 채로 있었다.
+**백엔드에 걸린 것은 여기 적지 않는다.** 예전에는 이 표에 「비회원 서버 합성」「서버 발신 알림」
+「요금제 정책」 세 줄이 있었는데, 그쪽이 풀리는 동안 이 표만 그대로 남아 낡았다 — 지금은 참가자
+합성 경로(`apps/web/app/api/client/participant/**`)와 기기 토큰 등록(`apps/web/app/api/client/devices`,
+`apps/web/lib/pushDevices.ts`, 브리지 `push-token`)이 프론트에 들어와 있고, 요금제는 2026-11-29 에
+「첫 출시는 숨긴다」로 정해졌다(위 「요금제」 절). 실제 발송·실연동을 어디까지 확인했는지는 아래
+문서가 쥔다.
+
+- 백엔드 요청 전체 목록: [`app-shell-backend-requests.md`](./app-shell-backend-requests.md)
+- 출시·스토어에서 남은 확인: [`release/launch-status.md`](./release/launch-status.md)

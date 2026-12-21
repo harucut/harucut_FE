@@ -1,3 +1,10 @@
+> **상태: 보관. 실행 기준 아님.**
+>
+> 2026-09-06 의 화면을 찍어 본 검수 기록이고 2026-10-05 이후 갱신이 없다. 그 뒤 촬영 흐름 주소가
+> `/shoot` 에서 `/create` 로 옮겨졌고(2026-11-15) 행사·Studio 화면이 생겼다(그쪽은
+> [2026-11-02 검수](./design-audit-2026-11-02.md)). 「고치지 않고 남긴 것」은 그때의 목록이다 —
+> 인용하기 전에 지금 코드로 다시 본다.
+
 # 디자인 검수 — 2026-09-06
 
 웹 21개 라우트를 **앱 셸 조건으로 실제로 띄워 찍고** 잰 뒤, 소스와 대조해 고쳤다.
@@ -22,7 +29,7 @@
 안드로이드는 `edgeToEdgeEnabled=true`(prebuild `gradle.properties`)라 WebView 가 상태바 뒤까지 그리는데 크로미움 WebView 는 그 높이를
 env 에 주지 않고, iOS 는 react-native-webview 기본값 `contentInsetAdjustmentBehavior=never`(RNCWebViewImpl.m:189)라 스크롤뷰가 비키지 않는다.
 → **모든 화면의 상단(뒤로가기·제목·네비)이 상태바 아래로 들어갔다.** 셸이 `insets.top`(양쪽)·`insets.bottom`(안드로이드)을 비우게 고쳤다
-([mobile-shell.md](./mobile-shell.md) 표 「안전영역」). **실기기 확인은 아직이다** — iPhone 노치 기기와 Android 15(3버튼·제스처)에서 촬영 화면 뒤로가기와 홈 탭바를 본다.
+([mobile-shell.md](../mobile-shell.md) 표 「안전영역」). **실기기 확인은 아직이다** — iPhone 노치 기기와 Android 15(3버튼·제스처)에서 촬영 화면 뒤로가기와 홈 탭바를 본다.
 
 ## 소스로 확정한 것들 (고쳤다)
 
