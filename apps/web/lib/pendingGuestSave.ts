@@ -1,6 +1,7 @@
 "use client";
 
-import { openBlobDatabase, runBlobTransaction } from "@/lib/idbBlobStore";
+import { blobToDataUrl } from "@/lib/canvas/loaders";
+import { mutateBlobRecord, openBlobDatabase, runBlobTransaction } from "@/lib/idbBlobStore";
 
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { isFreshSavedAt } from "@/lib/pendingStorageTtl";
@@ -49,16 +50,6 @@ const STORE_NAME = "entry";
 const RECORD_KEY = "current";
 
 /**
- * 예전 localStorage 보관물. v1 은 완성본 PNG, v2 는 data URL 4장이다.
- *
- * 보관·삭제할 때 같이 걷어낸다. v2 는 **한 번 더 읽어 준다** — 이 변경이 배포되는 순간
- * 이미 보관물을 들고 로그인하러 간 사람이 있고, 그 사람의 인계를 우리 사정으로 버릴 이유가
- * 없다. 새로 쓰는 곳은 IndexedDB 하나뿐이다.
- */
-const LEGACY_KEY_V1 = "harucut:pending-guest-save:v1";
-const LEGACY_KEY_V2 = "harucut:pending-guest-save:v2";
-
-/**
  * 보관물의 유효 기간. 넘으면 없는 것으로 본다.
  *
  * 없으면 몇 주 전 사진이 오늘 기록으로 저장된다 — 사용자는 방금 찍은 것을 기대하는데
@@ -68,8 +59,7 @@ export const PENDING_GUEST_SAVE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type PendingGuestSave = {
   // 저장 1회마다 새로 만든다. 같은 시각과 메타로 저장된 다른 원본도 구분한다.
-  // 배포 전 IndexedDB 보관물은 읽을 때 부착하고, legacy 보관물에는 없을 수 있다.
-  recordId?: string;
+  recordId: string;
   /** 고른 순서 그대로의 원본 4장(data URL). 이 순서가 곧 슬롯 순서다. */
   sources: string[];
   frameId: FrameId;
@@ -83,8 +73,7 @@ export type PendingGuestSave = {
    * 서버 합성이 색 없이 나가고, 서버는 **프레임에 저장된 배경**으로 그린다 —
    * 방금 내려받아 본 그림과 기록에 남는 그림의 배경색이 갈린다.
    *
-   * 선택 필드다. 이 필드가 없던 시절의 보관물은 `undefined` 로 읽히고, 그때는
-   * 색을 안 보내던 예전 동작 그대로 간다.
+   * 선택 필드다. 색 없이 보관하면 `undefined` 로 읽히고, 그때는 색을 안 보낸다.
    */
   backgroundColor?: string;
   /**
@@ -100,8 +89,7 @@ export type PendingGuestSave = {
    * 하므로 다른 네컷에 새는 일이 없다 — 인계가 끝나면 보관물째 지워지고, 새로 찍은 네컷은
    * `setPendingGuestSave` 가 보관물을 통째로 갈아 끼운다.
    *
-   * 배경색과 같은 선택 필드다. 이 필드가 없던 시절의 보관물은 `undefined` 로 읽히고,
-   * 그때 처음 인계하며 키를 심는다.
+   * 배경색과 같은 선택 필드다. 새 보관물은 키 없이 시작하고, 처음 인계하며 키를 심는다.
    */
   composeIdempotencyKey?: string;
   savedAt: number;
@@ -119,13 +107,6 @@ const MAX_IDEMPOTENCY_KEY_LENGTH = 64;
 /** `data:<mime>[;base64],` 머리. 그룹 1 이 MIME, 그룹 2 가 base64 여부다. */
 const DATA_URL_PATTERN = /^data:([^;,]*)(;base64)?,/;
 
-/**
- * 열기가 영영 안 끝날 때 끊는 시간.
- *
- * 사파리·사생활 보호 모드에서 `open` 이 성공도 실패도 하지 않고 멎는 사례가 있다. 그러면
- * 호출부의 `await` 가 영원히 걸려 "로그인하고 저장하기" 버튼이 돌기만 한다 — 조용한 실패
- * 중에서도 제일 나쁜 쪽이라, 못 쓰는 것으로 보고 닫는다.
- */
 function openDatabase() {
   return openBlobDatabase(DB_NAME, STORE_NAME);
 }
@@ -180,22 +161,6 @@ async function sourceToBlob(src: string): Promise<Blob> {
   return new Blob([bytes], { type });
 }
 
-/** Blob 을 다시 data URL 로. 합성 경로가 문자열 src 를 받으므로 꺼낼 때 되돌린다. */
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        reject(new Error("blob read failed"));
-        return;
-      }
-      resolve(reader.result);
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("blob read failed"));
-    reader.readAsDataURL(blob);
-  });
-}
-
 /**
  * 원본을 뺀 나머지 필드를 검사하고 선택 필드를 정리한다. 못 쓰는 보관물이면 null.
  *
@@ -229,12 +194,10 @@ function normalizeMeta(
       ? parsed.composeIdempotencyKey
       : undefined;
 
-  const recordId =
-    typeof parsed.recordId === "string" && parsed.recordId.length > 0
-      ? parsed.recordId
-      : undefined;
+  // 식별자는 보관할 때 늘 붙는다(`setPendingGuestSave`). 없으면 지문을 댈 수 없는 한 벌이다.
+  if (typeof parsed.recordId !== "string" || parsed.recordId.length === 0) return null;
 
-  return { ...parsed, recordId, backgroundColor, composeIdempotencyKey };
+  return { ...parsed, backgroundColor, composeIdempotencyKey };
 }
 
 /** 원본 4장이 온전할 때만 쓸모가 있다. 한 장이라도 비면 합성이 안 된다. */
@@ -245,39 +208,7 @@ function hasFourSources(sources: unknown, isValid: (src: unknown) => boolean) {
 }
 
 /**
- * 아직 IndexedDB 로 옮기지 못한 예전 보관물. 없으면 null.
- *
- * **있는데 못 쓰는 것은 읽는 김에 걷어낸다** — 기한이 지났거나, JSON 이 깨졌거나, 모양이
- * 어긋났거나, 모르는 프레임이면 다시 읽어도 결론이 같다. 새로 쓰는 곳은 IndexedDB 하나뿐이라
- * 여기서 안 지우면 그 한 벌이 localStorage 에 영영 남는다(예전 구현은 지웠다).
- */
-function readLegacyEntry(now: number): PendingGuestSave | null {
-  try {
-    const raw = window.localStorage.getItem(LEGACY_KEY_V2);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw) as PendingGuestSave;
-    const meta = hasFourSources(
-      parsed?.sources,
-      (src) => typeof src === "string" && !!src,
-    )
-      ? normalizeMeta(parsed, now)
-      : null;
-    if (!meta) {
-      clearLegacyEntries();
-      return null;
-    }
-    return { ...meta, sources: parsed.sources };
-  } catch {
-    // JSON 이 깨진 경우가 여기로 온다. 저장소를 아예 못 읽는 자리라면 지우기도 조용히 끝난다.
-    clearLegacyEntries();
-    return null;
-  }
-}
-
-/**
  * 보관한다. 못 담으면 false — 호출부가 "먼저 내려받으라"고 안내한다.
- * 예전 localStorage 보관물(v1 완성본·v2 data URL)이 남아 있으면 같이 걷어낸다.
  *
  * 쓰기가 실제로 남았는지 되읽어 확인한다. "요청이 성공했다"와 "디스크에 남았다"는 다르고,
  * 그 차이를 무시하면 "로그인하면 기록에 저장된다"고 약속해 놓고 아무것도 남지 않는다.
@@ -291,7 +222,6 @@ export async function setPendingGuestSave(
 ): Promise<boolean> {
   if (typeof window === "undefined") return false;
   try {
-    clearLegacyEntries();
     return await writeRecord({ ...entry, recordId: newIdempotencyKey(), savedAt: now });
   } catch {
     return false;
@@ -324,20 +254,8 @@ async function writeRecord(entry: PendingGuestSave): Promise<boolean> {
  * 자리다 — 저장소를 못 연 것을 「이미 없다」로 읽으면, 확인한 적 없는 새 한 벌을 그대로
  * 지운다. 원본 4장은 거기에만 있어서 되돌릴 수 없다.
  */
-export type PendingGuestSaveRead =
-  | {
-      status: "found";
-      entry: PendingGuestSave;
-      /**
-       * 이 답이 **IndexedDB 를 실제로 열어 확인한** 결과인가.
-       *
-       * false 면 저장소를 못 연 채 예전 localStorage 한 벌만 읽은 것이다. 인계에는 그대로
-       * 쓴다 — 그 한 벌이 사용자에게 남은 마지막 인계일 수 있다. 다만 IndexedDB 에 무엇이
-       * 있는지는 **확인한 적이 없다.** 「지워도 되는가」에 이 답을 쓰면 못 연 사이 다른 탭이
-       * 갈아 끼운 한 벌을 확인 없이 지운다. 그 질문은 `clearPendingGuestSaveIfUnchanged` 가 대신 판단한다.
-       */
-      opened: boolean;
-    }
+type PendingGuestSaveRead =
+  | { status: "found"; entry: PendingGuestSave }
   /** 확실히 없다 — 기한이 지났거나 애초에 없었다. */
   | { status: "empty" }
   /** 있는지 없는지 **알 수 없다** — 저장소를 못 열었거나 읽다 깨졌다. */
@@ -358,59 +276,23 @@ export type PendingGuestSaveRead =
  * 서버 렌더 중(`window` 없음)은 저장소 자체가 없는 환경이라 `unreadable` 이다 —
  * 「없다」로 답하면 그 판단으로 무언가를 지우게 된다.
  *
- * **이 답을 삭제 근거로 쓰지 않는다.** 저장소를 못 열어도 예전 localStorage 한 벌을 읽어
- * `found` 로 답하기 때문이다(`opened: false`). 지워도 되는지는 `clearPendingGuestSaveIfUnchanged`
- * 에 묻는다.
+ * **이 답을 삭제 근거로 쓰지 않는다.** 읽은 뒤 다른 탭이 갈아 끼웠을 수 있다. 지워도 되는지는
+ * `clearPendingGuestSaveIfUnchanged` 에 묻는다.
  */
 export async function readPendingGuestSave(
   now: number = Date.now(),
 ): Promise<PendingGuestSaveRead> {
   if (typeof window === "undefined") return { status: "unreadable" };
   try {
-    let read = await withStore<StoredRecord | undefined>(
+    const read = await withStore<StoredRecord | undefined>(
       "readonly",
       (store) => store.get(RECORD_KEY),
     );
-    if (read.opened && read.value) {
-      const meta = normalizeMeta(read.value, now);
-      if (meta && !meta.recordId && hasFourSources(read.value.sources, isUsableBlob)) {
-        // 기존 보관물도 원본 변환 전에 식별자를 확보한다. 읽기와 부착을 나누면 두 탭이
-        // 서로 다른 ID를 받거나 새 보관물에 옛 ID를 덮으므로, 현재 한 벌을 다시 읽고 쓴다.
-        read = await withStore<StoredRecord | undefined>("readwrite", (store) => {
-          const request = store.get(RECORD_KEY) as IDBRequest<StoredRecord | undefined>;
-          request.onsuccess = () => {
-            const record = request.result;
-            if (!record) return;
-            const currentMeta = normalizeMeta(record, now);
-            if (
-              !currentMeta ||
-              currentMeta.recordId ||
-              !hasFourSources(record.sources, isUsableBlob)
-            ) return;
-            record.recordId = newIdempotencyKey();
-            store.put(record, RECORD_KEY);
-          };
-          return request;
-        });
-        // ID를 확정하지 못한 스냅샷을 폐기나 저장의 근거로 넘기지 않는다.
-        if (!read.opened) return { status: "unreadable" };
-      }
-    }
-
-    // IndexedDB 에 없으면 아직 못 옮긴 예전 보관물을 본다.
-    //
-    // **저장소를 못 연 자리에서도 본다.** 그 한 벌은 localStorage 에 있어서 IndexedDB 와
-    // 상관없이 읽히고, 여기서 곧바로 손을 떼면 읽을 수 있는 인계를 버리는 것이 된다.
-    if (!read.opened || !read.value) {
-      const legacy = readLegacyEntry(now);
-      // `opened` 를 그대로 실어 보낸다. 못 연 채 읽은 한 벌은 인계에는 쓰지만 삭제 근거로는
-      // 못 쓴다 — 그 구분을 여기서 잃으면 호출부가 되찾을 방법이 없다.
-      if (legacy) return { status: "found", entry: legacy, opened: read.opened };
-      // **여기가 갈리는 자리다.** 열려서 「비었다」를 본 것만 `empty` 다. 못 연 것은
-      // 있는지 없는지 확인한 적이 없으므로 `unreadable` — 조건부 삭제가 이 답을 보고
-      // 손을 떼야, 다른 탭이 방금 갈아 끼운 한 벌이 살아남는다.
-      return read.opened ? { status: "empty" } : { status: "unreadable" };
-    }
+    // **여기가 갈리는 자리다.** 열려서 「비었다」를 본 것만 `empty` 다. 못 연 것은
+    // 있는지 없는지 확인한 적이 없으므로 `unreadable` — 조건부 삭제가 이 답을 보고
+    // 손을 떼야, 다른 탭이 방금 갈아 끼운 한 벌이 살아남는다.
+    if (!read.opened) return { status: "unreadable" };
+    if (!read.value) return { status: "empty" };
 
     const record = read.value;
     const meta = normalizeMeta(record, now);
@@ -447,12 +329,7 @@ export async function readPendingGuestSave(
       return { status: "unreadable", reason: "sources", meta };
     }
 
-    return {
-      status: "found",
-      entry: { ...meta, sources },
-      // 여기까지 왔다는 것은 저장소를 열고 그 자리를 직접 본 것이다.
-      opened: true,
-    };
+    return { status: "found", entry: { ...meta, sources } };
   } catch {
     /*
       **아무것도 지우지 않는다.**
@@ -472,37 +349,23 @@ export async function readPendingGuestSave(
 /**
  * **「지워도 되는가」의 판단을 이 파일이 맡는다.** 호출부는 지문만 준다.
  *
- * 인계를 꺼내는 읽기(`readPendingGuestSave`)는 저장소를 못 열어도 예전 localStorage 한 벌을
- * 읽어 `found`(`opened: false`)로 답한다 — 읽을 수 있는 인계를 우리 사정으로 버리지 않기
- * 위해서다. 그런데 그 답을 **삭제 허가**로 그대로 쓰면 IndexedDB 를 한 번도 못 읽은 자리에서
- * 삭제가 진행돼, 그 사이 다른 탭이 갈아 끼운 — 확인한 적 없는 — 한 벌이 사라진다.
- * 원본 4장은 거기에만 있다.
+ * 인계를 꺼내는 읽기(`readPendingGuestSave`)의 답을 **삭제 허가**로 그대로 쓰면, 읽은 뒤
+ * 다른 탭이 갈아 끼운 — 확인한 적 없는 — 한 벌이 사라진다. 원본 4장은 거기에만 있다.
  *
- * 한때 이 판단을 「삭제 전용 읽기」로 갈라 두고 못 연 것을 전부 `unreadable` 로 접었는데,
- * 그러면 반대쪽이 깨졌다 — IndexedDB 를 영영 못 여는 자리(사생활 보호 모드)에서 사용자가
- * 「버리기」를 골라도 예전 한 벌이 남아 다음 화면 이동에서 같은 확인이 다시 뜨고, 계정
- * 저장에 성공한 뒤에도 남아 다시 「저장하기」를 고르면 같은 네컷이 서버에 한 벌 더 생겼다.
+ * 갈래가 둘이다.
  *
- * 그래서 접지 않고 **지울 것만 정확히 지운다.** 갈래가 셋이다.
+ * ① **열어서 확인한 한 벌** — 지문이 맞으면 지운다. 레코드가 없으면 이미 없는 것이라
+ * 성공으로 답한다(멱등하다). 한때 이것을 「모르겠다」와 뭉쳐, 다른 탭이 먼저 지운 뒤의 두 번째
+ * 탭이 "보관물이 다른 네컷으로 바뀌어 그대로 뒀어요"라는 사실과 다른 안내를 받았다.
  *
- * ① **열어서 확인한 한 벌** — 지문이 맞으면 통째로 지운다(IndexedDB + 예전 localStorage).
+ * ② **저장소를 못 열었다** — 손을 뗀다.
  *
- * ② **못 연 채 읽은 예전 localStorage 한 벌** — 지문이 맞으면 **그 키만** 지운다.
- * IndexedDB 레코드는 건드리지 않는다. 한 번도 못 읽은 것이라 안에 무엇이 들었는지 모르고,
- * 다른 탭이 방금 찍어 둔 원본 4장일 수 있다.
- *
- * ③ **아무것도 못 읽었다** — 손을 뗀다.
- *
- * **IndexedDB 쪽은 원자적이다.** 대조와 삭제가 한 `readwrite` 트랜잭션 안에서 돌아
+ * **대조와 삭제는 원자적이다.** 한 `readwrite` 트랜잭션 안에서 돌아
  * (`deleteRecordIfMatches`) 그 사이에 다른 탭의 쓰기가 끼어들지 못한다. 나눠서 하던 때는
  * 읽기가 Blob 넷을 data URL 로 되돌리는 동안 창이 열려 있었고, 그 사이 다른 탭이 저장한
  * 새 한 벌을 지웠다.
- *
- * **예전 localStorage 한 벌은 그렇지 않다.** 거기에는 트랜잭션이 없다 — 읽고 지우는 두 줄
- * 사이가 열려 있고, 그것이 이 함수에 남은 유일한 창이다
- * (lib/pendingTermsConsent.ts 의 `clearPendingTermsConsentIfUnchanged` 와 같은 한계).
  */
-export type PendingGuestSaveClearResult =
+type PendingGuestSaveClearResult =
   /** 확인한 그 한 벌을 지웠다(또는 이미 없었다). */
   | "cleared"
   /** 다른 한 벌로 갈아 끼워져 있었다 — 아무것도 지우지 않았다. */
@@ -528,46 +391,28 @@ function deleteRecordIfMatches(
   isSame: (entry: PendingGuestSaveMeta) => boolean,
   now: number,
 ): Promise<"cleared" | "changed" | "absent"> {
-  return new Promise((resolve, reject) => {
-    let outcome: "cleared" | "changed" | "absent" = "absent";
-    let transaction: IDBTransaction;
+  return mutateBlobRecord<StoredRecord, "cleared" | "changed" | "absent">(
+    db,
+    STORE_NAME,
+    RECORD_KEY,
+    "absent",
+    (record, store) => {
+      if (!record) return "absent";
 
-    try {
-      transaction = db.transaction(STORE_NAME, "readwrite");
-      const store = transaction.objectStore(STORE_NAME);
-      const read = store.get(RECORD_KEY);
+      /*
+        **못 쓰는 레코드는 지문을 볼 것도 없이 걷는다** — 읽기 경로도 그것을 그 자리에서
+        지운다. 「못 쓴다」의 뜻은 읽기 경로와 **같아야 한다**: 기한이 지났거나 프레임을
+        모르는 것뿐 아니라 원본이 네 장이 아닌 것도 그렇다. 한쪽만 알면 읽기는 「없다」로
+        답하는데 삭제는 「바뀌었다」로 손을 떼, 못 쓰는 한 벌이 영영 남는다.
+      */
+      const meta = normalizeMeta(record, now);
+      const usable = meta && hasFourSources(record.sources, isUsableBlob);
+      if (usable && !isSame(meta)) return "changed";
 
-      read.onsuccess = () => {
-        const record = read.result as StoredRecord | undefined;
-        if (!record) return;
-
-        /*
-          **못 쓰는 레코드는 지문을 볼 것도 없이 걷는다** — 읽기 경로도 그것을 그 자리에서
-          지운다. 「못 쓴다」의 뜻은 읽기 경로와 **같아야 한다**: 기한이 지났거나 프레임을
-          모르는 것뿐 아니라 원본이 네 장이 아닌 것도 그렇다. 한쪽만 알면 읽기는 「없다」로
-          답하는데 삭제는 「바뀌었다」로 손을 떼, 못 쓰는 한 벌이 영영 남는다.
-        */
-        const meta = normalizeMeta(record, now);
-        const usable = meta && hasFourSources(record.sources, isUsableBlob);
-        if (usable && !isSame(meta)) {
-          outcome = "changed";
-          return;
-        }
-
-        outcome = "cleared";
-        store.delete(RECORD_KEY);
-      };
-    } catch (error) {
-      reject(error);
-      return;
-    }
-
-    transaction.oncomplete = () => resolve(outcome);
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error("indexeddb transaction aborted"));
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error("indexeddb transaction failed"));
-  });
+      store.delete(RECORD_KEY);
+      return "cleared";
+    },
+  );
 }
 
 /**
@@ -606,53 +451,35 @@ function attachComposeKeyIfAbsent(
   key: string,
   now: number,
 ): Promise<ComposeKeyAttach> {
-  return new Promise((resolve, reject) => {
-    let outcome: ComposeKeyAttach = { status: "absent" };
-    let transaction: IDBTransaction;
+  return mutateBlobRecord<StoredRecord, ComposeKeyAttach>(
+    db,
+    STORE_NAME,
+    RECORD_KEY,
+    { status: "absent" },
+    (record, store) => {
+      if (!record) return { status: "absent" };
 
-    try {
-      transaction = db.transaction(STORE_NAME, "readwrite");
-      const store = transaction.objectStore(STORE_NAME);
-      const read = store.get(RECORD_KEY);
+      const meta = normalizeMeta(record, now);
+      // 못 쓰는 한 벌에는 키를 붙이지 않는다 — 읽기 경로가 그것을 걷어 간다.
+      if (!meta || !hasFourSources(record.sources, isUsableBlob)) return { status: "absent" };
 
-      read.onsuccess = () => {
-        const record = read.result as StoredRecord | undefined;
-        if (!record) return;
+      const existing = meta.composeIdempotencyKey;
+      // **먼저 붙은 키가 임자다.** 늦게 온 쪽이 덮으면 두 탭이 서로 다른 키로 접수한다.
+      if (existing) return { status: "attached", record, meta, key: existing };
 
-        const meta = normalizeMeta(record, now);
-        // 못 쓰는 한 벌에는 키를 붙이지 않는다 — 읽기 경로가 그것을 걷어 간다.
-        if (!meta || !hasFourSources(record.sources, isUsableBlob)) return;
-
-        const existing = meta.composeIdempotencyKey;
-        if (existing) {
-          // **먼저 붙은 키가 임자다.** 늦게 온 쪽이 덮으면 두 탭이 서로 다른 키로 접수한다.
-          outcome = { status: "attached", record, meta, key: existing };
-          return;
-        }
-
-        const keyed = {
-          ...record,
-          composeIdempotencyKey: key,
-        } satisfies StoredRecord;
-        outcome = {
-          status: "attached",
-          record: keyed,
-          meta: { ...meta, composeIdempotencyKey: key },
-          key,
-        };
-        store.put(keyed, RECORD_KEY);
+      const keyed = {
+        ...record,
+        composeIdempotencyKey: key,
+      } satisfies StoredRecord;
+      store.put(keyed, RECORD_KEY);
+      return {
+        status: "attached",
+        record: keyed,
+        meta: { ...meta, composeIdempotencyKey: key },
+        key,
       };
-    } catch (error) {
-      reject(error);
-      return;
-    }
-
-    transaction.oncomplete = () => resolve(outcome);
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error("indexeddb transaction aborted"));
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error("indexeddb transaction failed"));
-  });
+    },
+  );
 }
 
 /**
@@ -666,22 +493,12 @@ export async function dropPendingGuestSaveComposeKey(key: string): Promise<boole
   const db = await openDatabase();
   if (!db) return false;
   try {
-    return await new Promise<boolean>((resolve, reject) => {
-      let dropped = false;
-      const transaction = db.transaction(STORE_NAME, "readwrite");
-      const store = transaction.objectStore(STORE_NAME);
-      const read = store.get(RECORD_KEY);
-      read.onsuccess = () => {
-        const record = read.result as StoredRecord | undefined;
-        if (!record || record.composeIdempotencyKey !== key) return;
-        const { composeIdempotencyKey: _dropped, ...rest } = record;
-        void _dropped;
-        store.put(rest, RECORD_KEY);
-        dropped = true;
-      };
-      transaction.oncomplete = () => resolve(dropped);
-      transaction.onabort = () => reject(transaction.error ?? new Error("indexeddb transaction aborted"));
-      transaction.onerror = () => reject(transaction.error ?? new Error("indexeddb transaction failed"));
+    return await mutateBlobRecord<StoredRecord, boolean>(db, STORE_NAME, RECORD_KEY, false, (record, store) => {
+      if (!record || record.composeIdempotencyKey !== key) return false;
+      const { composeIdempotencyKey: _dropped, ...rest } = record;
+      void _dropped;
+      store.put(rest, RECORD_KEY);
+      return true;
     });
   } catch {
     return false;
@@ -696,50 +513,19 @@ export async function clearPendingGuestSaveIfUnchanged(
 ): Promise<PendingGuestSaveClearResult> {
   if (typeof window === "undefined") return "unreadable";
 
-  /**
-   * 예전 localStorage 한 벌을 본다.
-   *
-   * `whenMissing` 을 부르는 쪽이 정한다 — **그쪽도 없을 때의 뜻이 자리마다 다르기**
-   * 때문이다. 저장소를 못 연 자리에서는 「모르겠다」이고(IndexedDB 에 무엇이 들었는지 못
-   * 봤다), 열어서 레코드가 없는 것을 확인한 자리에서는 「이미 없다」다 — 그것은 사용자가
-   * 원한 상태이므로 삭제 성공으로 답해야 한다. 한때 둘을 `unreadable` 하나로 뭉쳐,
-   * 다른 탭이 먼저 지운 뒤의 두 번째 탭이 "보관물이 다른 네컷으로 바뀌어 그대로 뒀어요"
-   * 라는 사실과 다른 안내를 받았다.
-   */
-  const clearLegacyIfUnchanged = (
-    whenMissing: PendingGuestSaveClearResult,
-  ): PendingGuestSaveClearResult => {
-    const legacy = readLegacyEntry(now);
-    if (!legacy) return whenMissing;
-    if (!isSame(legacy)) return "changed";
-    clearLegacyEntries();
-    return "cleared";
-  };
-
   const db = await openDatabase();
-  if (!db) return clearLegacyIfUnchanged("unreadable");
+  if (!db) return "unreadable";
 
   try {
     const outcome = await deleteRecordIfMatches(db, isSame, now);
-    // 레코드가 없으면 예전 보관물이 이번 인계였을 수 있다. 그쪽도 없으면 **이미 없는**
-    // 것이 확인된 셈이라 성공으로 끝낸다(멱등하다).
-    if (outcome === "absent") return clearLegacyIfUnchanged("cleared");
-    // 지웠으면 예전 키도 같이 걷는다(setPendingGuestSave 와 같은 규칙).
-    if (outcome === "cleared") clearLegacyEntries();
-    return outcome;
+    // 레코드가 없으면 **이미 없는** 것이 확인된 셈이라 성공으로 끝낸다(멱등하다).
+    return outcome === "absent" ? "cleared" : outcome;
   } catch {
     // 읽다 깨졌다. 아무것도 지우지 않는다 — 읽기 경로와 같은 판단이다.
     return "unreadable";
   } finally {
     db.close();
   }
-}
-
-export async function getPendingGuestSave(
-  now: number = Date.now(),
-): Promise<PendingGuestSave | null> {
-  const read = await readPendingGuestSave(now);
-  return read.status === "found" ? read.entry : null;
 }
 
 function isUsableBlob(source: unknown) {
@@ -822,8 +608,7 @@ export async function ensurePendingGuestSaveComposeKey(
       // 트랜잭션 중단은 예외로 온다. 못 남은 것은 위와 같으므로 한 갈래로 모은다.
       return unpersisted();
     }
-    // IndexedDB 에 쓸 수 있는 레코드가 없다 — 예전 localStorage 한 벌이었다. 거기에는
-    // 트랜잭션이 없어 키를 안전하게 못 남긴다.
+    // 쓸 수 있는 레코드가 없다 — 위에서 읽은 뒤 그 사이에 사라졌다. 붙일 자리가 없다.
     if (settled.status === "absent") return unpersisted();
 
     /*
@@ -855,12 +640,11 @@ export async function ensurePendingGuestSaveComposeKey(
 
 export async function clearPendingGuestSave(): Promise<void> {
   if (typeof window === "undefined") return;
-  clearLegacyEntries();
   await clearStoredRecord();
 }
 
 /**
- * IndexedDB 의 한 벌만 지운다. 예전 localStorage 보관물은 건드리지 않는다.
+ * 보관물 한 벌을 지운다.
  *
  * 지우기 쪽은 `opened` 를 보지 않는다 — 못 열었든 트랜잭션이 중단됐든 결과는 「못 지웠다」
  * 하나이고, 이 함수의 호출부(`clearPendingGuestSave`)는 애초에 성공 여부를 묻지 않는다.
@@ -874,12 +658,5 @@ export async function clearPendingGuestSave(): Promise<void> {
 async function clearStoredRecord(): Promise<void> {
   try {
     await withStore("readwrite", (store) => store.delete(RECORD_KEY));
-  } catch {}
-}
-
-function clearLegacyEntries(): void {
-  try {
-    window.localStorage.removeItem(LEGACY_KEY_V1);
-    window.localStorage.removeItem(LEGACY_KEY_V2);
   } catch {}
 }

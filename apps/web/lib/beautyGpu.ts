@@ -16,15 +16,8 @@
  */
 
 import { detectFaces, drawSkinMask, type FaceLandmarks } from "@/lib/faceSkinMask";
+import { createFullscreenProgram } from "@/lib/canvas/glQuad";
 import { isSoftwareGl } from "@/lib/softwareGl";
-
-const VERTEX = `#version 300 es
-out vec2 uv;
-void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  uv = p;
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
 
 /*
   1 차: 피부 평균(텍스처 좌표 그대로 — 0행 = 그림 맨 위). 마스크 밖은 원본.
@@ -162,25 +155,6 @@ export type BeautyRenderer = {
   dispose: () => void;
 };
 
-function compileProgram(gl: WebGL2RenderingContext, fragment: string) {
-  const shaders = [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, fragment],
-  ].map(([type, source]) => {
-    const shader = gl.createShader(type as number);
-    if (!shader) return null;
-    gl.shaderSource(shader, source as string);
-    gl.compileShader(shader);
-    return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-  });
-  const program = gl.createProgram();
-  if (!program || shaders.some((shader) => !shader)) return null;
-  shaders.forEach((shader) => gl.attachShader(program, shader!));
-  gl.linkProgram(program);
-  shaders.forEach((shader) => gl.deleteShader(shader));
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
-}
-
 function makeTexture(gl: WebGL2RenderingContext) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -209,8 +183,8 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       return null;
     }
-    const meanProgram = compileProgram(gl, MEAN);
-    const finalProgram = compileProgram(gl, FINAL);
+    const meanProgram = createFullscreenProgram(gl, MEAN);
+    const finalProgram = createFullscreenProgram(gl, FINAL);
     if (!meanProgram || !finalProgram) return null;
     gl.bindVertexArray(gl.createVertexArray());
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);

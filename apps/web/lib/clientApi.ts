@@ -5,6 +5,7 @@ import {
   CLIENT_REISSUE_UNAVAILABLE_CODE,
 } from "@harucut/shared";
 import { readUserStatus } from "@/lib/authUserStatus";
+import { DEFAULT_REQUEST_DEADLINE_MS, withRequestDeadline } from "@/lib/requestDeadline";
 
 type ApiEnvelopeLike = {
   code?: string;
@@ -196,20 +197,19 @@ async function checkDeletionRequested() {
  * `lib/userMediaApi.ts` 의 `DELETE_DEADLINE_MS`, `lib/themeEditorStore.ts` 의
  * `ASSET_QUEUE_WAIT_LIMIT_MS` 가 둘 다 30초다. 셋이 갈라지면 근거가 사라지니 함께 본다.
  */
-const REISSUE_DEADLINE_MS = 30_000;
+const REISSUE_DEADLINE_MS = DEFAULT_REQUEST_DEADLINE_MS;
 
 // 쿠키 기반 액세스 토큰 재발급. 자체 401 재시도는 하지 않는다(exempt).
 async function requestReissue(): Promise<ReissueResult> {
-  const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), REISSUE_DEADLINE_MS);
-
   try {
-    const res = await fetch("/api/client/reissue", {
-      method: "POST",
-      credentials: "include",
-      cache: "no-store",
-      signal: controller.signal,
-    });
+    const res = await withRequestDeadline(REISSUE_DEADLINE_MS, (signal) =>
+      fetch("/api/client/reissue", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        signal,
+      }),
+    );
     if (res.ok) return "ok";
     // 400 은 refresh 쿠키 자체가 없을 때다(GEN-004, 서버가 필수 쿠키 누락으로 본다).
     // 일시 장애로 읽으면 쿠키가 다 사라진 사람에게 「잠시 후 다시」만 끝없이 보인다.
@@ -218,8 +218,6 @@ async function requestReissue(): Promise<ReissueResult> {
     // 상한에 걸린 것도, 회선이 끊긴 것도 여기다. 둘 다 「재발급 못 했다」로 접는다 —
     // 세션이 끊겼다고 단정하지 않는다(그 판정은 서버가 400·401·403 으로 준 때뿐이다).
     return "unavailable";
-  } finally {
-    clearTimeout(deadline);
   }
 }
 

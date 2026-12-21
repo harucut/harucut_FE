@@ -25,7 +25,7 @@ declare global {
   }
 }
 
-export function kakaoJsKey(): string | null {
+function kakaoJsKey(): string | null {
   return process.env.NEXT_PUBLIC_KAKAO_JS_KEY?.trim() || null;
 }
 

@@ -1,8 +1,20 @@
-import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import type {
+  ApiEnvelope,
+  EntitlementScope,
+  EventStatus,
+  FrameVersionState,
+  PublishedFrameVersion,
+  RemoteFrameType,
+  WorkspaceKind,
+  WorkspaceType,
+} from "@/lib/api-types";
+import { apiData, apiList } from "@/lib/apiEnvelope";
 import { clientApi } from "@/lib/clientApi";
 import type { AuditLogPage } from "@/components/audit/AuditLogList";
+import type { InquiryRequest } from "@/lib/inquiryApi";
 import type { EntitlementFeature } from "@/lib/studio/usageApi";
+
+export type { EntitlementScope, WorkspaceKind } from "@/lib/api-types";
 
 /**
  * 하루컷 플랫폼 CMS(ADR-0008 §6-1, R5 10절). 문의 → 계약 → 이용권으로 잇는 운영 도구다.
@@ -15,7 +27,7 @@ export type Inquiry = {
   contactName: string;
   email: string;
   phone?: string | null;
-  organizerType: "PERSONAL" | "BUSINESS";
+  organizerType: InquiryRequest["organizerType"];
   /** 서버가 이어 붙인 문자열(예: "BYOD,BOOTH"). */
   channels: string;
   expectedDate?: string | null;
@@ -35,11 +47,10 @@ export type EntitlementTerms = {
 };
 
 export type ContractStatus = "DRAFT" | "ACTIVE" | "ENDED" | "CANCELLED";
-export type EntitlementScope = "WORKSPACE" | "EVENT";
 
 export type PaymentEvidence = { kind: "PORTONE" | "BANK_TRANSFER" | "OTHER"; reference: string };
 
-export type ContractRequest = {
+type ContractRequest = {
   workspaceId: string;
   contractorName: string;
   scope: EntitlementScope;
@@ -66,9 +77,9 @@ export type Contract = ContractRequest & {
 export type AdminWorkspaceItem = {
   workspaceId: string;
   name: string;
-  type: "PERSONAL" | "ORGANIZATION";
+  type: WorkspaceType;
   /** 업체(ENTERPRISE) 공간이면 멤버가 사진을 받지 않는다. 개인 공간은 늘 HOST. 옛 서버면 키가 없다. */
-  kind?: "HOST" | "ENTERPRISE";
+  kind?: WorkspaceKind;
   ownerEmails: string[];
   createdAt: string;
 };
@@ -77,7 +88,7 @@ export type AdminEventItem = {
   eventId: string;
   slug: string;
   name: string;
-  status: "DRAFT" | "LIVE" | "CAPTURE_CLOSED" | "ARCHIVED";
+  status: EventStatus;
   workspaceId: string;
   workspaceName: string;
   createdAt: string;
@@ -109,7 +120,7 @@ export type Entitlement = {
   allocatedQuota?: number | null;
 };
 
-export type ManualGrantRequest = {
+type ManualGrantRequest = {
   workspaceId: string;
   /** 있으면 행사 범위. */
   eventId?: string;
@@ -123,26 +134,22 @@ export type EntitlementImpact = { liveEvents: string[]; openReservations: number
 
 
 export async function listInquiries(): Promise<Inquiry[]> {
-  const res = await clientApi.get<ApiEnvelope<Inquiry[]>>(`/api/client/admin/inquiries`);
-  return res.data.data ?? [];
+  return apiList<Inquiry>(clientApi.get(`/api/client/admin/inquiries`));
 }
 
 export async function updateInquiry(
   inquiryId: string,
   patch: { status?: InquiryStatus; assigneeNote?: string },
 ): Promise<Inquiry> {
-  const res = await clientApi.patch<ApiEnvelope<Inquiry>>(`/api/client/admin/inquiries/${encodeURIComponent(inquiryId)}`, patch);
-  return requireData(res.data, "문의");
+  return apiData<Inquiry>("문의", clientApi.patch(`/api/client/admin/inquiries/${encodeURIComponent(inquiryId)}`, patch));
 }
 
 export async function listContracts(): Promise<Contract[]> {
-  const res = await clientApi.get<ApiEnvelope<Contract[]>>(`/api/client/admin/contracts`);
-  return res.data.data ?? [];
+  return apiList<Contract>(clientApi.get(`/api/client/admin/contracts`));
 }
 
 export async function createContract(contract: ContractRequest): Promise<Contract> {
-  const res = await clientApi.post<ApiEnvelope<Contract>>(`/api/client/admin/contracts`, contract);
-  return requireData(res.data, "계약");
+  return apiData<Contract>("계약", clientApi.post(`/api/client/admin/contracts`, contract));
 }
 
 /** DRAFT→ACTIVE(이용권 생성)·CANCELLED, ACTIVE→ENDED·CANCELLED. 나머지는 409 ENT-003. */
@@ -151,12 +158,11 @@ export async function changeContractStatus(
   status: ContractStatus,
   signal?: AbortSignal,
 ): Promise<Contract> {
-  const res = await clientApi.patch<ApiEnvelope<Contract>>(
+  return apiData<Contract>("계약", clientApi.patch(
     `/api/client/admin/contracts/${encodeURIComponent(contractId)}`,
     { status },
     { signal },
-  );
-  return requireData(res.data, "계약");
+  ));
 }
 
 /**
@@ -164,65 +170,55 @@ export async function changeContractStatus(
  * 맞으면 paymentVerifiedAt 이 채워진 계약. 근거 없음·연동 꺼짐·불일치는 400 GEN-002. 실연동 미확인.
  */
 export async function verifyContractPayment(contractId: string, signal?: AbortSignal): Promise<Contract> {
-  const res = await clientApi.post<ApiEnvelope<Contract>>(
+  return apiData<Contract>("계약", clientApi.post(
     `/api/client/admin/contracts/${encodeURIComponent(contractId)}/payment-verification`,
     undefined,
     { signal },
-  );
-  return requireData(res.data, "계약");
+  ));
 }
 
 export async function listEntitlements(): Promise<Entitlement[]> {
-  const res = await clientApi.get<ApiEnvelope<Entitlement[]>>(`/api/client/admin/entitlements`);
-  return res.data.data ?? [];
+  return apiList<Entitlement>(clientApi.get(`/api/client/admin/entitlements`));
 }
 
 export async function grantEntitlement(grant: ManualGrantRequest): Promise<Entitlement> {
-  const res = await clientApi.post<ApiEnvelope<Entitlement>>(`/api/client/admin/entitlements`, grant);
-  return requireData(res.data, "이용권");
+  return apiData<Entitlement>("이용권", clientApi.post(`/api/client/admin/entitlements`, grant));
 }
 
 export async function getEntitlementImpact(entitlementId: string): Promise<EntitlementImpact> {
-  const res = await clientApi.get<ApiEnvelope<EntitlementImpact>>(
+  return apiData<EntitlementImpact>("회수 영향", clientApi.get(
     `/api/client/admin/entitlements/${encodeURIComponent(entitlementId)}/impact`,
-  );
-  return requireData(res.data, "회수 영향");
+  ));
 }
 
 export async function revokeEntitlement(entitlementId: string, reason: string): Promise<Entitlement> {
-  const res = await clientApi.post<ApiEnvelope<Entitlement>>(
+  return apiData<Entitlement>("이용권", clientApi.post(
     `/api/client/admin/entitlements/${encodeURIComponent(entitlementId)}/revoke`,
     { reason },
-  );
-  return requireData(res.data, "이용권");
+  ));
 }
 
 /** 기업 총량(공간 범위)에서 행사 하나에 배분. 같은 공간의 행사만, 같은 행사엔 활성 배분 하나. 합이 넘으면 409 ENT-005. */
 export async function allocateEntitlement(parentId: string, eventId: string, composeQuota: number): Promise<Entitlement> {
-  const res = await clientApi.post<ApiEnvelope<Entitlement>>(
+  return apiData<Entitlement>("배분", clientApi.post(
     `/api/client/admin/entitlements/${encodeURIComponent(parentId)}/allocations`,
     { eventId, composeQuota },
-  );
-  return requireData(res.data, "배분");
+  ));
 }
 
 /** 배분량 바꾸기 — 늘리면 합 검사(ENT-005), 이미 사용·예약한 양 아래로 줄이면 ENT-006. */
 export async function resizeAllocation(childId: string, composeQuota: number): Promise<Entitlement> {
-  const res = await clientApi.patch<ApiEnvelope<Entitlement>>(
+  return apiData<Entitlement>("배분", clientApi.patch(
     `/api/client/admin/entitlements/${encodeURIComponent(childId)}`,
     { composeQuota },
-  );
-  return requireData(res.data, "배분");
+  ));
 }
 
 export async function searchWorkspaces(query: string): Promise<AdminWorkspaceItem[]> {
-  const res = await clientApi.get<ApiEnvelope<AdminWorkspaceItem[]>>(
+  return apiList<AdminWorkspaceItem>(clientApi.get(
     `/api/client/admin/workspaces?query=${encodeURIComponent(query)}`,
-  );
-  return res.data.data ?? [];
+  ));
 }
-
-export type WorkspaceKind = "HOST" | "ENTERPRISE";
 
 /** 공간을 업체(ENTERPRISE)·주최자(HOST)로 바꾼다. 조직 공간만 된다. 사유는 감사 로그에 남는다. */
 export async function setWorkspaceKind(
@@ -230,18 +226,16 @@ export async function setWorkspaceKind(
   kind: WorkspaceKind,
   reason: string,
 ): Promise<{ workspaceId: string; kind: WorkspaceKind }> {
-  const res = await clientApi.patch<ApiEnvelope<{ workspaceId: string; kind: WorkspaceKind }>>(
+  return apiData<{ workspaceId: string; kind: WorkspaceKind }>("공간 종류", clientApi.patch(
     `/api/client/admin/workspaces/${encodeURIComponent(workspaceId)}/kind`,
     { kind, reason },
-  );
-  return requireData(res.data, "공간 종류");
+  ));
 }
 
 export async function searchEvents(query: string): Promise<AdminEventItem[]> {
-  const res = await clientApi.get<ApiEnvelope<AdminEventItem[]>>(
+  return apiList<AdminEventItem>(clientApi.get(
     `/api/client/admin/events?query=${encodeURIComponent(query)}`,
-  );
-  return res.data.data ?? [];
+  ));
 }
 
 // ── 시스템 프레임 · 감사 로그 ──
@@ -249,34 +243,23 @@ export async function searchEvents(query: string): Promise<AdminEventItem[]> {
 export type SystemFrame = {
   frameId: number;
   title?: string | null;
-  frameType: "CLASSIC" | "WIDE" | "GRID" | "POLAROID";
+  frameType: RemoteFrameType;
   updatedAt?: string | null;
 };
 
 export async function listSystemFrames(): Promise<SystemFrame[]> {
-  const res = await clientApi.get<ApiEnvelope<SystemFrame[]>>("/api/client/admin/frames");
-  return res.data.data ?? [];
+  return apiList<SystemFrame>(clientApi.get("/api/client/admin/frames"));
 }
 
 /** 시스템 프레임을 발행한다. 발행해야 행사에서 고를 수 있다. */
-export async function publishSystemFrame(frameId: number): Promise<{ frameVersionId: number; versionNo: number }> {
-  const res = await clientApi.post<ApiEnvelope<{ frameVersionId: number; versionNo: number }>>(
+export async function publishSystemFrame(frameId: number): Promise<PublishedFrameVersion> {
+  return apiData<PublishedFrameVersion>("발행본", clientApi.post(
     `/api/client/admin/frames/${frameId}/versions`,
-  );
-  return requireData(res.data, "발행본");
+  ));
 }
 
-export type SystemFrameVersion = {
-  frameVersionId: number;
-  versionNo: number;
-  createdAt?: string | null;
-  revokedAt?: string | null;
-  revokedReason?: string | null;
-};
-
-export async function listSystemFrameVersions(frameId: number): Promise<SystemFrameVersion[]> {
-  const res = await clientApi.get<ApiEnvelope<SystemFrameVersion[]>>(`/api/client/admin/frames/${frameId}/versions`);
-  return res.data.data ?? [];
+export async function listSystemFrameVersions(frameId: number): Promise<FrameVersionState[]> {
+  return apiList<FrameVersionState>(clientApi.get(`/api/client/admin/frames/${frameId}/versions`));
 }
 
 export async function revokeSystemFrameVersion(frameVersionId: number, reason: string) {
@@ -300,24 +283,21 @@ export type AdminUser = {
 
 /** 이메일이 정확히 같은 계정. 없으면 빈 목록이다. 소셜 계정 때문에 같은 이메일이 여러 행일 수 있다. */
 export async function searchUsers(email: string): Promise<AdminUser[]> {
-  const res = await clientApi.get<ApiEnvelope<AdminUser[]>>(`/api/client/admin/users?${new URLSearchParams({ email }).toString()}`);
-  return res.data.data ?? [];
+  return apiList<AdminUser>(clientApi.get(`/api/client/admin/users?${new URLSearchParams({ email }).toString()}`));
 }
 
 export async function blockUser(userId: string, reason: string): Promise<{ userId: string; userStatus: string }> {
-  const res = await clientApi.post<ApiEnvelope<{ userId: string; userStatus: string }>>(
+  return apiData<{ userId: string; userStatus: string }>("계정 정지", clientApi.post(
     `/api/client/admin/users/${encodeURIComponent(userId)}/block`,
     { reason },
-  );
-  return requireData(res.data, "계정 정지");
+  ));
 }
 
 export async function unblockUser(userId: string, reason: string): Promise<{ userId: string; userStatus: string }> {
-  const res = await clientApi.post<ApiEnvelope<{ userId: string; userStatus: string }>>(
+  return apiData<{ userId: string; userStatus: string }>("정지 해제", clientApi.post(
     `/api/client/admin/users/${encodeURIComponent(userId)}/unblock`,
     { reason },
-  );
-  return requireData(res.data, "정지 해제");
+  ));
 }
 
 export async function listAuditLogs(cursor: string | null): Promise<AuditLogPage> {

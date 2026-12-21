@@ -7,7 +7,7 @@ import type { CSSProperties } from "react";
  */
 export const PAGE_THEME_COLOR_KEYS = ["bg", "card", "text", "muted", "border", "accent", "accentContrast"] as const;
 export type PageThemeColorKey = (typeof PAGE_THEME_COLOR_KEYS)[number];
-export type PageThemeColors = Partial<Record<PageThemeColorKey, string>>;
+type PageThemeColors = Partial<Record<PageThemeColorKey, string>>;
 
 export const PAGE_THEME_FONTS = ["SYSTEM", "PRETENDARD", "NANUM_MYEONGJO", "GOWUN_DODUM", "BLACK_HAN_SANS"] as const;
 export type PageThemeFont = (typeof PAGE_THEME_FONTS)[number];
@@ -27,10 +27,10 @@ export const PAGE_THEME_COPY_KEYS = [
   "contact",
 ] as const;
 export type PageThemeCopyKey = (typeof PAGE_THEME_COPY_KEYS)[number];
-export type PageThemeCopy = Partial<Record<PageThemeCopyKey, string>>;
+type PageThemeCopy = Partial<Record<PageThemeCopyKey, string>>;
 export const PAGE_THEME_COPY_MAX = 200;
 
-export type PageThemeBranding = {
+type PageThemeBranding = {
   /** 하루컷 UI 표시 숨김 — 이용권 기능 WHITE_LABEL 이 있어야 게시된다. */
   hideHarucutBranding?: boolean;
   /** 완성 이미지 로고 정책. ORGANIZER_LOGO 면 서버 합성이 로고를 오른쪽 아래에 얹는다(lib/event/outputLogo.ts). 로고가 없으면 게시 위반. */
@@ -135,10 +135,10 @@ export function contrastRatio(a: string, b: string): number | null {
 }
 
 /** 본문 글자가 읽히는 최소 대비(WCAG AA). */
-export const MIN_TEXT_CONTRAST = 4.5;
+const MIN_TEXT_CONTRAST = 4.5;
 
 /** 글자와 바탕이 만나는 짝. 이 중 대비가 모자란 것을 Studio 가 경고한다. */
-export const CONTRAST_PAIRS: Array<{ fg: PageThemeColorKey; bg: PageThemeColorKey; label: string }> = [
+const CONTRAST_PAIRS: Array<{ fg: PageThemeColorKey; bg: PageThemeColorKey; label: string }> = [
   { fg: "text", bg: "bg", label: "글자 / 바탕" },
   { fg: "text", bg: "card", label: "글자 / 카드" },
   { fg: "muted", bg: "bg", label: "보조 글자 / 바탕" },

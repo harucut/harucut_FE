@@ -7,6 +7,8 @@
   이 파일이 잡지 못한다. 그 근거는 personCutout.ts 상단 주석에 실측으로 남겨 뒀다.
 */
 
+import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+
 const mockVisionModule = {
   FilesetResolver: { forVisionTasks: jest.fn() },
   ImageSegmenter: { createFromOptions: jest.fn() },
@@ -22,7 +24,7 @@ let lastImageData: { data: Uint8ClampedArray; width: number; height: number };
 let putImageData: jest.Mock;
 /** `toBlob` 이 돌려줄 값. null 이면 인코딩 실패. */
 let nextBlob: Blob | null;
-let toBlobArgs: { type?: string; quality?: number };
+let toBlobArgs: () => { type?: string; quality?: unknown };
 /** 원본 픽셀의 초깃값. 사람 픽셀이 그대로 남는지 보려고 검정이 아닌 값으로 채운다. */
 const SOURCE_RGBA = [200, 100, 50, 255] as const;
 
@@ -52,10 +54,20 @@ function fakeSegmenter(opts: { labels: string[]; mask: FakeMask | null }) {
   };
 }
 
-/** 크기만 있으면 되는 입력. 실제 디코딩은 캔버스 스텁이 대신한다. */
+/** 크기만 있으면 되는 입력 — 주소에 크기를 적어 두면 가짜 `loadImage` 가 그 크기의 그림을 준다. */
 function source(width: number, height: number) {
-  return { width, height } as unknown as ImageBitmap;
+  return `fake:${width}x${height}`;
 }
+
+jest.mock("@/lib/canvas/loaders", () => ({
+  loadImage: jest.fn(async (src: string) => {
+    const [width, height] = src.replace("fake:", "").split("x").map(Number);
+    return { naturalWidth: width, naturalHeight: height, width, height };
+  }),
+}));
+
+/** 굽는 품질. 기본값이 없어 부르는 쪽이 늘 넘긴다. */
+const QUALITY = { quality: 0.9 };
 
 beforeEach(() => {
   jest.resetModules();
@@ -66,38 +78,27 @@ beforeEach(() => {
   });
 
   nextBlob = new Blob(["jpeg"], { type: "image/jpeg" });
-  toBlobArgs = {};
   putImageData = jest.fn();
 
-  jest
-    .spyOn(HTMLCanvasElement.prototype, "getContext")
-    .mockImplementation((() => ({
-      drawImage: jest.fn(),
-      putImageData,
-      getImageData: (_x: number, _y: number, w: number, h: number) => {
-        const data = new Uint8ClampedArray(w * h * 4);
-        for (let i = 0; i < data.length; i += 4) {
-          data[i] = SOURCE_RGBA[0];
-          data[i + 1] = SOURCE_RGBA[1];
-          data[i + 2] = SOURCE_RGBA[2];
-          data[i + 3] = SOURCE_RGBA[3];
-        }
-        lastImageData = { data, width: w, height: h };
-        return lastImageData;
-      },
-    })) as unknown as typeof HTMLCanvasElement.prototype.getContext);
-
-  jest
-    .spyOn(HTMLCanvasElement.prototype, "toBlob")
-    .mockImplementation(function (
-      this: HTMLCanvasElement,
-      callback: BlobCallback,
-      type?: string,
-      quality?: unknown,
-    ) {
-      toBlobArgs = { type, quality: quality as number };
-      callback(nextBlob);
-    });
+  const { ctx } = recordingContext({
+    putImageData,
+    getImageData: (_x: number, _y: number, w: number, h: number) => {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = SOURCE_RGBA[0];
+        data[i + 1] = SOURCE_RGBA[1];
+        data[i + 2] = SOURCE_RGBA[2];
+        data[i + 3] = SOURCE_RGBA[3];
+      }
+      lastImageData = { data, width: w, height: h };
+      return lastImageData;
+    },
+  });
+  const { toBlob } = installFakeCanvas(ctx, () => nextBlob);
+  toBlobArgs = () => {
+    const [, type, quality] = toBlob.mock.calls[0];
+    return { type, quality };
+  };
 });
 
 afterEach(() => {
@@ -320,14 +321,14 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    const result = await cutoutPersonOnBlack(source(2, 2));
+    const result = await cutoutPersonOnBlack(source(2, 2), QUALITY);
 
     expect(result.blob.type).toBe("image/jpeg");
     expect(result.width).toBe(2);
     expect(result.height).toBe(2);
     expect(result.personPixels).toBe(2);
-    // 촬영(useCaptureFlow)과 같은 품질로 굽는다.
-    expect(toBlobArgs).toEqual({ type: "image/jpeg", quality: 0.92 });
+    // 넘긴 품질 그대로 JPEG 로 굽는다.
+    expect(toBlobArgs()).toEqual({ type: "image/jpeg", quality: 0.9 });
     expect(putImageData).toHaveBeenCalledTimes(1);
     expect(pixelAt(lastImageData.data, 2, 0, 0)).toEqual(KEPT);
     expect(pixelAt(lastImageData.data, 2, 1, 0)).toEqual(BLACK);
@@ -342,7 +343,7 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    await cutoutPersonOnBlack(source(1, 1));
+    await cutoutPersonOnBlack(source(1, 1), QUALITY);
 
     const [, options] =
       mockVisionModule.ImageSegmenter.createFromOptions.mock.calls[0];
@@ -367,10 +368,10 @@ describe("cutoutPersonOnBlack", () => {
       }),
     );
 
-    const { cutoutPersonOnBlack, preloadPersonCutout } = await loadModule();
-    await preloadPersonCutout();
-    await cutoutPersonOnBlack(source(1, 1));
-    await cutoutPersonOnBlack(source(1, 1));
+    const { cutoutPersonOnBlack } = await loadModule();
+    await cutoutPersonOnBlack(source(1, 1), QUALITY);
+    await cutoutPersonOnBlack(source(1, 1), QUALITY);
+    await cutoutPersonOnBlack(source(1, 1), QUALITY);
 
     expect(
       mockVisionModule.ImageSegmenter.createFromOptions,
@@ -389,7 +390,7 @@ describe("cutoutPersonOnBlack", () => {
       await loadModule();
 
     // 호출부는 이걸 잡아 손대지 않은 원본으로 계속 간다.
-    const error = await cutoutPersonOnBlack(source(1, 1)).catch((e) => e);
+    const error = await cutoutPersonOnBlack(source(1, 1), QUALITY).catch((e) => e);
     expect(isPersonCutoutUnavailable(error)).toBe(true);
     expect(error.reason).toBe("model-load");
   });
@@ -399,13 +400,15 @@ describe("cutoutPersonOnBlack", () => {
       new Error("offline"),
     );
 
-    const { cutoutPersonOnBlack, preloadPersonCutout } = await loadModule();
+    const { cutoutPersonOnBlack } = await loadModule();
 
-    expect(await preloadPersonCutout()).toBe(false);
-    await expect(cutoutPersonOnBlack(source(1, 1))).rejects.toBeInstanceOf(
+    await expect(cutoutPersonOnBlack(source(1, 1), QUALITY)).rejects.toBeInstanceOf(
       Error,
     );
-    await expect(cutoutPersonOnBlack(source(1, 1))).rejects.toBeInstanceOf(
+    await expect(cutoutPersonOnBlack(source(1, 1), QUALITY)).rejects.toBeInstanceOf(
+      Error,
+    );
+    await expect(cutoutPersonOnBlack(source(1, 1), QUALITY)).rejects.toBeInstanceOf(
       Error,
     );
 
@@ -424,7 +427,7 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    const error = await cutoutPersonOnBlack(source(1, 1)).catch((e) => e);
+    const error = await cutoutPersonOnBlack(source(1, 1), QUALITY).catch((e) => e);
     expect(error.reason).toBe("unknown-labels");
     expect(putImageData).not.toHaveBeenCalled();
   });
@@ -435,7 +438,7 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    const error = await cutoutPersonOnBlack(source(1, 1)).catch((e) => e);
+    const error = await cutoutPersonOnBlack(source(1, 1), QUALITY).catch((e) => e);
     expect(error.reason).toBe("no-mask");
   });
 
@@ -449,7 +452,7 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    const error = await cutoutPersonOnBlack(source(2, 1)).catch((e) => e);
+    const error = await cutoutPersonOnBlack(source(2, 1), QUALITY).catch((e) => e);
     expect(error.reason).toBe("empty-mask");
     expect(putImageData).not.toHaveBeenCalled();
   });
@@ -464,7 +467,7 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    const error = await cutoutPersonOnBlack(source(1, 1)).catch((e) => e);
+    const error = await cutoutPersonOnBlack(source(1, 1), QUALITY).catch((e) => e);
     expect(error.reason).toBe("encode");
   });
 
@@ -478,7 +481,7 @@ describe("cutoutPersonOnBlack", () => {
     );
 
     const { cutoutPersonOnBlack } = await loadModule();
-    const error = await cutoutPersonOnBlack(source(0, 0)).catch((e) => e);
+    const error = await cutoutPersonOnBlack(source(0, 0), QUALITY).catch((e) => e);
     expect(error.reason).toBe("source-load");
     expect(segmenter.segment).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isNativeShell } from "@/lib/nativeBridge";
-import { photoFileType } from "@/lib/share";
+import { fetchSignedPhoto, photoFileType } from "@/lib/share";
 
 /**
  * 공유할 사진 파일을 미리 받아 둔다(lib/share.ts 의 sharePhoto).
@@ -21,7 +21,7 @@ export function usePreparedPhotoFile(url: string | null, filename: string): File
   useEffect(() => {
     if (!url || isNativeShell() || typeof navigator.canShare !== "function") return;
     const controller = new AbortController();
-    void fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal })
+    void fetchSignedPhoto(url, controller.signal)
       .then((response) => (response.ok ? response.blob() : null))
       .then((blob) => {
         if (!blob || controller.signal.aborted) return;

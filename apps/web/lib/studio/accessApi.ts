@@ -1,8 +1,8 @@
 "use client";
 
 import { clientApi } from "@/lib/clientApi";
-import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import type { ApiEnvelope, EventStatus } from "@/lib/api-types";
+import { apiData, apiList } from "@/lib/apiEnvelope";
 import type { AuditLogPage } from "@/components/audit/AuditLogList";
 import type { WorkspaceRole } from "@/lib/studio/studioApi";
 
@@ -31,9 +31,9 @@ export const ROLE_LABEL: Record<WorkspaceRole, string> = {
   VIEWER: "보기 전용",
 };
 
-export type InvitationKind = "WORKSPACE" | "EVENT";
+type InvitationKind = "WORKSPACE" | "EVENT";
 
-export type InvitationIssued = { invitationId: string; inviteToken: string; expiresAt: string };
+type InvitationIssued = { invitationId: string; inviteToken: string; expiresAt: string };
 
 export type Invitation = {
   invitationId: string;
@@ -57,7 +57,7 @@ export type InvitationPreview = {
   expiresAt: string;
 };
 
-export type InvitationAccepted = {
+type InvitationAccepted = {
   kind: InvitationKind;
   workspaceId?: string;
   eventId?: string;
@@ -97,7 +97,7 @@ export type EventGrant = {
 export type MyEvent = {
   eventId: string;
   name: string;
-  status: "DRAFT" | "LIVE" | "CAPTURE_CLOSED" | "ARCHIVED";
+  status: EventStatus;
   /** 완성 사진 수. 삭제·보관 종료 제외. 옛 서버면 키가 없고, 디자이너 행에도 없다. */
   completedPhotoCount?: number;
   /** 이 행사가 속한 공간. 옛 서버면 키가 없다. */
@@ -123,16 +123,14 @@ const ws = (workspaceId: string) => `/api/client/workspaces/${encodeURIComponent
 const ev = (eventId: string) => `/api/client/events/${encodeURIComponent(eventId)}`;
 
 export async function inviteMember(workspaceId: string, role: WorkspaceRole, email?: string) {
-  const res = await clientApi.post<ApiEnvelope<InvitationIssued>>(`${ws(workspaceId)}/invitations`, {
+  return apiData<InvitationIssued>("초대", clientApi.post(`${ws(workspaceId)}/invitations`, {
     role,
     ...(email ? { email } : {}),
-  });
-  return requireData(res.data, "초대");
+  }));
 }
 
 export async function listInvitations(workspaceId: string): Promise<Invitation[]> {
-  const res = await clientApi.get<ApiEnvelope<Invitation[]>>(`${ws(workspaceId)}/invitations`);
-  return res.data.data ?? [];
+  return apiList<Invitation>(clientApi.get(`${ws(workspaceId)}/invitations`));
 }
 
 export async function revokeInvitation(workspaceId: string, invitationId: string) {
@@ -140,13 +138,11 @@ export async function revokeInvitation(workspaceId: string, invitationId: string
 }
 
 export async function listMembers(workspaceId: string): Promise<Member[]> {
-  const res = await clientApi.get<ApiEnvelope<Member[]>>(`${ws(workspaceId)}/members`);
-  return res.data.data ?? [];
+  return apiList<Member>(clientApi.get(`${ws(workspaceId)}/members`));
 }
 
 export async function changeMemberRole(workspaceId: string, userId: string, role: WorkspaceRole) {
-  const res = await clientApi.patch<ApiEnvelope<Member>>(`${ws(workspaceId)}/members/${encodeURIComponent(userId)}`, { role });
-  return requireData(res.data, "멤버");
+  return apiData<Member>("멤버", clientApi.patch(`${ws(workspaceId)}/members/${encodeURIComponent(userId)}`, { role }));
 }
 
 /** userId 가 `me` 면 본인이 공간을 나간다. */
@@ -155,22 +151,19 @@ export async function removeMember(workspaceId: string, userId: string | "me") {
 }
 
 export async function inviteEventCustomer(eventId: string, permissions: EventPermission[], note?: string) {
-  const res = await clientApi.post<ApiEnvelope<InvitationIssued>>(`${ev(eventId)}/invitations`, {
+  return apiData<InvitationIssued>("초대", clientApi.post(`${ev(eventId)}/invitations`, {
     permissions,
     ...(note ? { note } : {}),
-  });
-  return requireData(res.data, "초대");
+  }));
 }
 
 export async function listEventGrants(eventId: string): Promise<EventGrant[]> {
-  const res = await clientApi.get<ApiEnvelope<EventGrant[]>>(`${ev(eventId)}/grants`);
-  return res.data.data ?? [];
+  return apiList<EventGrant>(clientApi.get(`${ev(eventId)}/grants`));
 }
 
 /** 권한 집합을 통째로 바꾼다. */
 export async function updateEventGrant(eventId: string, grantId: number, permissions: EventPermission[]) {
-  const res = await clientApi.patch<ApiEnvelope<EventGrant>>(`${ev(eventId)}/grants/${grantId}`, { permissions });
-  return requireData(res.data, "권한");
+  return apiData<EventGrant>("권한", clientApi.patch(`${ev(eventId)}/grants/${grantId}`, { permissions }));
 }
 
 export async function removeEventGrant(eventId: string, grantId: number) {
@@ -179,25 +172,21 @@ export async function removeEventGrant(eventId: string, grantId: number) {
 
 /** 행사 운영자 배정(OWNER·ADMIN). 운영 권한 집합을 통째로 바꾸고, 빈 목록이면 뺀다. 대상은 이 공간의 OPERATOR 멤버. */
 export async function assignEventOperator(eventId: string, userId: string, operations: EventOperation[]): Promise<EventGrant> {
-  const res = await clientApi.put<ApiEnvelope<EventGrant>>(`${ev(eventId)}/operators/${encodeURIComponent(userId)}`, {
+  return apiData<EventGrant>("운영자", clientApi.put(`${ev(eventId)}/operators/${encodeURIComponent(userId)}`, {
     operations,
-  });
-  return requireData(res.data, "운영자");
+  }));
 }
 
 export async function listMyEvents(): Promise<MyEvent[]> {
-  const res = await clientApi.get<ApiEnvelope<MyEvent[]>>("/api/client/me/events");
-  return res.data.data ?? [];
+  return apiList<MyEvent>(clientApi.get("/api/client/me/events"));
 }
 
 export async function previewInvitation(token: string): Promise<InvitationPreview> {
-  const res = await clientApi.post<ApiEnvelope<InvitationPreview>>("/api/client/invitations/preview", { token });
-  return requireData(res.data, "초대");
+  return apiData<InvitationPreview>("초대", clientApi.post("/api/client/invitations/preview", { token }));
 }
 
 export async function acceptInvitation(token: string): Promise<InvitationAccepted> {
-  const res = await clientApi.post<ApiEnvelope<InvitationAccepted>>("/api/client/invitations/accept", { token });
-  return requireData(res.data, "초대");
+  return apiData<InvitationAccepted>("초대", clientApi.post("/api/client/invitations/accept", { token }));
 }
 
 /** 초대 링크. 토큰은 fragment 에 둔다 — 서버 접근 로그·리퍼러에 남지 않는다. */

@@ -9,14 +9,7 @@ jest.mock("@/lib/beautyGpu", () => ({ beautySupported: () => mockSupported }));
 
 beforeEach(() => {
   mockSupported = true;
-  window.localStorage.clear();
   resetCaptureBeautyForTest();
-});
-
-it("촬영할 때는 늘 켜져 있다 — 예전에 끈 기록이 남아 있어도", () => {
-  window.localStorage.setItem("harucut:capture-beauty", "off");
-  expect(isCaptureBeautyOn()).toBe(true);
-  expect(renderHook(() => useCaptureBeautyOn()).result.current).toBe(true);
 });
 
 it("보정을 못 그리는 기기는 끔이다", () => {

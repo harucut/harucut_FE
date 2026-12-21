@@ -1,6 +1,6 @@
 "use client";
 
-import { withRequestDeadline } from "@/lib/requestDeadline";
+import { DEFAULT_REQUEST_DEADLINE_MS, withRequestDeadline } from "@/lib/requestDeadline";
 import { clientApi } from "@/lib/clientApi";
 import type {
   ApiEnvelope,
@@ -8,26 +8,22 @@ import type {
   SubscriptionUsage,
   UserInfo,
 } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import { apiData } from "@/lib/apiEnvelope";
 
 export type { UserInfo } from "@/lib/api-types";
 
 export async function getMyUserInfo() {
-  const res = await clientApi.get<ApiEnvelope<UserInfo>>("/api/client/user-info", {
+  return apiData<UserInfo>("내 정보", clientApi.get("/api/client/user-info", {
     cache: "no-store",
-  });
-
-  return requireData(res.data, "내 정보");
+  }));
 }
 
 /** 구독 사용량(프레임 보관 한도·사용량) 조회 */
 export async function getSubscriptionUsage({ skipTermsGate = false }: { skipTermsGate?: boolean } = {}) {
-  const res = await withRequestDeadline(30_000, (signal) => clientApi.get<ApiEnvelope<SubscriptionUsage>>(
+  return apiData<SubscriptionUsage>("구독 사용량", withRequestDeadline(DEFAULT_REQUEST_DEADLINE_MS, (signal) => clientApi.get(
     "/api/client/user/subscription/usage",
     { cache: "no-store", signal, skipTermsGate },
-  ));
-
-  return requireData(res.data, "구독 사용량");
+  )));
 }
 
 /**

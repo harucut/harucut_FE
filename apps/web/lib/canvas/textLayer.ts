@@ -1,13 +1,15 @@
 "use client";
 
+import { createCanvas2d } from "@/lib/canvas/canvas2d";
 import { canvasToBlob } from "@/lib/canvas/toBlob";
 
 /**
  * 프레임에 얹은 글자(TEXT)를 그리는 규칙 한 벌.
  *
- * 같은 글자를 세 곳에서 그린다 — 에디터 캔버스, 미리보기 PNG, 로컬 합성. 거기에
- * **서버 합성용으로 구운 PNG**까지 넷이다. 규칙이 갈리면 사용자가 편집 화면에서 본 것과
- * 저장된 결과가 어긋나므로, 폰트·정렬·줄간격 계산을 여기 한 곳에만 둔다.
+ * 같은 글자를 캔버스 세 곳에서 그린다 — 미리보기 PNG, 로컬 합성, **서버 합성용으로 구운 PNG**.
+ * 규칙이 갈리면 썸네일과 저장된 결과가 어긋나므로, 폰트·정렬·줄간격 계산을 캔버스 쪽은 여기
+ * 한 곳에만 둔다. 편집 화면은 이 함수를 타지 않는다 — Konva(`TextNode`)와 SVG(`ThemeOverlaySvg`)가
+ * 각자 그리고, 같은 기본값을 따로 적어 두었다.
  *
  * ## 왜 굽는가
  *
@@ -25,7 +27,7 @@ export type ResolvedTextStyle = {
   lineHeight: number;
 };
 
-/** 글자 스타일 기본값. 편집기에서 값이 빠져 있어도 세 렌더가 같은 것을 쓰게 한다. */
+/** 글자 스타일 기본값. 편집기에서 값이 빠져 있어도 캔버스 렌더들이 같은 것을 쓰게 한다. */
 export function resolveTextStyle(
   styleJson: Record<string, unknown> | undefined | null,
 ): ResolvedTextStyle {
@@ -100,12 +102,7 @@ export async function bakeTextLayerPng(component: {
     } catch {}
   }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2d context not available");
+  const { canvas, ctx } = createCanvas2d(width, height);
 
   drawTextComponent(ctx, component.source, width, component.styleJson);
 

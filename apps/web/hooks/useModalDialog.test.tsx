@@ -23,26 +23,9 @@
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useModalDialog } from "@/hooks/useModalDialog";
+import { fakeVisibleLayout } from "@/tests/visibleLayout";
 
-const originalOffsetParent = Object.getOwnPropertyDescriptor(
-  HTMLElement.prototype,
-  "offsetParent",
-);
-
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "offsetParent", {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.parentElement;
-    },
-  });
-});
-
-afterAll(() => {
-  if (originalOffsetParent) {
-    Object.defineProperty(HTMLElement.prototype, "offsetParent", originalOffsetParent);
-  }
-});
+fakeVisibleLayout();
 
 /** 실제 모달과 같은 껍데기. 약관 재동의처럼 닫히지 않는 것도 있어 onClose 기본값은 무동작. */
 function Dialog({ name, onClose = () => undefined }: { name: string; onClose?: () => void }) {

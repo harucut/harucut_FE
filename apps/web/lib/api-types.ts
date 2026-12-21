@@ -18,7 +18,7 @@ export type ApiEnvelope<T> = {
   data?: T;
 };
 
-export type UserStatus =
+type UserStatus =
   | "ACTIVE"
   | "DELETED"
   | "DELETED_REQUESTED"
@@ -45,7 +45,7 @@ export type UserInfo = {
    * `useState<"BASIC" | "PLUS" | "PRO" | null>` 부터 줄줄이 번진다. 등급을 문자열로
    * 다루기로 정하면 그때 한 번에 옮긴다.
    */
-  planTier?: "BASIC" | "PLUS" | "PRO" | null;
+  planTier?: PlanTierCode | null;
   monthlyPrice?: number | null;
 };
 
@@ -180,3 +180,29 @@ export type Subscription = {
   storeAccountToken?: string;
 };
 
+// ── 여러 API 파일이 같이 쓰는 값 ──
+// studio·admin·event 파일이 같은 유니언을 각자 적어 두던 것을 여기 한 번만 둔다 — 서버가 값을 늘리면 여기만 고친다.
+// 값이 같아도 뜻이 다른 것(초대 종류 vs 이용권 범위, 합성 상태 셋)은 일부러 모으지 않았다.
+
+export type EventStatus = "DRAFT" | "LIVE" | "CAPTURE_CLOSED" | "ARCHIVED";
+
+/** 촬영 경로 — 참가자 자기 기기(BYOD)·부스 기기(BOOTH). */
+export type CaptureChannel = "BYOD" | "BOOTH";
+
+/** 기한이 있는 서명 주소. */
+export type SignedUrl = { url: string; expiresAt: string };
+
+export type WorkspaceType = "PERSONAL" | "ORGANIZATION";
+export type WorkspaceKind = "HOST" | "ENTERPRISE";
+
+/** 이용권이 걸리는 범위. */
+export type EntitlementScope = "WORKSPACE" | "EVENT";
+
+export type PublishedFrameVersion = { frameVersionId: number; versionNo: number };
+
+/** 프레임 발행본 하나의 상태. 회수된 것도 함께 온다. */
+export type FrameVersionState = PublishedFrameVersion & {
+  createdAt?: string | null;
+  revokedAt?: string | null;
+  revokedReason?: string | null;
+};

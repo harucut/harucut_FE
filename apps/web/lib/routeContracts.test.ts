@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import {
   PROTECTED_PATHS,
   isGuestAllowedPath,
@@ -7,10 +5,8 @@ import {
   isProtectedPath,
 } from "@/lib/protectedPaths";
 
-const proxySource = fs.readFileSync(
-  path.join(process.cwd(), "proxy.ts"),
-  "utf8",
-);
+// 프록시가 이 목록·함수를 실제로 쓰는지(matcher, 정지 계정 돌려보내기)는 proxy.test.ts 가
+// `config`·`proxy` 를 직접 불러 본다. 여기서는 판정 함수만 본다.
 
 describe("route protection contract", () => {
   test("keeps the protected route list stable", () => {
@@ -25,21 +21,6 @@ describe("route protection contract", () => {
     ]);
   });
 
-  test("keeps the proxy matcher list aligned with protected routes", () => {
-    for (const matcher of [
-      '"/home/:path*"',
-      '"/create/:path*"',
-      '"/history/:path*"',
-      '"/theme/:path*"',
-      // 하위 페이지(/mypage/policies)도 받는다. `:path*` 는 0개도 받아 /mypage 자체도 걸린다.
-      '"/mypage/:path*"',
-      '"/studio/:path*"',
-      '"/admin/:path*"',
-    ]) {
-      expect(proxySource).toContain(matcher);
-    }
-  });
-
   test("정지 계정은 마이페이지 말고는 보호 경로에 들어가지 못한다", () => {
     expect(isBlockedAccountPath("/mypage")).toBe(true);
     expect(isBlockedAccountPath("/mypage.segments/_tree.segment")).toBe(true);
@@ -47,7 +28,6 @@ describe("route protection contract", () => {
     expect(isBlockedAccountPath("/home")).toBe(false);
     expect(isBlockedAccountPath("/studio/events/Ev1")).toBe(false);
     expect(isBlockedAccountPath("/admin")).toBe(false);
-    expect(proxySource).toContain("isBlockedAccountPath(pathname)");
   });
 
   test("recognizes protected routes and subroutes", () => {
@@ -65,7 +45,6 @@ describe("route protection contract", () => {
   test("사진 공유 링크는 보호 경로가 아니다", () => {
     expect(isProtectedPath("/s/tok_0123456789abcdef")).toBe(false);
     expect(isProtectedPath("/s/tok_0123456789abcdef/image")).toBe(false);
-    expect(proxySource).not.toContain('"/s/:path*"');
   });
 
   test("does not treat public auth routes as protected", () => {
@@ -77,7 +56,7 @@ describe("route protection contract", () => {
 });
 
 /*
-  비회원 체험 범위는 약관 제8조와 `GUEST_ALLOWED_ITEMS`("사진 촬영과 이미지 저장")가 정한다.
+  비회원 체험 범위는 약관 제8조와 `GUEST_ALLOWED_ITEMS`("사진 촬영, 이미지 다운로드")가 정한다.
   코드가 그보다 넓으면 화면이 거짓말을 한다.
 */
 describe("guest trial contract", () => {

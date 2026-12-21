@@ -16,7 +16,6 @@ import {
   clearPendingGuestSave,
   dropPendingGuestSaveComposeKey,
   ensurePendingGuestSaveComposeKey,
-  getPendingGuestSave,
   PENDING_GUEST_SAVE_TTL_MS,
   readPendingGuestSave,
   clearPendingGuestSaveIfUnchanged,
@@ -24,6 +23,12 @@ import {
 } from "@/lib/pendingGuestSave";
 
 const NOW = 1_700_000_000_000;
+
+/** 쓸 수 있는 한 벌이면 그 항목, 아니면(없든 못 읽었든) null. */
+async function getPendingGuestSave(now: number) {
+  const read = await readPendingGuestSave(now);
+  return read.status === "found" ? read.entry : null;
+}
 
 async function ensureReadableComposeKey(now: number) {
   const result = await ensurePendingGuestSaveComposeKey(now);
@@ -34,7 +39,6 @@ async function ensureReadableComposeKey(now: number) {
 /** 모듈이 쓰는 저장 위치. 저장된 모양을 직접 들여다볼 때만 쓴다. */
 const STORE_NAME = "entry";
 const RECORD_KEY = "current";
-const LEGACY_KEY_V2 = "harucut:pending-guest-save:v2";
 
 /** 작지만 진짜인 JPEG data URL 4장. 왕복이 문자열 그대로인지 보려면 진짜여야 한다. */
 const SOURCES = [1, 2, 3, 4].map(
@@ -377,82 +381,6 @@ describe("pendingGuestSave", () => {
     expect((await getPendingGuestSave(NOW))?.recordId).toBe(second?.recordId);
   });
 
-  it("기존 보관물의 ID는 두 탭이 동시에 읽어도 하나이며 멱등키와 기한은 보존한다", async () => {
-    await setPendingGuestSave(ENTRY, NOW);
-    const record = storedRecord();
-    if (record) {
-      delete record.recordId;
-      record.composeIdempotencyKey = "web-existing-compose-key";
-    }
-
-    const [left, right] = await Promise.all([
-      getPendingGuestSave(NOW),
-      getPendingGuestSave(NOW),
-    ]);
-    expect(left?.recordId).toEqual(expect.any(String));
-    expect(right?.recordId).toBe(left?.recordId);
-    expect(storedRecord()?.recordId).toBe(left?.recordId);
-    expect(left?.composeIdempotencyKey).toBe("web-existing-compose-key");
-    expect(right?.savedAt).toBe(NOW);
-    expect((await getPendingGuestSave(NOW))?.recordId).toBe(left?.recordId);
-  });
-
-  it("기존 보관물에 ID를 붙이는 사이 교체되면 새 보관물의 ID와 원본을 반환한다", async () => {
-    await setPendingGuestSave(ENTRY, NOW);
-    const previous = storedRecord();
-    if (previous) delete previous.recordId;
-    const swapped = [1, 2, 3, 4].map((n) => new Blob([String(n)]));
-    store.afterRead = () => {
-      store.afterRead = null;
-      store.data.set(RECORD_KEY, {
-        ...(previous as object),
-        recordId: "replacement-record",
-        sources: swapped,
-      });
-    };
-
-    const read = await getPendingGuestSave(NOW);
-    expect(read?.recordId).toBe("replacement-record");
-    expect(read?.sources).toEqual(await Promise.all(swapped.map(readBlobAsDataUrl)));
-    expect(storedRecord()?.recordId).toBe("replacement-record");
-  });
-
-  it("기존 보관물의 ID 쓰기가 실패하면 삭제 근거를 반환하지 않는다", async () => {
-    await setPendingGuestSave(ENTRY, NOW);
-    const record = storedRecord();
-    if (record) delete record.recordId;
-    store.rejectWrites = true;
-
-    expect(await readPendingGuestSave(NOW)).toEqual({ status: "unreadable" });
-    expect(storedRecord()).not.toBeNull();
-    expect(storedRecord()?.recordId).toBeUndefined();
-
-    store.rejectWrites = false;
-    expect((await getPendingGuestSave(NOW))?.recordId).toEqual(expect.any(String));
-  });
-
-  it("기존 보관물의 원본 변환이 실패해도 확정된 ID로만 조건부 삭제한다", async () => {
-    await setPendingGuestSave(ENTRY, NOW);
-    const record = storedRecord();
-    if (record) delete record.recordId;
-    const blobs = record?.sources ?? [];
-
-    await withUnreadableBlobs(blobs, async () => {
-      const read = await readPendingGuestSave(NOW);
-      expect(read).toMatchObject({
-        status: "unreadable",
-        reason: "sources",
-        meta: { recordId: expect.any(String) },
-      });
-      if (read.status !== "unreadable") throw new Error("변환 실패가 재현되지 않았다");
-      expect(await clearPendingGuestSaveIfUnchanged(
-        (entry) => entry.recordId === read.meta?.recordId,
-        NOW,
-      )).toBe("cleared");
-      expect(storedRecord()).toBeNull();
-    });
-  });
-
   it("보관했다가 그대로 돌려준다", async () => {
     expect(await setPendingGuestSave(ENTRY, NOW)).toBe(true);
     expect(await getPendingGuestSave(NOW)).toMatchObject({
@@ -603,9 +531,8 @@ describe("pendingGuestSave", () => {
     expect((await getPendingGuestSave(NOW))?.backgroundColor).toBe("#ffffff");
   });
 
-  // 색이 없던 시절의 보관물도 그대로 살린다. 필수 필드로 만들면 이미 보관된 인계물이
-  // 통째로 버려진다.
-  it("색이 없는 옛 보관물은 색만 빠진 채 살린다", async () => {
+  // 색은 선택 필드다. 필수로 만들면 색 없이 보관한 인계물이 통째로 버려진다.
+  it("색이 없는 보관물은 색만 빠진 채 살린다", async () => {
     await setPendingGuestSave(ENTRY, NOW);
     const stored = await getPendingGuestSave(NOW);
     expect(stored?.backgroundColor).toBeUndefined();
@@ -847,94 +774,20 @@ describe("pendingGuestSave", () => {
   });
 
   /*
-    예전 localStorage 보관물을 읽은 사람은 **IndexedDB 를 못 여는 자리**에 있을 수 있다.
-    그 길에서 `writeRecord` 는 던지지 않고 조용히 false 로 끝난다 — 던지는 쪽만 보고 있으면
-    이 경로가 그대로 "성공"이 된다.
+    읽은 뒤에 **저장소가 안 열리는** 자리가 있다. 그 길에서 부착은 던지지 않고 조용히
+    끝난다 — 던지는 쪽만 보고 있으면 이 경로가 그대로 "성공"이 된다.
   */
   it("저장소를 열지 못하면 키는 주되 못 남겼다고 답한다", async () => {
-    window.localStorage.setItem(
-      LEGACY_KEY_V2,
-      JSON.stringify({ ...ENTRY, savedAt: NOW }),
-    );
-    store.openFails = true;
+    await setPendingGuestSave(ENTRY, NOW);
+    // 읽기는 열리고, 키를 붙이려는 다음 열기부터 실패한다.
+    store.afterRead = () => {
+      store.afterRead = null;
+      store.openFails = true;
+    };
 
     const result = await ensureReadableComposeKey(NOW);
     expect(typeof result?.key).toBe("string");
     expect(result?.persisted).toBe(false);
-  });
-
-  /*
-    배포되는 순간 이미 예전 localStorage 보관물을 들고 로그인하러 간 사람이 있다.
-    저장소를 옮겼다는 우리 사정으로 그 인계를 버리지 않는다 — 한 번 더 읽어 준다.
-  */
-  it("아직 못 옮긴 예전 localStorage 보관물도 읽어 준다", async () => {
-    window.localStorage.setItem(
-      LEGACY_KEY_V2,
-      JSON.stringify({ ...ENTRY, backgroundColor: "#ffffff", savedAt: NOW }),
-    );
-
-    const legacy = await getPendingGuestSave(NOW);
-    expect(legacy?.sources).toEqual(SOURCES);
-    expect(legacy?.backgroundColor).toBe("#ffffff");
-
-    // 기한은 예전 보관물에도 그대로 적용된다.
-    expect(await getPendingGuestSave(NOW + PENDING_GUEST_SAVE_TTL_MS + 1)).toBeNull();
-  });
-
-  /*
-    읽어 주는 것과 **치우는 것**은 한 쌍이다. 못 쓰는 예전 보관물을 그대로 두면 새로 쓰는
-    곳이 IndexedDB 하나뿐이라 그 한 벌이 localStorage 에 영영 남는다 — 로그인할 때마다 같은
-    실패를 되풀이하고 자리만 차지한다. 예전 localStorage 구현은 이 자리에서 지웠다.
-  */
-  it.each([
-    [
-      "기한이 지난",
-      JSON.stringify({ ...ENTRY, savedAt: NOW - PENDING_GUEST_SAVE_TTL_MS - 1 }),
-    ],
-    ["JSON 이 깨진", '{"sources": ['],
-    [
-      "모르는 프레임인",
-      JSON.stringify({ ...ENTRY, frameId: "not-a-frame", savedAt: NOW }),
-    ],
-    /*
-      `savedAt` 이 성한 숫자가 아니면 기한을 셀 수 없다. 숫자일 때만 검사하면 이 값들이
-      기한 검사를 통째로 건너뛰고 정상으로 돌아온다 — 하루 TTL 이 하려던 「공용 기기에서
-      앞사람 사진을 넘겨주지 않는다」가 그 자리에서 무력해진다.
-    */
-    ["savedAt 이 없는", JSON.stringify({ ...ENTRY })],
-    ["savedAt 이 NaN 인", JSON.stringify({ ...ENTRY, savedAt: Number.NaN })],
-    ["savedAt 이 문자열인", JSON.stringify({ ...ENTRY, savedAt: String(NOW) })],
-    // 미래 시각은 `now - savedAt` 이 늘 음수라 그대로 두면 영원히 안 지워진다.
-    [
-      "savedAt 이 한참 미래인",
-      JSON.stringify({ ...ENTRY, savedAt: NOW + 60 * 60 * 1000 }),
-    ],
-  ])("%s 예전 보관물은 읽는 김에 걷어낸다", async (_case, raw) => {
-    window.localStorage.setItem("harucut:pending-guest-save:v1", "old");
-    window.localStorage.setItem(LEGACY_KEY_V2, raw);
-
-    expect(await getPendingGuestSave(NOW)).toBeNull();
-    expect(window.localStorage.length).toBe(0);
-  });
-
-  /*
-    다만 **못 읽은 것**은 못 쓰는 것과 다르다. IndexedDB 조회가 중간에 깨졌을 때 예전
-    보관물까지 같이 지우면, 열어 보지도 않은 인계를 버리는 것이다 — 그 한 벌이 사용자에게
-    남은 마지막 인계일 수 있고, 다음 시도에는 읽힐 수도 있다.
-  */
-  it("읽기가 실패하면 예전 localStorage 보관물은 남긴다", async () => {
-    window.localStorage.setItem(
-      LEGACY_KEY_V2,
-      JSON.stringify({ ...ENTRY, savedAt: NOW }),
-    );
-    store.rejectReads = true;
-
-    expect(await getPendingGuestSave(NOW)).toBeNull();
-    expect(window.localStorage.getItem(LEGACY_KEY_V2)).not.toBeNull();
-
-    // 읽기가 돌아오면 그 한 벌이 그대로 인계된다.
-    store.rejectReads = false;
-    expect((await getPendingGuestSave(NOW))?.sources).toEqual(SOURCES);
   });
 
   /*
@@ -1043,56 +896,6 @@ describe("pendingGuestSave", () => {
   });
 
   /*
-    같은 사고의 **다른 입구** — 그리고 그 입구를 막는 방식.
-
-    저장소를 못 연 자리에서도 예전 localStorage 한 벌은 읽히고, 그때 읽기는 `found` 로
-    답한다(그래야 읽을 수 있는 인계를 안 버린다). 그 답을 그대로 삭제 허가로 쓰면
-    IndexedDB 를 한 번도 못 읽은 채 삭제가 진행돼, 그 사이 다른 탭이 갈아 끼운 한 벌이
-    사라진다.
-
-    한때 이 갈래를 통째로 「모르겠다」로 접었는데 그러면 반대쪽이 깨졌다 — 사용자가
-    「버리기」를 골라도 예전 한 벌이 남아 다음 화면 이동에서 같은 확인이 다시 뜨고,
-    저장에 성공한 뒤에도 남아 다시 저장하면 같은 네컷이 서버에 한 벌 더 생긴다.
-
-    그래서 **지울 것만 지운다** — 확인한 예전 키는 걷고, 못 읽은 IndexedDB 레코드는 그대로 둔다.
-  */
-  it("열기 실패 뒤에 읽은 예전 보관물은 그 키만 지운다", async () => {
-    // 다른 탭이 방금 갈아 끼운 한 벌. 사용자는 이것을 본 적이 없다.
-    await setPendingGuestSave(ENTRY, NOW + 1_000);
-    // 사용자에게 물어본 것은 예전 localStorage 한 벌이었다 — 지문(savedAt)이 다르다.
-    window.localStorage.setItem(
-      LEGACY_KEY_V2,
-      JSON.stringify({ ...ENTRY, savedAt: NOW }),
-    );
-    store.failNextOpens = 1;
-
-    // 확인한 그 한 벌이므로 「지웠다」로 끝난다.
-    expect(await clearIfUnchangedLikeBridge(NOW, NOW)).toBe(true);
-
-    // 지운 것은 예전 키뿐이다.
-    expect(window.localStorage.getItem(LEGACY_KEY_V2)).toBeNull();
-    // 못 읽은 IndexedDB 레코드는 그대로다 — 여기 원본 4장이 들어 있다.
-    expect(storedRecord()).not.toBeNull();
-    expect((await getPendingGuestSave(NOW))?.savedAt).toBe(NOW + 1_000);
-  });
-
-  /*
-    반대쪽 못 — 지문이 다르면 못 연 자리에서도 아무것도 지우지 않는다.
-    「못 열었으면 예전 키를 걷는다」로 뭉개면 사용자가 확인한 적 없는 한 벌이 사라진다.
-  */
-  it("열기 실패 뒤에 읽은 예전 보관물도 지문이 다르면 지우지 않는다", async () => {
-    window.localStorage.setItem(
-      LEGACY_KEY_V2,
-      JSON.stringify({ ...ENTRY, savedAt: NOW }),
-    );
-    store.failNextOpens = 1;
-
-    // 물어본 것은 다른 시각의 한 벌이었다.
-    expect(await clearIfUnchangedLikeBridge(NOW + 5_000, NOW)).toBe(false);
-    expect(window.localStorage.getItem(LEGACY_KEY_V2)).not.toBeNull();
-  });
-
-  /*
     회귀 — **대조와 삭제 사이에 다른 탭이 끼어들지 못한다.**
 
     나눠서 하던 때는 읽기가 Blob 넷을 data URL 로 되돌리는 동안 창이 열려 있었고, 그 사이
@@ -1111,7 +914,7 @@ describe("pendingGuestSave", () => {
     네컷으로 바뀌어 그대로 뒀어요"라는 **사실과 다른 안내**를 띄웠다.
   */
   it("열어서 아무것도 없으면 이미 지운 것으로 끝낸다", async () => {
-    // 저장소는 열리고, 레코드도 예전 키도 없다.
+    // 저장소는 열리고, 레코드가 없다.
     const result = await clearPendingGuestSaveIfUnchanged(
       (entry) => entry.savedAt === NOW,
       NOW,
@@ -1122,7 +925,7 @@ describe("pendingGuestSave", () => {
 
   // 반대쪽 못 — **못 열었으면** 여전히 「모르겠다」다. 그 자리에서 성공이라고 답하면
   // 호출부가 안 지운 것을 지웠다고 안내한다.
-  it("못 열었고 예전 보관물도 없으면 모르겠다로 답한다", async () => {
+  it("못 열었으면 모르겠다로 답한다", async () => {
     store.openFails = true;
 
     const result = await clearPendingGuestSaveIfUnchanged(
@@ -1277,40 +1080,8 @@ describe("pendingGuestSave", () => {
     expect(storedRecord()).toBeNull();
   });
 
-  /*
-    반대쪽 못 — 열기 실패에서 곧바로 손을 떼면 안 된다.
-
-    IndexedDB 를 못 여는 자리에도 예전 localStorage 보관물을 들고 온 사람이 있다. 그 한 벌은
-    저장소를 못 열어도 읽히므로, 「모르겠다」로 접으면 읽을 수 있는 인계를 버리는 것이다.
-  */
-  it("저장소를 열지 못해도 예전 localStorage 보관물은 읽어 준다", async () => {
-    window.localStorage.setItem(
-      LEGACY_KEY_V2,
-      JSON.stringify({ ...ENTRY, savedAt: NOW }),
-    );
-    store.openFails = true;
-
-    const read = await readPendingGuestSave(NOW);
-    expect(read.status).toBe("found");
-    expect(read.status === "found" && read.entry.sources).toEqual(SOURCES);
-
-    // 다만 **확인한 답은 아니다.** IndexedDB 는 못 열었으므로 그 표시를 같이 싣는다.
-    expect(read).toMatchObject({ status: "found", opened: false });
-    /*
-      그리고 지울 때는 **그 키만** 걷는다. 통째로 지우면 못 읽은 IndexedDB 레코드까지
-      사라지고, 접어 버리면 사용자가 「버리기」를 골라도 이 한 벌이 남아 다음 화면
-      이동에서 같은 확인이 다시 뜬다.
-    */
-    expect(await clearIfUnchangedLikeBridge(NOW, NOW)).toBe(true);
-    expect(window.localStorage.getItem(LEGACY_KEY_V2)).toBeNull();
-  });
-
-  it("보관하면 예전 localStorage 키를 같이 걷어낸다", async () => {
-    window.localStorage.setItem("harucut:pending-guest-save:v1", "old");
-    window.localStorage.setItem(LEGACY_KEY_V2, "old");
-
+  it("지우면 없는 것으로 읽힌다", async () => {
     await setPendingGuestSave(ENTRY, NOW);
-    expect(window.localStorage.length).toBe(0);
 
     await clearPendingGuestSave();
     expect(await getPendingGuestSave(NOW)).toBeNull();

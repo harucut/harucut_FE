@@ -10,7 +10,7 @@
  * 서버가 원본을 잃었거나(SOURCE_*) 재접수가 바닥난(DISPATCH_EXHAUSTED) 실패도 「다시 찍어 주세요」가 아니다.
  * 이 표에는 문구가 따로 필요한 것만 둔다 — 나머지는 기본 문구(다시 시도)다.
  */
-export type ComposeFailureCode =
+type ComposeFailureCode =
   | "SOURCE_MISSING"
   | "SOURCE_UNREADABLE"
   | "ASSET_MISSING"

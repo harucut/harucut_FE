@@ -210,10 +210,6 @@ export const FOURCUT_FILTERS: FourcutFilterOption[] = FOURCUT_FILTER_DEFINITIONS
   ...definition,
 }));
 
-export function getFourcutFilterOption(filterId: FourcutFilterId) {
-  return FOURCUT_FILTERS.find((filter) => filter.id === filterId) ?? FOURCUT_FILTERS[0];
-}
-
 /*
   격자 17. 처음엔 33 이었는데 실제 폰(갤럭시 A32, 2026-12-03)에서 표 7개를 만드는 데 0.8~1.3초가 걸려, 꾸미기에 들어가며
   보정 견본 8개를 그릴 때 화면이 1.1초 멎었다(긴 작업 1130ms 실측). 17 이면 계산이 약 7분의 1이다.

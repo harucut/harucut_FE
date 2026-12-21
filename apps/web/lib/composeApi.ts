@@ -1,9 +1,8 @@
 "use client";
 
-import { withRequestDeadline } from "@/lib/requestDeadline";
+import { DEFAULT_REQUEST_DEADLINE_MS, withRequestDeadline } from "@/lib/requestDeadline";
 import { clientApi } from "@/lib/clientApi";
-import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import { apiData } from "@/lib/apiEnvelope";
 
 /**
  * 네컷 서버 합성.
@@ -32,7 +31,7 @@ import { requireData } from "@/lib/apiEnvelope";
  * 게다가 되돌아갈 곳도 없어졌다 — 완성본을 등록하던 API 가 사라졌다(405).
  */
 
-export type ComposeStatus = "PENDING" | "DONE" | "FAILED";
+type ComposeStatus = "PENDING" | "DONE" | "FAILED";
 
 export type ComposeJob = {
   jobId: number;
@@ -70,23 +69,21 @@ export type ComposeRequest = {
 };
 
 export async function requestCompose(body: ComposeRequest): Promise<ComposeJob> {
-  const res = await withRequestDeadline(30_000, (signal) => clientApi.post<ApiEnvelope<ComposeJob>>(
+  return apiData<ComposeJob>("합성 작업", withRequestDeadline(DEFAULT_REQUEST_DEADLINE_MS, (signal) => clientApi.post(
     "/api/client/user/media/compose",
     body,
     { signal },
-  ));
-  return requireData(res.data, "합성 작업");
+  )));
 }
 
 export async function getComposeJob(
   jobId: number,
   options?: { signal?: AbortSignal },
 ): Promise<ComposeJob> {
-  const res = await clientApi.get<ApiEnvelope<ComposeJob>>(
+  return apiData<ComposeJob>("합성 상태", clientApi.get(
     `/api/client/user/media/compose/${jobId}`,
     options,
-  );
-  return requireData(res.data, "합성 상태");
+  ));
 }
 
 export class ComposeFailedError extends Error {
@@ -134,33 +131,24 @@ type WaitOptions = {
  * 30초를 주면 90초를 약속해 놓고 110초까지 끄는 셈이 된다 — 총 상한이 사용자에게 한 약속이라
  * 그쪽이 이긴다.
  */
-export const POLL_REQUEST_DEADLINE_MS = 30_000;
+export const POLL_REQUEST_DEADLINE_MS = DEFAULT_REQUEST_DEADLINE_MS;
 
 /**
  * 조회 한 번. **취소(사용자가 떠남)와 상한(답이 안 옴)을 구별해서** 올린다.
  *
- * 호출부 signal 과 상한을 컨트롤러 하나로 합친다(`lib/userMediaApi.ts` 의
- * AbortController + setTimeout 과 같은 모양). 합친 signal 은 `clientApi` 를 지나 fetch 까지
+ * 호출부 signal 과 상한을 컨트롤러 하나로 합친다(`withRequestDeadline` 이 한다 — 삭제와 같은
+ * 도우미다). 합친 signal 은 `clientApi` 를 지나 fetch 까지
  * 가고, 401 재발급을 **기다리는 쪽**에도 걸린다(`clientApi` 의 `Promise.race`) — 재발급이
  * 멈춰도 여기서 매달려 있지 않는다.
  */
-async function pollComposeJob(
+function pollComposeJob(
   jobId: number,
   deadlineMs: number,
   signal: AbortSignal | undefined,
 ): Promise<ComposeJob> {
-  const controller = new AbortController();
-  let deadlineHit = false;
-  const deadline = setTimeout(() => {
-    deadlineHit = true;
-    controller.abort();
-  }, deadlineMs);
-  const relayAbort = () => controller.abort();
-  signal?.addEventListener("abort", relayAbort, { once: true });
-
-  try {
-    return await getComposeJob(jobId, { signal: controller.signal });
-  } catch (error) {
+  return withRequestDeadline(
+    deadlineMs,
+    (merged) => getComposeJob(jobId, { signal: merged }),
     /*
       상한에 걸린 것만 이름을 바꾼다. 사용자가 끊은 것은 AbortError 그대로 올린다 —
       호출부는 그 이름으로 취소를 가려내고(clientApi 의 `isAbortError` 와 같은 규약),
@@ -169,15 +157,11 @@ async function pollComposeJob(
 
       상한이 지났으면 무슨 오류가 왔든 상한으로 접는다 — 기다린 시간은 이미 넘겼고
       결과를 모르는 것도 같다(userMediaApi 의 deleteMedia 와 같은 판단).
-      둘이 같은 순간에 겹치면 취소를 앞세운다(`!signal?.aborted`). 떠난 화면에는 아무것도
+      둘이 같은 순간에 겹치면 취소를 앞세운다(도우미의 `!signal?.aborted`). 떠난 화면에는 아무것도
       못 띄우니 그쪽 판정이 맞다 — 다만 이 겹침은 테스트로 못 박지 못했다.
     */
-    if (deadlineHit && !signal?.aborted) throw new ComposeTimeoutError();
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-    signal?.removeEventListener("abort", relayAbort);
-  }
+    { signal, onTimeout: () => new ComposeTimeoutError() },
+  );
 }
 
 /**

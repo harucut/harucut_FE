@@ -1,13 +1,11 @@
-import type { UserInfo } from "@/lib/api-types";
-
-export type PlanTier = "BASIC" | "PLUS" | "PRO";
+import type { PlanTierCode, UserInfo } from "@/lib/api-types";
 
 export type PlanInfo = {
-  name: PlanTier;
+  name: PlanTierCode;
   /** 저장 가능한 프레임 개수 */
   limit: number;
   /** 상위 요금제 이름 (PRO는 없음) */
-  next: PlanTier | null;
+  next: PlanTierCode | null;
   /** 상위 요금제의 저장 한도 */
   nextLimit: number | null;
 };
@@ -16,23 +14,23 @@ export type PlanInfo = {
 // 서버 `frameRetentionLimit` 과 같은 값이며(무제한을 서버는 -1, 여기서는 Infinity 로 쓴다),
 // 구독 사용량 조회를 못 받을 때의 폴백이다.
 // PRO 는 가격표에서 내렸지만 쿠폰으로 받은 사용자가 있어 한도 계산은 그대로 남긴다.
-export const PLAN_FRAME_LIMITS: Record<PlanTier, number> = {
+const PLAN_FRAME_LIMITS: Record<PlanTierCode, number> = {
   BASIC: 0,
   PLUS: 3,
   PRO: Number.POSITIVE_INFINITY,
 };
 
-const PLAN_ORDER: PlanTier[] = ["BASIC", "PLUS", "PRO"];
+const PLAN_ORDER: PlanTierCode[] = ["BASIC", "PLUS", "PRO"];
 
 /** 게이지에 그리는 점 최대 개수(유한 표시용 상한). PRO는 무제한이라 한도와 분리해 고정한다. */
-export const MAX_GAUGE_DOTS = 6;
+const MAX_GAUGE_DOTS = 6;
 
 /**
  * 사용자 요금제(tier)로 보관 한도/상위 요금제 정보를 만든다.
  * tier가 없으면(미로그인·미제공) BASIC 기본값으로 처리한다.
  */
 export function resolvePlanInfo(tier: UserInfo["planTier"] | undefined): PlanInfo {
-  const name: PlanTier =
+  const name: PlanTierCode =
     tier === "PLUS" || tier === "PRO" || tier === "BASIC" ? tier : "BASIC";
   const idx = PLAN_ORDER.indexOf(name);
   const next = idx >= 0 && idx < PLAN_ORDER.length - 1 ? PLAN_ORDER[idx + 1] : null;

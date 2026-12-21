@@ -19,7 +19,17 @@ export function detectInAppBrowser(userAgent = typeof navigator === "undefined" 
 /** 이 주소를 기기 기본 브라우저로 연다. 열 방법을 모르면 false — 호출부가 링크 복사를 안내한다. */
 export function openInExternalBrowser(href: string, userAgent = navigator.userAgent): boolean {
   const ua = userAgent.toLowerCase();
-  const kind = detectInAppBrowser(ua);
+  return leaveInAppBrowser(href, detectInAppBrowser(ua), /android/.test(ua));
+}
+
+/**
+ * **판별이 끝난 뒤의 나가기.** 어느 인앱 브라우저인지는 부르는 쪽이 정해서 준다.
+ *
+ * 판별을 받는 까닭: 들어올 때 자동으로 내보내는 훅(hooks/useExternalBrowserRedirect.ts)은 이 파일의
+ * `detectInAppBrowser` 와 판별 범위가 다르다(일반 브라우저 제외, 라인·밴드를 더 넓게 본다). 나가는
+ * 주소를 만드는 일만 한 벌로 두고, 누구를 내보낼지는 각자 정한다.
+ */
+export function leaveInAppBrowser(href: string, kind: InAppKind, isAndroid: boolean): boolean {
   if (kind === "kakao") {
     window.location.replace(`kakaotalk://web/openExternal?url=${encodeURIComponent(href)}`);
     return true;
@@ -30,7 +40,7 @@ export function openInExternalBrowser(href: string, userAgent = navigator.userAg
     window.location.replace(url.toString());
     return true;
   }
-  if (kind === "other" && /android/.test(ua)) {
+  if (kind === "other" && isAndroid) {
     const hostAndPath = href.replace(/^https?:\/\//i, "");
     window.location.replace(
       `intent://${hostAndPath}#Intent;scheme=${href.startsWith("https") ? "https" : "http"};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(href)};end`,

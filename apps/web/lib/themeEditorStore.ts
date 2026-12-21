@@ -25,11 +25,39 @@ import type {
   ComponentType,
 } from "@/lib/types/themeEditor";
 
-// 에디터 내부에서 쓰는 임시 ID 생성기
+/** 아직 서버에 안 올린, 이 기기에만 있는 이미지 주소인가. */
 function isLocalImageSource(src: string) {
   return src.startsWith("blob:") || src.startsWith("data:");
 }
 
+/** blob 주소를 해제한다. 던지지 않는다. */
+function revokeUrl(url: string) {
+  try {
+    URL.revokeObjectURL(url);
+  } catch {}
+}
+
+/** 배경이 이미지면 그 주소를 해제한다. */
+function revokeBackground(background: ThemeBackground) {
+  if (background.type === "IMAGE" && background.url) revokeUrl(background.url);
+}
+
+/** 자유 사진 칸을 깊게 복사한다 — 칸의 모양(shape)까지 남의 객체를 물고 있지 않게. */
+function cloneCells(cells: FreeCell[]): FreeCell[] {
+  return cells.map((cell) => ({ ...cell, shape: { ...cell.shape } }));
+}
+
+/** 들여온 문서의 자유 칸. 개수가 맞지 않으면(없는 것 포함) 고정 레이아웃이다. */
+function restoreCells(cells: FreeCell[] | null | undefined): FreeCell[] | null {
+  return cells?.length === FREE_CELL_COUNT ? cloneCells(cells) : null;
+}
+
+/** 칸별 누끼 표시를 네 칸으로 맞춘다. */
+function normalizeCutouts(cutouts: readonly boolean[] | undefined): boolean[] {
+  return [0, 1, 2, 3].map((i) => Boolean(cutouts?.[i]));
+}
+
+// 에디터 내부에서 쓰는 임시 ID 생성기
 const uid = (prefix = "front") => `${prefix}-${crypto.randomUUID()}`;
 
 // zIndex를 1..N으로 정규화해 레이어 순서 일관성 유지
@@ -228,9 +256,8 @@ type State = {
   // 숨김 레이어 제외하고 서버 전송용 JSON 생성
   exportJson: () => ThemeExportJson | null;
   importJson: (data: ThemeExportJson) => void;
-  // localStorage WIP 초안을 에디터 상태로 복원(dataURL 사진은 File로 되살림).
   /**
-   * 초안을 편집기에 들인다. 로컬 초안은 숨김을 풀어 들인다(예전부터의 동작). 서버 초안은 다른 기기에서 숨긴
+   * 초안(이 기기의 localStorage 초안·서버 초안)을 편집기에 들인다. dataURL 사진은 File 로 되살린다. 로컬 초안은 숨김을 풀어 들인다(예전부터의 동작). 서버 초안은 다른 기기에서 숨긴
    * 레이어가 그대로여야 해서 `preserveHidden` 으로 지킨다.
    */
   hydrateDraft: (draft: EditorDraft, options?: { preserveHidden?: boolean }) => void;
@@ -330,9 +357,7 @@ function restoreSnapshot(s: State, snap: EditorSnapshot): Partial<State> {
     };
   }
   if (!sameFile && s.background.type === "IMAGE" && s.pendingBackgroundFile && s.background.url) {
-    try {
-      URL.revokeObjectURL(s.background.url);
-    } catch {}
+    revokeUrl(s.background.url);
   }
   const ids = new Set(snap.components.map((c) => c.id));
   return {
@@ -346,8 +371,24 @@ function restoreSnapshot(s: State, snap: EditorSnapshot): Partial<State> {
   };
 }
 
-// 프레임 변경/리셋 시 에디터 상태 초기화 (메모리 정리 포함)
 type UploadedImage = { key: string; url: string; assetId: string };
+
+/**
+ * 같은 원본을 두 번 올리지 않도록 경로별로 한 번만 올린다. 올린 것은 `uploaded` 에 적는다.
+ *
+ * 공통 자산으로 올린다 — 서버가 바이트를 열어 보고 VERIFIED 로 만든 것만 프레임에
+ * 쓸 수 있다(lib/assetUploadApi.ts). WEBP·GIF 는 거기서 PNG 로 바뀐다.
+ * 그릴 주소는 이번 세션의 로컬 src 를 그대로 쓴다. 자산 조회 URL 은 5분이면 끝난다.
+ */
+async function uploadOnce(uploaded: Map<string, UploadedImage>, src: string, file: File): Promise<UploadedImage> {
+  const cached = uploaded.get(src);
+  if (cached) return cached;
+
+  const { key, assetId } = await uploadAsset({ file, purpose: "FRAME_ASSET" });
+  const entry = { key, url: src, assetId };
+  uploaded.set(src, entry);
+  return entry;
+}
 
 /**
  * 올린 이미지를 레이어·되돌리기 이력·사진 목록에 반영한다. 최종 저장과 서버 초안이 같이 쓴다.
@@ -378,6 +419,26 @@ function withUploadedImages(
   };
 }
 
+/** 레이어를 한 칸 옮긴다(+1 위로, -1 아래로). 없는 레이어거나 이미 끝이면 그대로 둔다. */
+function moveLayer(s: State, id: string, delta: 1 | -1): State | Pick<State, "past" | "future" | "components"> {
+  const idx = s.components.findIndex((c) => c.id === id);
+  const target = idx + delta;
+  if (idx < 0 || target < 0 || target >= s.components.length) return s;
+
+  const next = [...s.components];
+  [next[idx], next[target]] = [next[target], next[idx]];
+  return { ...record(s), components: normalizeZ(next) };
+}
+
+/** 레이어의 숨김·잠금을 뒤집는다. */
+function toggleFlag(s: State, id: string, flag: "hidden" | "locked"): Pick<State, "past" | "future" | "components"> {
+  return {
+    ...record(s),
+    components: s.components.map((c) => (c.id === id ? { ...c, [flag]: !c[flag] } : c)),
+  };
+}
+
+// 프레임 변경/리셋 시 에디터 상태 초기화 (메모리 정리 포함)
 function resetEditorState(get: () => State) {
   const state = get();
 
@@ -386,16 +447,8 @@ function resetEditorState(get: () => State) {
   resetAssetQueue();
 
   // 업로드 이미지 메모리 정리
-  for (const p of state.assets.photos) {
-    try {
-      URL.revokeObjectURL(p.src);
-    } catch {}
-  }
-  if (state.background.type === "IMAGE" && state.background.url) {
-    try {
-      URL.revokeObjectURL(state.background.url);
-    } catch {}
-  }
+  for (const p of state.assets.photos) revokeUrl(p.src);
+  revokeBackground(state.background);
 
   return {
     tab: "PHOTO" as ComponentType,
@@ -487,11 +540,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
   setBackgroundColor: (color) =>
     set((s) => {
       // 색을 고르면 배경 이미지는 해제한다.
-      if (s.background.type === "IMAGE" && s.background.url) {
-        try {
-          URL.revokeObjectURL(s.background.url);
-        } catch {}
-      }
+      revokeBackground(s.background);
       const normalized = normalizeHexColor(color);
       return {
         // 색상 입력은 값이 바뀔 때마다 들어온다. 한 번 고르는 동안은 한 단계로 묶는다.
@@ -506,11 +555,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     }),
   setBackgroundImage: (file) =>
     set((s) => {
-      if (s.background.type === "IMAGE" && s.background.url) {
-        try {
-          URL.revokeObjectURL(s.background.url);
-        } catch {}
-      }
+      revokeBackground(s.background);
       const url = URL.createObjectURL(file);
       return {
         ...record(s),
@@ -532,11 +577,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     }),
   clearBackgroundImage: () =>
     set((s) => {
-      if (s.background.type === "IMAGE" && s.background.url) {
-        try {
-          URL.revokeObjectURL(s.background.url);
-        } catch {}
-      }
+      revokeBackground(s.background);
       return {
         ...record(s),
         background: { type: "COLOR", value: normalizeHexColor(s.backgroundColor) },
@@ -630,9 +671,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
           ...mapHistory(current, replacePhoto),
         }));
 
-        try {
-          URL.revokeObjectURL(previousSrc);
-        } catch {}
+        revokeUrl(previousSrc);
 
         return { ok: true as const };
       } catch (error) {
@@ -660,9 +699,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     // 원본이 사라졌으면 그 이전으로는 되돌릴 수 없으므로 이력을 함께 버린다.
     const historyUsesAsset = historyUses(state, usesAsset);
 
-    try {
-      URL.revokeObjectURL(asset.src);
-    } catch {}
+    revokeUrl(asset.src);
 
     set((s) => ({
       assets: {
@@ -677,11 +714,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
 
   resetPhotos: () => {
     const state = get();
-    for (const p of state.assets.photos) {
-      try {
-        URL.revokeObjectURL(p.src);
-      } catch {}
-    }
+    for (const p of state.assets.photos) revokeUrl(p.src);
     set((s) => ({
       assets: { ...s.assets, photos: [] },
       // 원본을 전부 버렸으므로 사진 레이어가 든 이력도 되살릴 수 없다(위 removePhotoAsset 참고).
@@ -710,21 +743,8 @@ export const useThemeEditorStore = create<State>((set, get) => ({
    */
   finalizeAssetsForSave: () =>
     runOnAssetQueue(async () => {
-      // 같은 원본을 두 번 올리지 않도록 경로별로 한 번만 올린다.
+      // 같은 원본을 두 번 올리지 않도록 경로별로 한 번만 올린다(uploadOnce).
       const uploaded = new Map<string, UploadedImage>();
-
-      const uploadOnce = async (src: string, file: File) => {
-        const cached = uploaded.get(src);
-        if (cached) return cached;
-
-        // 공통 자산으로 올린다 — 서버가 바이트를 열어 보고 VERIFIED 로 만든 것만 프레임에
-        // 쓸 수 있다(lib/assetUploadApi.ts). WEBP·GIF 는 거기서 PNG 로 바뀐다.
-        // 그릴 주소는 이번 세션의 로컬 src 를 그대로 쓴다. 자산 조회 URL 은 5분이면 끝난다.
-        const { key, assetId } = await uploadAsset({ file, purpose: "FRAME_ASSET" });
-        const entry = { key, url: src, assetId };
-        uploaded.set(src, entry);
-        return entry;
-      };
 
       /*
         **숨긴 층은 손대지 않는다.**
@@ -746,7 +766,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       for (const asset of assets.photos) {
         if (!asset.file || !usedPhotoSrcs.has(asset.src)) continue;
         if (!needsUpload(asset.src)) continue;
-        await uploadOnce(asset.src, asset.file);
+        await uploadOnce(uploaded, asset.src, asset.file);
       }
 
       // 2) 기본 스티커 — 정적 경로를 받아다 그대로 올린다.
@@ -767,6 +787,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         const blob = await res.blob();
         const name = src.split("/").pop() || "sticker.png";
         await uploadOnce(
+          uploaded,
           src,
           new File([blob], name, { type: blob.type || "image/png" }),
         );
@@ -837,9 +858,8 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         components.filter((c) => c.type === "PHOTO" && isLocalImageSource(c.source)).map((c) => c.source),
       );
       for (const asset of assets.photos) {
-        if (!asset.file || !usedPhotoSrcs.has(asset.src) || uploaded.has(asset.src)) continue;
-        const { key, assetId } = await uploadAsset({ file: asset.file, purpose: "FRAME_ASSET" });
-        uploaded.set(asset.src, { key, url: asset.src, assetId });
+        if (!asset.file || !usedPhotoSrcs.has(asset.src)) continue;
+        await uploadOnce(uploaded, asset.src, asset.file);
       }
 
       const { background, pendingBackgroundFile } = get();
@@ -874,32 +894,18 @@ export const useThemeEditorStore = create<State>((set, get) => ({
 
     const id = uid(type === "PHOTO" ? "photo" : "sticker");
 
-    const draft: EditorComponent =
-      type === "PHOTO"
-        ? {
-            id,
-            type: "PHOTO",
-            source: src,
-            ...placed(700, 500),
-            scale: 1,
-            rotation: 0,
-            zIndex: 0,
-            styleJson: { opacity: 1 },
-            locked: false,
-            hidden: false,
-          }
-        : {
-            id,
-            type: "STICKER",
-            source: src,
-            ...placed(600, 600),
-            scale: 1,
-            rotation: 0,
-            zIndex: 0,
-            styleJson: { opacity: 1 },
-            locked: false,
-            hidden: false,
-          };
+    const draft: EditorComponent = {
+      id,
+      type,
+      source: src,
+      ...(type === "PHOTO" ? placed(700, 500) : placed(600, 600)),
+      scale: 1,
+      rotation: 0,
+      zIndex: 0,
+      styleJson: { opacity: 1 },
+      locked: false,
+      hidden: false,
+    };
 
     set((s) => ({
       ...record(s),
@@ -1064,45 +1070,13 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     }));
   },
 
-  moveLayerUp: (id) => {
-    set((s) => {
-      const idx = s.components.findIndex((c) => c.id === id);
-      if (idx < 0 || idx === s.components.length - 1) return s;
+  moveLayerUp: (id) => set((s) => moveLayer(s, id, 1)),
 
-      const next = [...s.components];
-      [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-      return { ...record(s), components: normalizeZ(next) };
-    });
-  },
+  moveLayerDown: (id) => set((s) => moveLayer(s, id, -1)),
 
-  moveLayerDown: (id) => {
-    set((s) => {
-      const idx = s.components.findIndex((c) => c.id === id);
-      if (idx <= 0) return s;
+  toggleHidden: (id) => set((s) => toggleFlag(s, id, "hidden")),
 
-      const next = [...s.components];
-      [next[idx], next[idx - 1]] = [next[idx - 1], next[idx]];
-      return { ...record(s), components: normalizeZ(next) };
-    });
-  },
-
-  toggleHidden: (id) => {
-    set((s) => ({
-      ...record(s),
-      components: s.components.map((c) =>
-        c.id === id ? { ...c, hidden: !c.hidden } : c,
-      ),
-    }));
-  },
-
-  toggleLocked: (id) => {
-    set((s) => ({
-      ...record(s),
-      components: s.components.map((c) =>
-        c.id === id ? { ...c, locked: !c.locked } : c,
-      ),
-    }));
-  },
+  toggleLocked: (id) => set((s) => toggleFlag(s, id, "locked")),
 
   exportJson: () => {
     const { frameId, components, backgroundColor, background, cellCutouts, cells } = get();
@@ -1121,7 +1095,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       frameId,
       background: exportedBackground,
       cellCutouts: [...cellCutouts],
-      ...(cells ? { cells: cells.map((cell) => ({ ...cell, shape: { ...cell.shape } })) } : {}),
+      ...(cells ? { cells: cloneCells(cells) } : {}),
       components: normalized
         .filter((c) => !c.hidden)
         .map((c) => ({
@@ -1170,9 +1144,9 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         ...emptyHistory(),
 
         cellCutouts: Array.isArray(data.cellCutouts)
-          ? [0, 1, 2, 3].map((i) => Boolean(data.cellCutouts?.[i]))
+          ? normalizeCutouts(data.cellCutouts)
           : [false, false, false, false],
-        cells: data.cells?.length === FREE_CELL_COUNT ? data.cells.map((cell) => ({ ...cell, shape: { ...cell.shape } })) : null,
+        cells: restoreCells(data.cells),
         background: data.background ?? {
           type: "COLOR",
           value: DEFAULT_EDITOR_BACKGROUND_COLOR,
@@ -1189,7 +1163,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     });
   },
 
-  // localStorage WIP 초안을 에디터 상태로 복원한다. dataURL 사진은 File로 되살려
+  // 초안을 에디터 상태로 복원한다. dataURL 사진은 File로 되살려
   // 저장 시 finalizeAssetsForSave가 S3에 올릴 수 있게 한다.
   hydrateDraft: (draft, options) => {
     set(() => {
@@ -1243,9 +1217,9 @@ export const useThemeEditorStore = create<State>((set, get) => ({
             ? normalizeHexColor(draft.background.value)
             : normalizeHexColor(draft.backgroundColor),
         pendingBackgroundFile,
-        cellCutouts: [0, 1, 2, 3].map((i) => Boolean(draft.cellCutouts?.[i])),
-        // 칸 자유 편집이 생기기 전 초안에는 키가 없다 — 고정 레이아웃.
-        cells: draft.cells?.length === FREE_CELL_COUNT ? draft.cells.map((cell) => ({ ...cell, shape: { ...cell.shape } })) : null,
+        cellCutouts: normalizeCutouts(draft.cellCutouts),
+        // 고정 레이아웃 초안에는 칸 키가 없다.
+        cells: restoreCells(draft.cells),
         assets: { photos },
       };
     });

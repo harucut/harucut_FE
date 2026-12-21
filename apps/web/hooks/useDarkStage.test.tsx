@@ -10,8 +10,8 @@ import { render } from "@testing-library/react";
 import { ColorThemeSync } from "@/components/theme/ColorThemeSync";
 import { useDarkStage } from "@/hooks/useDarkStage";
 import { COLOR_THEME_STORAGE_KEY } from "@/lib/colorTheme";
+import { enterShell, leaveShell, type Posted } from "@/tests/nativeShell";
 
-type Posted = { type: string; scheme?: string };
 
 let posted: Posted[];
 
@@ -40,19 +40,12 @@ beforeEach(() => {
   window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, "light");
 
   // 상태바는 앱 셸 안에서만 움직인다. 셸인 척해야 지시가 보인다.
-  posted = [];
-  window.__HARUCUT_NATIVE__ = { version: 1, platform: "android" };
-  window.ReactNativeWebView = {
-    postMessage: (raw: string) => {
-      posted.push(JSON.parse(raw) as Posted);
-    },
-  };
+  posted = enterShell(1);
 });
 
 afterEach(() => {
   window.localStorage.clear();
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
+  leaveShell();
 });
 
 it("머무는 동안 다른 탭이 테마를 바꿔도 상태바와 theme-color 는 다크로 남는다", () => {

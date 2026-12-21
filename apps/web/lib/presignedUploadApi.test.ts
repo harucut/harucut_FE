@@ -9,6 +9,7 @@ jest.mock("@/lib/clientApi", () => ({
 }));
 
 import {
+  MAX_UPLOAD_BYTES,
   PRESIGNED_UPLOAD_TYPES,
   UploadValidationError,
   getImageUrlByKey,
@@ -170,6 +171,17 @@ describe("presigned upload flow", () => {
       "/api/client/user/files/presigned-upload",
       expect.objectContaining({ fileSize: 1 }),
     );
+  });
+
+  it("10MB 를 넘으면 발급 요청 자체를 하지 않는다", async () => {
+    await expect(
+      uploadToS3WithPresigned({
+        file: new File([new Uint8Array(MAX_UPLOAD_BYTES + 1)], "cut.jpg", { type: "image/jpeg" }),
+        type: PRESIGNED_UPLOAD_TYPES.FOURCUT_SOURCE,
+      }),
+    ).rejects.toThrow(/10MB/);
+
+    expect(mockPost).not.toHaveBeenCalled();
   });
 });
 

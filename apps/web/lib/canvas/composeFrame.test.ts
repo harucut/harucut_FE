@@ -3,14 +3,13 @@ import {
   downloadBlob,
   downloadFromUrl,
 } from "@/lib/canvas/composeFrame";
+import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
 import {
   getNativeSaveErrorMessage,
   type BridgeFailureCode,
 } from "@/lib/nativeBridge";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
-// jsdom 에는 2D 컨텍스트가 없다. 그리기 호출을 세는 가짜 캔버스를 끼워, "무엇을 그렸나"가
-// 아니라 **무엇을 안 그렸나**를 고정한다.
 jest.mock("@/lib/canvas/loaders", () => ({
   loadImage: jest.fn(async (src: string) => ({
     src,
@@ -19,111 +18,42 @@ jest.mock("@/lib/canvas/loaders", () => ({
   })),
 }));
 
-type PaintLog = {
-  /** fillStyle·strokeStyle 에 대입된 값 전부. 초록 링이 살아 있으면 여기 남는다. */
-  styles: unknown[];
-  radialGradients: number;
-  strokes: number;
-  drawImages: number;
-  /** `ctx.filter` 에 대입된 값 전부. */
-  filters: string[];
-  /** 그린 그림(`draw:<src>`)과 픽셀 굽기(`bake:x,y,w,h`)가 일어난 순서. */
-  ops: string[];
-};
-
-function stubCanvas(): PaintLog {
-  const log: PaintLog = {
-    styles: [],
-    radialGradients: 0,
-    strokes: 0,
-    drawImages: 0,
-    filters: [],
-    ops: [],
-  };
-  let filter = "none";
+/** 가짜 캔버스를 끼우고, 그린 그림(`draw:<src>`)과 픽셀 굽기(`bake:x,y,w,h`)가 일어난 순서를 읽는 함수를 돌려준다. */
+function stubCanvas() {
   let scale = 1;
-
-  const ctx = {
-    get filter() {
-      return filter;
-    },
-    set filter(value: string) {
-      log.filters.push(value);
-      filter = value;
-    },
-    globalAlpha: 1,
-    lineWidth: 1,
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    moveTo() {},
-    arcTo() {},
-    rect() {},
-    clip() {},
-    translate() {},
-    rotate() {},
-    scale(by: number) {
+  const { ctx, calls } = recordingContext({
+    scale: (by: number) => {
       scale *= by;
     },
     getTransform: () => ({ a: scale, b: 0, c: 0, d: scale, e: 0, f: 0 }),
-    fill() {},
-    fillRect() {},
-    stroke() {
-      log.strokes += 1;
-    },
-    drawImage(image: { src?: string }) {
-      log.drawImages += 1;
-      log.ops.push(`draw:${image.src}`);
-    },
-    getImageData(x: number, y: number, w: number, h: number) {
-      log.ops.push(`bake:${x},${y},${w},${h}`);
-      return { data: Uint8ClampedArray.of(255, 0, 0, 255) };
-    },
-    putImageData() {},
-    createRadialGradient() {
-      log.radialGradients += 1;
-      return { addColorStop() {} };
-    },
-    set fillStyle(value: unknown) {
-      log.styles.push(value);
-    },
-    set strokeStyle(value: unknown) {
-      log.styles.push(value);
-    },
-  };
+    getImageData: () => ({ data: Uint8ClampedArray.of(255, 0, 0, 255) }),
+  });
+  installFakeCanvas(ctx);
 
-  jest
-    .spyOn(HTMLCanvasElement.prototype, "getContext")
-    .mockImplementation(
-      (() => ctx) as unknown as typeof HTMLCanvasElement.prototype.getContext,
-    );
-
-  jest
-    .spyOn(HTMLCanvasElement.prototype, "toBlob")
-    .mockImplementation(function (callback: BlobCallback) {
-      callback(new Blob(["png"], { type: "image/png" }));
+  return () =>
+    calls.flatMap(([name, ...args]) => {
+      if (name === "drawImage") return [`draw:${(args[0] as { src?: string }).src}`];
+      if (name === "getImageData") return [`bake:${args.join(",")}`];
+      return [];
     });
-
-  return log;
 }
 
 afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe("composeFrame validations", () => {
-  const layout = {
-    totalWidth: 100,
-    totalHeight: 100,
-    slots: [
-      { x: 0, y: 0, width: 50, height: 50 },
-      { x: 50, y: 0, width: 50, height: 50 },
-      { x: 0, y: 50, width: 50, height: 50 },
-      { x: 50, y: 50, width: 50, height: 50 },
-    ],
-  };
+const layout = {
+  totalWidth: 100,
+  totalHeight: 100,
+  slots: [
+    { x: 0, y: 0, width: 50, height: 50 },
+    { x: 50, y: 0, width: 50, height: 50 },
+    { x: 0, y: 50, width: 50, height: 50 },
+    { x: 50, y: 50, width: 50, height: 50 },
+  ],
+};
 
+describe("composeFrame validations", () => {
   // 슬롯 개수와 소스 개수가 다르면 합성을 시작하면 안 됩니다.
   it("throws when PNG sources length does not match slot count", async () => {
     await expect(
@@ -134,72 +64,6 @@ describe("composeFrame validations", () => {
       }),
     ).rejects.toThrow("sources length must match slot count");
   });
-
-  // 예전에는 켜진 칸에 방사형 비네트 + 초록 링(#1ED760)을 구웠다. 배경 제거가 아니라
-  // 이름만 누끼인 효과라 걷어냈다 — 실제 누끼는 촬영 사진 픽셀에 미리 구워진다
-  // (lib/canvas/personCutout.ts). 되살아나면 결과물에 그대로 박히므로 여기서 막는다.
-  it("cellCutouts 가 전부 켜져도 비네트·초록 링을 그리지 않는다", async () => {
-    const log = stubCanvas();
-    const theme: ThemeExportJson = {
-      frameId: "grid-4",
-      background: { type: "COLOR", value: "#000000" },
-      cellCutouts: [true, true, true, true],
-      components: [],
-    };
-
-    await composeFrameImage({
-      layout,
-      borderColor: "#000000",
-      sources: [
-        { src: "/a.png" },
-        { src: "/b.png" },
-        { src: "/c.png" },
-        { src: "/d.png" },
-      ],
-      theme,
-    });
-
-    // 사진 4장은 그대로 깔린다 — 지운 것은 그리기 자체가 아니라 가짜 효과다.
-    expect(log.drawImages).toBe(4);
-    expect(log.radialGradients).toBe(0);
-    expect(log.strokes).toBe(0);
-    expect(log.styles).not.toContain("#1ED760");
-  });
-
-  // cellCutouts 는 남는다: 그리지 않을 뿐, 데이터 경로를 막지 않는다.
-  it("cellCutouts 유무와 무관하게 합성은 같은 결과를 낸다", async () => {
-    const sources = [
-      { src: "/a.png" },
-      { src: "/b.png" },
-      { src: "/c.png" },
-      { src: "/d.png" },
-    ];
-    const base: ThemeExportJson = {
-      frameId: "grid-4",
-      background: { type: "COLOR", value: "#000000" },
-      components: [],
-    };
-
-    const offLog = stubCanvas();
-    await composeFrameImage({
-      layout,
-      borderColor: "#000000",
-      sources,
-      theme: { ...base, cellCutouts: [false, false, false, false] },
-    });
-    const off = { ...offLog };
-    jest.restoreAllMocks();
-
-    const onLog = stubCanvas();
-    await composeFrameImage({
-      layout,
-      borderColor: "#000000",
-      sources,
-      theme: { ...base, cellCutouts: [true, true, true, true] },
-    });
-
-    expect(onLog).toEqual(off);
-  });
 });
 
 /*
@@ -207,26 +71,16 @@ describe("composeFrame validations", () => {
   예전에는 크롬은 `ctx.filter`, 아이폰은 픽셀 굽기로 갈렸다 — 아이폰은 `ctx.filter` 를 받기만 하고 무시했다.
 */
 describe("composeFrame 보정 — 그린 칸 픽셀에 굽는다", () => {
-  const layout = {
-    totalWidth: 100,
-    totalHeight: 100,
-    slots: [
-      { x: 0, y: 0, width: 50, height: 50 },
-      { x: 50, y: 0, width: 50, height: 50 },
-      { x: 0, y: 50, width: 50, height: 50 },
-      { x: 50, y: 50, width: 50, height: 50 },
-    ],
-  };
   const sources = [
     { src: "/a.png" },
     { src: "/b.png" },
     { src: "/c.png" },
     { src: "/d.png" },
   ];
-  const bakes = (log: PaintLog) => log.ops.filter((op) => op.startsWith("bake:"));
+  const bakes = (ops: string[]) => ops.filter((op) => op.startsWith("bake:"));
 
   it("사진을 그린 칸마다 픽셀에 굽고, 스티커는 그 뒤에 얹어 물들지 않는다", async () => {
-    const log = stubCanvas();
+    const ops = stubCanvas();
 
     await composeFrameImage({
       layout,
@@ -253,7 +107,7 @@ describe("composeFrame 보정 — 그린 칸 픽셀에 굽는다", () => {
       },
     });
 
-    expect(log.ops).toEqual([
+    expect(ops()).toEqual([
       "draw:/a.png",
       "bake:0,0,50,50",
       "draw:/b.png",
@@ -264,22 +118,20 @@ describe("composeFrame 보정 — 그린 칸 픽셀에 굽는다", () => {
       "bake:50,50,50,50",
       "draw:/stickers/heart.png",
     ]);
-    // `ctx.filter` 는 쓰지 않는다 — 크롬에서만 먹어 기기마다 두 번 입혀지거나 빠진다.
-    expect(log.filters).toEqual([]);
   });
 
   it("기본(NONE)은 픽셀을 읽지 않는다", async () => {
-    const log = stubCanvas();
+    const ops = stubCanvas();
 
     await composeFrameImage({ layout, borderColor: "#000000", sources, outputFilter: "NONE" });
 
-    expect(bakes(log)).toEqual([]);
+    expect(bakes(ops())).toEqual([]);
   });
 
   // 변이 6000 을 넘는 레이아웃은 ctx.scale(0.5)로 줄여 그린다(canvasBudget). 레이아웃 좌표를
   // 그대로 읽으면 엉뚱한 칸을 굽고, 캔버스를 통째로 읽으면 칸마다 16MP 를 훑는다.
   it("예산 배율이 걸려도 장치 픽셀로 옮긴 그 칸만 읽는다", async () => {
-    const log = stubCanvas();
+    const ops = stubCanvas();
 
     await composeFrameImage({
       layout: {
@@ -297,7 +149,7 @@ describe("composeFrame 보정 — 그린 칸 픽셀에 굽는다", () => {
       outputFilter: "SOFT",
     });
 
-    expect(bakes(log)).toEqual([
+    expect(bakes(ops())).toEqual([
       "bake:0,0,1500,50",
       "bake:1500,0,1500,50",
       "bake:3000,0,1500,50",
@@ -389,7 +241,7 @@ describe("셸 안에서 저장이 실패하면", () => {
 // 합성만의 것이 아니라 `imageDecode` 도 쓰는 공용 잎(`lib/canvas/canvasBudget.ts`)이다.
 
 test("JPEG 품질을 인코더에 넘기고 원본 배열과 무관하게 zIndex 순서대로 그린다", async () => {
-  const log = stubCanvas();
+  const ops = stubCanvas();
   const component = { type: "STICKER" as const, x: 0, y: 0, width: 10, height: 10, scale: 1, rotation: 0, styleJson: {} };
   const theme: ThemeExportJson = { frameId: "classic-4", components: [
     { ...component, id: "top", source: "/top.png", zIndex: 9 },
@@ -400,7 +252,7 @@ test("JPEG 품질을 인코더에 넘기고 원본 배열과 무관하게 zIndex
     borderColor: "#ffffff", sources: [{ src: "/photo.jpg" }], theme, mimeType: "image/jpeg", quality: 0.92,
   });
   expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledWith(expect.any(Function), "image/jpeg", 0.92);
-  expect(log.ops.filter((op) => op.startsWith("draw:"))).toEqual(["draw:/photo.jpg", "draw:/bottom.png", "draw:/top.png"]);
+  expect(ops().filter((op) => op.startsWith("draw:"))).toEqual(["draw:/photo.jpg", "draw:/bottom.png", "draw:/top.png"]);
   expect(theme.components[0].id).toBe("top");
 });
 

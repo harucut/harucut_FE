@@ -3,6 +3,7 @@
 import type { FreeCell } from "@/lib/frameCells";
 import type { FrameId } from "@/constants/frames";
 import type { EditorComponent, ThemeBackground } from "@/lib/types/themeEditor";
+import { blobToDataUrl } from "@/lib/canvas/loaders";
 import { isFreshSavedAt } from "@/lib/pendingStorageTtl";
 
 // 프레임 꾸미기 작업 중 상태(WIP)를 브라우저 localStorage에 임시 보관한다.
@@ -17,10 +18,10 @@ import { isFreshSavedAt } from "@/lib/pendingStorageTtl";
 //    새 저장본 위에 되살리지 않는다(SavedFrameScope).
 const DRAFT_PREFIX = "harucut:theme-editor-draft:";
 const DRAFT_V2_PREFIX = `${DRAFT_PREFIX}v2:`;
-/** 주인을 모르는 옛 초안. 누구 것인지 가릴 수 없으므로 복원하지 않고 지운다. */
-const LEGACY_DRAFT_KEY = `${DRAFT_PREFIX}v1`;
 // localStorage 용량(보통 ~5MB)을 넘기지 않게 한 초안과 **모든 초안의 합**을 함께 묶는다.
 const MAX_DRAFT_BYTES = 4_500_000;
+/** 초안의 유효 기간. 넘으면 복원하지 않고 지운다(판정은 lib/pendingStorageTtl.ts). */
+const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** 저장본 수정 초안의 범위. 같은 프레임이어도 버전이 다르면 다른 초안이다. */
 export type SavedFrameScope = { remoteFrameId: number; version: number | null };
@@ -70,7 +71,7 @@ export type EditorDraft = {
   backgroundColor: string;
   background: ThemeBackground;
   cellCutouts: boolean[];
-  /** 자유 사진 칸(P5). 없으면(옛 초안 포함) 고정 레이아웃. */
+  /** 자유 사진 칸(P5). 없으면 고정 레이아웃. */
   cells?: FreeCell[] | null;
   components: EditorComponent[];
   savedAt: number;
@@ -116,13 +117,7 @@ function isLocalSrc(src: string | undefined): src is string {
 async function toDataUrl(src: string): Promise<string> {
   if (src.startsWith("data:")) return src;
   const res = await fetch(src);
-  const blob = await res.blob();
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+  return blobToDataUrl(await res.blob());
 }
 
 export function dataUrlToFile(dataUrl: string, name: string): File {
@@ -269,7 +264,6 @@ function makeRoomFor(ownerId: string, key: string, bytes: number) {
 /** 이 계정·프레임의 초안을 읽는다. 주인이 다르거나 하루가 지난 초안은 돌려주지 않는다. */
 export function loadEditorDraft(ownerId: string, frameId: FrameId, saved?: SavedFrameScope): EditorDraft | null {
   if (typeof window === "undefined") return null;
-  removeStoredDraft(LEGACY_DRAFT_KEY);
   const key = draftKey(ownerId, frameId, saved);
   try {
     const raw = window.localStorage.getItem(key);
@@ -285,7 +279,7 @@ export function loadEditorDraft(ownerId: string, frameId: FrameId, saved?: Saved
       removeStoredDraft(key);
       return null;
     }
-    if (!isFreshSavedAt(parsed.savedAt, Date.now(), 24 * 60 * 60 * 1000)) {
+    if (!isFreshSavedAt(parsed.savedAt, Date.now(), DRAFT_TTL_MS)) {
       removeStoredDraft(key);
       return null;
     }

@@ -1,8 +1,7 @@
 import { canvasToBlob } from "@/lib/canvas/toBlob";
 import { fitCanvasScale } from "@/lib/canvas/canvasBudget";
-import { componentImageSrc } from "@/lib/canvas/componentSource";
 import { drawCover, type Rect } from "@/lib/canvas/draw";
-import { drawTextComponent } from "@/lib/canvas/textLayer";
+import { drawThemeComponents, loadComponentImages } from "@/lib/canvas/themeOverlay";
 import { loadImage } from "@/lib/canvas/loaders";
 import {
   isNativeShell,
@@ -24,14 +23,13 @@ export type FrameSource = { src: string };
 
 type SlotDrawable = { el: HTMLImageElement };
 
-type OverlayImageMap = Map<string, HTMLImageElement>;
+type OverlayImageMap = Awaited<ReturnType<typeof loadComponentImages>>;
 
 function ensureCtx(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context not available");
   return ctx;
 }
-
 
 /**
  * 결과물을 기기에 저장한다.
@@ -116,32 +114,6 @@ async function loadDrawables(sources: FrameSource[]): Promise<SlotDrawable[]> {
   );
 }
 
-async function loadOverlayImages(theme: ThemeExportJson | null) {
-  const map: OverlayImageMap = new Map();
-  if (!theme) return map;
-
-  const sources = Array.from(
-    new Set(
-      theme.components
-        .filter((component) => component.type !== "TEXT")
-        .map((component) => componentImageSrc(component)),
-    ),
-  );
-
-  await Promise.all(
-    sources.map(async (src) => {
-      try {
-        const image = await loadImage(src);
-        map.set(src, image);
-      } catch {
-        // Ignore individual overlay image load failures and render the rest.
-      }
-    }),
-  );
-
-  return map;
-}
-
 // IMAGE 배경(슬롯 뒤에 깔리는 배경)을 로드한다. 실패 시 null → 색 배경만 사용.
 async function loadBackgroundImage(theme: ThemeExportJson | null) {
   if (!theme || theme.background?.type !== "IMAGE") return null;
@@ -153,45 +125,6 @@ async function loadBackgroundImage(theme: ThemeExportJson | null) {
   } catch {
     return null;
   }
-}
-
-function drawThemeOverlay(
-  ctx: CanvasRenderingContext2D,
-  theme: ThemeExportJson | null,
-  overlayImages: OverlayImageMap,
-) {
-  if (!theme) return;
-
-  [...theme.components].sort((a, b) => a.zIndex - b.zIndex).forEach((component) => {
-    const scale = component.scale ?? 1;
-    const rotation = component.rotation ?? 0;
-    const opacityRaw = component.styleJson?.opacity;
-    const opacity =
-      typeof opacityRaw === "number" ? Math.min(1, Math.max(0, opacityRaw)) : 1;
-
-    const centerX = component.x + component.width / 2;
-    const centerY = component.y + component.height / 2;
-
-    ctx.save();
-    ctx.globalAlpha = opacity;
-    ctx.translate(centerX, centerY);
-    ctx.rotate((rotation * Math.PI) / 180);
-    ctx.scale(scale, scale);
-    ctx.translate(-component.width / 2, -component.height / 2);
-
-    if (component.type === "TEXT") {
-      drawTextComponent(ctx, component.source, component.width, component.styleJson);
-      ctx.restore();
-      return;
-    }
-
-    const image = overlayImages.get(componentImageSrc(component));
-    if (image) {
-      ctx.drawImage(image, 0, 0, component.width, component.height);
-    }
-
-    ctx.restore();
-  });
 }
 
 function drawFrameOnce(
@@ -231,21 +164,16 @@ function drawFrameOnce(
     const drawable = drawables[index];
     if (!drawable) return;
 
-    ctx.save();
     const imageWidth = drawable.el.naturalWidth || drawable.el.width || 1;
     const imageHeight = drawable.el.naturalHeight || drawable.el.height || 1;
     drawCover(ctx, drawable.el, imageWidth, imageHeight, slot);
-    ctx.restore();
     applyFilterPixels(ctx, slot, outputFilter);
   });
 
-  drawThemeOverlay(ctx, theme, overlayImages);
-  // 누끼는 **여기서 그리지 않는다.** 예전에는 `cellCutouts` 가 켜진 칸에 방사형 비네트 +
-  // 초록 링을 얹었는데, 그건 배경 제거가 아니라 이름만 누끼인 시각 효과였다.
-  // 실제 배경 제거는 촬영 사진 픽셀에 미리 구워지고(`lib/canvas/personCutout.ts`),
-  // 합성기는 이미 구워진 사진을 슬롯에 그대로 깐다.
-  // `cellCutouts` 플래그는 남는다 — 어느 칸을 구울지 저장·복원하는 데이터이지
-  // 여기서 그릴 값이 아니다(계약은 docs/backend-contract.md).
+  if (theme) drawThemeComponents(ctx, theme.components, overlayImages);
+  // 누끼(`cellCutouts`)는 여기서 그리지 않는다. 배경 제거는 촬영 사진 픽셀에 미리 구워져 오고
+  // (`lib/canvas/personCutout.ts`), 플래그는 어느 칸을 구울지 저장·복원하는 데이터다 —
+  // 계약은 docs/backend-contract.md.
 }
 
 export async function composeFrameImage(opts: {
@@ -284,7 +212,7 @@ export async function composeFrameImage(opts: {
   const ctx = ensureCtx(canvas);
   if (outputScale !== 1) ctx.scale(outputScale, outputScale);
   const drawables = await loadDrawables(sources);
-  const overlayImages = await loadOverlayImages(theme);
+  const overlayImages = await loadComponentImages(theme?.components ?? []);
   const backgroundImage = await loadBackgroundImage(theme);
 
   drawFrameOnce(

@@ -1,6 +1,7 @@
 "use client";
 
-import { canvasToBlob } from "@/lib/canvas/toBlob";
+import { createCanvas2d } from "@/lib/canvas/canvas2d";
+import { canvasToBlob, PHOTO_JPEG_QUALITY } from "@/lib/canvas/toBlob";
 import type { FrameId } from "@/constants/frames";
 import { drawCover, type Rect } from "@/lib/canvas/draw";
 import { loadImage } from "@/lib/canvas/loaders";
@@ -90,7 +91,7 @@ import type { FrameLayout } from "@/lib/canvas/composeFrame";
 
 /** 원본은 사진이라 PNG 대신 JPEG 로 굽는다 — 슬롯 하나가 4MP까지 가서 PNG면 10MB 제한에 걸린다. */
 const SOURCE_MIME = "image/jpeg";
-const SOURCE_QUALITY = 0.92;
+const SOURCE_QUALITY = PHOTO_JPEG_QUALITY;
 
 /**
  * 누끼 중간 산출물의 JPEG 품질.
@@ -119,12 +120,7 @@ async function renderSourceForSlot(
 ): Promise<Blob> {
   const image = await loadImage(src);
 
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(slot.width);
-  canvas.height = Math.round(slot.height);
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2d context not available");
+  const { canvas, ctx } = createCanvas2d(Math.round(slot.width), Math.round(slot.height));
 
   // 캔버스 전체가 슬롯이므로 원점 기준 사각형에 그린다.
   const target: Rect = { x: 0, y: 0, width: canvas.width, height: canvas.height };
@@ -159,11 +155,16 @@ type PreparedSources = {
  *
  * ## 원본 → 누끼 → 자르기·필터 순서인 이유
  *
- * 자르고 필터를 먹인 뒤에 누끼를 뜨면 세그멘테이션 입력이 흑백(`grayscale(1)`)이거나
- * 흐린(`blur(0.45px)`) 그림이 된다. 모델은 사람 사진으로 배운 것이라 굳이 그걸 먹일 이유가
- * 없다. 반대로 누끼를 먼저 뜨면 모델은 손대지 않은 원본을 보고, 뒤에 오는 필터는 검은
- * 배경에 안전하다 — `grayscale`·`brightness`·`contrast`·`saturate` 는 순수 검정을 검정으로
- * 남긴다. 자르기(`drawCover`)도 원본과 같은 식이라 사람 위치가 미리보기와 어긋나지 않는다.
+ * 자르고 필터를 먹인 뒤에 누끼를 뜨면 세그멘테이션 입력이 흑백이거나 색이 바랜 그림이
+ * 된다. 모델은 사람 사진으로 배운 것이라 굳이 그걸 먹일 이유가 없다. 반대로 누끼를 먼저
+ * 뜨면 모델은 손대지 않은 원본을 본다. 자르기(`drawCover`)도 원본과 같은 식이라 사람 위치가
+ * 미리보기와 어긋나지 않는다.
+ *
+ * 뒤에 오는 필터가 검은 배경을 검정으로 남기는지는 **필터마다 다르다.** 이 순서를 정할 때의
+ * 필터는 CSS filter(`grayscale`·`brightness`·`contrast`·`saturate`)라 순수 검정이 검정으로
+ * 남았다. 지금 필터는 색 표(`lib/frameFilters.ts` 의 `RECIPES`)이고 SOFT·FILM·VINTAGE 는
+ * 곡선의 시작점(`tone[0]`)이 0 보다 커서 검정을 띄운다 — 그 필터에서 누끼 배경이 어떻게
+ * 나오는지는 결과물로 확인한 적이 없다(「검은 배경」 계약의 소유자는 docs/backend-contract.md).
  *
  * ## 한 장씩 도는 이유
  *
