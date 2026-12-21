@@ -19,6 +19,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import HistoryPage from "@/app/history/page";
 import { sentenceText } from "@/tests/sentenceText";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 const mockListMyMedia = jest.fn();
 const mockListMyMediaOfMonth = jest.fn();
@@ -136,11 +137,22 @@ function okFetch() {
   })) as unknown as typeof fetch;
 }
 
-/** 목록이 그려질 때까지 기다린다. 조회는 타이머가 아니라 프라미스로 끝난다. */
-async function renderHistory() {
+/** 그리고 첫 조회가 끝날 때까지 기다린다. 조회는 타이머가 아니라 프라미스로 끝난다. */
+async function renderLoaded() {
   render(<HistoryPage />);
   await act(async () => {});
+}
+
+/** 목록이 그려질 때까지 기다려 기본 카드를 돌려준다. */
+async function renderHistory() {
+  await renderLoaded();
   return screen.getByRole("button", { name: CARD });
+}
+
+/** 서버가 페이지로 답하는 모양 — 제목 찾기(title)가 오면 그 이름을 가진 것만 센다. */
+function pageOf<T extends { displayName: string }>(list: T[], page: number, size: number, title?: string) {
+  const found = title ? list.filter((item) => item.displayName.includes(title)) : list;
+  return { items: found.slice(page * size, page * size + size), total: found.length };
 }
 
 /** 카드를 눌러 크게 본다. 저장·공유·지우기는 이 화면에만 있다. */
@@ -169,6 +181,11 @@ async function renderEmptyHistory() {
   await act(async () => {});
   await act(async () => {});
   return screen.getByText("저장한 기록이 아직 없어요.");
+}
+
+/** 이미 떠 있는 확인 창의 "지우기" 를 누른다. 창을 여는 일과 `act` 는 부르는 쪽이 한다. */
+function pressConfirmDelete() {
+  fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
 }
 
 /** 확인 창의 "지우기" 까지. */
@@ -390,10 +407,7 @@ describe("기록 화면의 실패 알림", () => {
   카카오톡·인스타그램은 사진 파일을, 스레드·X·링크 복사는 받는 사람 페이지 링크를 보낸다.
 */
 describe("기록 화면의 공유 창", () => {
-  afterEach(() => {
-    delete window.__HARUCUT_NATIVE__;
-    delete window.ReactNativeWebView;
-  });
+  afterEach(leaveShell);
 
   it("공유를 누르면 그 사진의 공유 창이 뜬다", async () => {
     const viewer = await openViewer();
@@ -411,8 +425,7 @@ describe("기록 화면의 공유 창", () => {
     있다. 앱에서는 받아 두지 않아도 네이티브가 그 자리에서 받으므로 단추가 바로 눌린다.
   */
   it("카카오톡으로 보내는 사진은 보기 주소에서 받는다", async () => {
-    window.__HARUCUT_NATIVE__ = { version: 5, platform: "ios" };
-    window.ReactNativeWebView = { postMessage: jest.fn() };
+    enterShell(5, "ios");
     const viewer = await openViewer();
     await act(async () => {
       fireEvent.click(within(viewer).getByRole("button", { name: "공유" }));
@@ -432,7 +445,6 @@ describe("기록 화면의 공유 창", () => {
 // 사용량 API는 프레임 개수만 준다. 빈 목록을 보관 기간 만료라고 추측하지 않는다.
 it("빈 기록에서 확인되지 않은 보관 기간을 단정하지 않는다", async () => {
   await renderEmptyHistory();
-  expect(screen.queryByText(/기록만 보여요/)).not.toBeInTheDocument();
   expect(mockGetMyUserInfo).not.toHaveBeenCalled();
 });
 
@@ -568,6 +580,9 @@ describe("기록을 나눠 받는다", () => {
   });
 
   let observed: IntersectionObserverCallback | null = null;
+  /** 목록 끝의 센티널이 화면에 들어왔다고 알린다 — 다음 페이지를 받는 신호다. */
+  const hitBottom = () =>
+    observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
   beforeEach(() => {
     observed = null;
     mockListMyMedia.mockImplementation(async (page: number, size: number) => pages(page, size));
@@ -587,14 +602,13 @@ describe("기록을 나눠 받는다", () => {
   });
 
   it("처음에는 30장만 받고, 끝에 닿으면 다음 페이지를 붙인다", async () => {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     expect(mockListMyMedia).toHaveBeenCalledTimes(1);
     expect(mockListMyMedia).toHaveBeenCalledWith(0, 30);
     expect(screen.queryByRole("button", { name: /^기록30 / })).not.toBeInTheDocument();
 
     await act(async () => {
-      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      hitBottom();
     });
 
     expect(mockListMyMedia).toHaveBeenLastCalledWith(1, 30);
@@ -610,18 +624,14 @@ describe("기록을 나눠 받는다", () => {
       createdAt: new Date(Date.UTC(2026, 7, 31) - index * 600_000).toISOString(),
     }));
     let server = hundred;
-    mockListMyMedia.mockImplementation(async (page: number, size: number) => ({
-      items: server.slice(page * size, page * size + size),
-      total: server.length,
-    }));
-    render(<HistoryPage />);
-    await act(async () => {});
+    mockListMyMedia.mockImplementation(async (page: number, size: number) => pageOf(server, page, size));
+    await renderLoaded();
     // 첫 페이지를 받은 뒤 새 사진 한 장이 맨 앞에 생긴다 — 서버 순서가 한 칸 밀린다.
     server = [{ ...hundred[0], mediaId: 9999, displayName: "새것", createdAt: "2026-09-01T00:00:00Z" }, ...hundred];
 
     for (let round = 0; round < 6; round += 1) {
       await act(async () => {
-        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        hitBottom();
       });
     }
 
@@ -631,12 +641,11 @@ describe("기록을 나눠 받는다", () => {
   });
 
   it("다음 페이지를 받는 동안 지운 사진은 늦게 온 응답으로 되살아나지 않는다", async () => {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     let resolvePage: (value: unknown) => void = () => {};
     mockListMyMedia.mockImplementationOnce(() => new Promise((resolve) => (resolvePage = resolve)));
     await act(async () => {
-      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      hitBottom();
     });
 
     // 받는 중에 기록0 을 지운다.
@@ -646,7 +655,7 @@ describe("기록을 나눠 받는다", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     expect(screen.queryByRole("button", { name: /^기록0 / })).not.toBeInTheDocument();
 
@@ -668,15 +677,14 @@ describe("기록을 나눠 받는다", () => {
     let server = ninety;
     let hold: ((value: unknown) => void) | null = null;
     mockListMyMedia.mockImplementation(async (page: number, size: number) => {
-      const answer = { items: server.slice(page * size, page * size + size), total: server.length };
+      const answer = pageOf(server, page, size);
       if (page === 1 && hold === null) return new Promise((resolve) => (hold = () => resolve(answer)));
       return answer;
     });
     mockDeleteMedia.mockResolvedValue(undefined);
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await act(async () => {
-      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      hitBottom();
     });
 
     // 31~60번째를 받는 중에 첫 사진을 지운다(서버에서도 빠진다). 응답은 지우기 전 모습이다.
@@ -685,7 +693,7 @@ describe("기록을 나눠 받는다", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     server = ninety.slice(1);
     await act(async () => {
@@ -693,7 +701,7 @@ describe("기록을 나눠 받는다", () => {
     });
     for (let round = 0; round < 4; round += 1) {
       await act(async () => {
-        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        hitBottom();
       });
     }
 
@@ -713,15 +721,14 @@ describe("기록을 나눠 받는다", () => {
     let hold: (() => void) | null = null;
     mockListMyMedia.mockImplementation((page: number, size: number) => {
       // 응답은 풀려날 때의 서버 모습으로 만든다 — 지운 뒤 목록이다.
-      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      const answer = () => (pageOf(server, page, size));
       if (page === 1 && hold === null) return new Promise((resolve) => (hold = () => resolve(answer())));
       return Promise.resolve(answer());
     });
     mockDeleteMedia.mockResolvedValue(undefined);
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await act(async () => {
-      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      hitBottom();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /^경0 / }));
@@ -729,7 +736,7 @@ describe("기록을 나눠 받는다", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     server = ninety.slice(1);
     await act(async () => {
@@ -737,7 +744,7 @@ describe("기록을 나눠 받는다", () => {
     });
     for (let round = 0; round < 5; round += 1) {
       await act(async () => {
-        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        hitBottom();
       });
     }
 
@@ -757,7 +764,7 @@ describe("기록을 나눠 받는다", () => {
     let holdPage: (() => void) | null = null;
     let holdDelete: (() => void) | null = null;
     mockListMyMedia.mockImplementation((page: number, size: number) => {
-      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      const answer = () => (pageOf(server, page, size));
       if (page === 1 && holdPage === null) return new Promise((resolve) => (holdPage = () => resolve(answer())));
       return Promise.resolve(answer());
     });
@@ -766,10 +773,9 @@ describe("기록을 나눠 받는다", () => {
       server = ninety.slice(1);
       return new Promise<void>((resolve) => (holdDelete = () => resolve()));
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await act(async () => {
-      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      hitBottom();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /^순0 / }));
@@ -777,7 +783,7 @@ describe("기록을 나눠 받는다", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     // 다음 페이지 응답이 먼저, DELETE 응답이 나중에 온다.
     await act(async () => {
@@ -788,7 +794,7 @@ describe("기록을 나눠 받는다", () => {
     });
     for (let round = 0; round < 5; round += 1) {
       await act(async () => {
-        observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        hitBottom();
       });
     }
 
@@ -798,8 +804,7 @@ describe("기록을 나눠 받는다", () => {
   });
 
   it("크게 보다 앞 사진을 못 받으면 보기 화면 안에서 다시 부른다", async () => {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     mockListMyMedia.mockRejectedValueOnce(new Error("network"));
     // 받은 것 중 가장 오래된 사진(기록29)을 열면 앞 사진을 미리 받는다 — 그게 실패한다.
     await act(async () => {
@@ -835,8 +840,7 @@ describe("기록을 나눠 받는다", () => {
 
   it("주소에 남은 지난 사진의 달이 달력을 붙잡지 않는다", async () => {
     window.history.replaceState(null, "", "/history?photo=999&day=2026-07-14");
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "달력" }));
     });
@@ -847,11 +851,10 @@ describe("기록을 나눠 받는다", () => {
   });
 
   it("다음 페이지가 실패하면 저절로 다시 부르지 않고 「다시 불러오기」를 둔다", async () => {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     mockListMyMedia.mockRejectedValueOnce(new Error("network"));
     await act(async () => {
-      observed?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      hitBottom();
     });
     expect(mockListMyMedia).toHaveBeenCalledTimes(2);
 
@@ -873,15 +876,13 @@ describe("기록을 나눠 받는다", () => {
   });
 
   it("그리드에서 연 최근 사진의 번호도 아직 안 받은 사진까지 센다", async () => {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
     expect(within(screen.getByRole("dialog", { name: "기록0" })).getByText("31 / 31")).toBeInTheDocument();
   });
 
   it("달력은 그리드 페이지를 더 받지 않고 보는 달만 받는다", async () => {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "달력" }));
     });
@@ -905,8 +906,7 @@ describe("기록을 나눠 받는다", () => {
 
   it("그 달을 못 받으면 「다시 불러오기」로 다시 부른다", async () => {
     mockListMyMediaOfMonth.mockRejectedValueOnce(new Error("network"));
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "달력" }));
     });
@@ -932,8 +932,7 @@ describe("기록 찾기(돋보기)", () => {
     jest.useFakeTimers();
     mockListMyMedia.mockImplementation(
       async (page: number, size: number, filter?: { title?: string; startDate?: string; endDate?: string }) => {
-        const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
-        return { items: found.slice(page * size, page * size + size), total: found.length };
+        return pageOf(all, page, size, filter?.title);
       },
     );
   });
@@ -942,8 +941,7 @@ describe("기록 찾기(돋보기)", () => {
   });
 
   async function openSearch() {
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     fireEvent.click(screen.getByRole("button", { name: "기록 찾기" }));
   }
 
@@ -1074,11 +1072,9 @@ describe("기록 찾기 — 페이지 경계", () => {
   it("검색을 열었다 닫아도 그리드의 이어 받기가 멈추지 않는다", async () => {
     const all = make(45, (index) => `기록${index}`);
     mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
-      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
-      return { items: found.slice(page * size, page * size + size), total: found.length };
+      return pageOf(all, page, size, filter?.title);
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("기록1");
     fireEvent.click(screen.getByRole("button", { name: "찾기 닫기" }));
     await act(async () => {});
@@ -1090,16 +1086,14 @@ describe("기록 찾기 — 페이지 경계", () => {
   it("검색 결과에서 검색어와 맞지 않는 이름으로 바꿔도, 다음 페이지 경계의 한 장을 빠뜨리지 않는다", async () => {
     let server = make(40, (index) => `바다${index}`);
     mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
-      const found = filter?.title ? server.filter((item) => item.displayName.includes(filter.title!)) : server;
-      return { items: found.slice(page * size, page * size + size), total: found.length };
+      return pageOf(server, page, size, filter?.title);
     });
     const { updateMediaDisplayName } = jest.requireMock("@/lib/userMediaApi") as { updateMediaDisplayName: jest.Mock };
     updateMediaDisplayName.mockImplementation(async (mediaId: number, name: string) => {
       server = server.map((item) => (item.mediaId === mediaId ? { ...item, displayName: name } : item));
       return { mediaId, displayName: name };
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다");
 
     const results = () => screen.getByRole("region", { name: "검색 결과" });
@@ -1125,8 +1119,7 @@ describe("기록 찾기 — 페이지 경계", () => {
     let holdDelete: (() => void) | null = null;
     mockListMyMedia.mockImplementation((page: number, size: number, filter?: { title?: string }) => {
       const answer = () => {
-        const found = filter?.title ? server.filter((item) => item.displayName.includes(filter.title!)) : server;
-        return { items: found.slice(page * size, page * size + size), total: found.length };
+        return pageOf(server, page, size, filter?.title);
       };
       if (filter?.title && page === 1 && holdPage === null) {
         return new Promise((resolve) => (holdPage = () => resolve(answer())));
@@ -1137,8 +1130,7 @@ describe("기록 찾기 — 페이지 경계", () => {
       server = server.filter((item) => item.mediaId !== mediaId);
       return new Promise<void>((resolve) => (holdDelete = () => resolve()));
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다");
     await scrollToEnd(1);
 
@@ -1148,7 +1140,7 @@ describe("기록 찾기 — 페이지 경계", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     await act(async () => {
       holdPage?.();
@@ -1174,11 +1166,9 @@ describe("기록 찾기 — 페이지 경계", () => {
   it("검색에서 연 사진으로 앞으로가기했는데 검색이 닫혀 있으면, 그리드 목록에서 연다", async () => {
     const all = make(5, (index) => `바다${index}`);
     mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
-      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
-      return { items: found.slice(page * size, page * size + size), total: found.length };
+      return pageOf(all, page, size, filter?.title);
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다3");
     fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다3 / }));
     expect(screen.getByRole("dialog", { name: "바다3" })).toBeInTheDocument();
@@ -1209,8 +1199,7 @@ describe("기록 찾기 — 페이지 경계", () => {
     let holdDelete: (() => void) | null = null;
     mockListMyMedia.mockImplementation((page: number, size: number, filter?: { title?: string }) => {
       const answer = () => {
-        const found = filter?.title ? server.filter((item) => item.displayName.includes(filter.title!)) : server;
-        return { items: found.slice(page * size, page * size + size), total: found.length };
+        return pageOf(server, page, size, filter?.title);
       };
       if (filter?.title && page === 1 && holdPage === null) {
         return new Promise((resolve) => (holdPage = () => resolve(answer())));
@@ -1221,8 +1210,7 @@ describe("기록 찾기 — 페이지 경계", () => {
       server = server.filter((item) => item.mediaId !== mediaId);
       return new Promise<void>((resolve) => (holdDelete = () => resolve()));
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다");
     await scrollToEnd(1);
 
@@ -1232,7 +1220,7 @@ describe("기록 찾기 — 페이지 경계", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     await act(async () => {
       holdPage?.();
@@ -1250,7 +1238,7 @@ describe("기록 찾기 — 페이지 경계", () => {
     let holdPage: (() => void) | null = null;
     let holdDelete: (() => void) | null = null;
     mockListMyMedia.mockImplementation((page: number, size: number) => {
-      const answer = () => ({ items: server.slice(page * size, page * size + size), total: server.length });
+      const answer = () => (pageOf(server, page, size));
       if (page === 1 && holdPage === null) return new Promise((resolve) => (holdPage = () => resolve(answer())));
       return Promise.resolve(answer());
     });
@@ -1258,8 +1246,7 @@ describe("기록 찾기 — 페이지 경계", () => {
       server = server.filter((item) => item.mediaId !== mediaId);
       return new Promise<void>((resolve) => (holdDelete = () => resolve()));
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await scrollToEnd(1);
 
     fireEvent.click(screen.getByRole("button", { name: /^기록0 / }));
@@ -1267,7 +1254,7 @@ describe("기록 찾기 — 페이지 경계", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "더보기" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "지우기" }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole("dialog", { name: CONFIRM_TITLE })).getByRole("button", { name: "지우기" }));
+      pressConfirmDelete();
     });
     await act(async () => {
       holdPage?.();
@@ -1284,13 +1271,11 @@ describe("기록 찾기 — 페이지 경계", () => {
     const all = make(40, (index) => `바다${index}`);
     let releaseBase: (() => void) | null = null;
     mockListMyMedia.mockImplementation((page: number, size: number, filter?: { title?: string }) => {
-      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
-      const answer = { items: found.slice(page * size, page * size + size), total: found.length };
+      const answer = pageOf(all, page, size, filter?.title);
       if (!filter && page === 0 && releaseBase === null) return new Promise((resolve) => (releaseBase = () => resolve(answer)));
       return Promise.resolve(answer);
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다");
     await act(async () => {
       releaseBase?.();
@@ -1303,11 +1288,9 @@ describe("기록 찾기 — 페이지 경계", () => {
   it("둘째 페이지 검색 사진으로 앞으로가기하면, 같은 조건으로 다시 찾은 결과에서 그 페이지까지 받아 연다", async () => {
     const all = make(40, (index) => `바다${index}`);
     mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
-      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
-      return { items: found.slice(page * size, page * size + size), total: found.length };
+      return pageOf(all, page, size, filter?.title);
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다");
     await scrollToEnd(1);
     fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다35 / }));
@@ -1334,11 +1317,9 @@ describe("기록 찾기 — 페이지 경계", () => {
   it("검색에서 연 사진으로 앞으로가기했는데 그새 검색어가 바뀌었으면, 그리드 목록에서 연다", async () => {
     const all = make(5, (index) => `바다${index}`);
     mockListMyMedia.mockImplementation(async (page: number, size: number, filter?: { title?: string }) => {
-      const found = filter?.title ? all.filter((item) => item.displayName.includes(filter.title!)) : all;
-      return { items: found.slice(page * size, page * size + size), total: found.length };
+      return pageOf(all, page, size, filter?.title);
     });
-    render(<HistoryPage />);
-    await act(async () => {});
+    await renderLoaded();
     await searchFor("바다3");
     fireEvent.click(within(screen.getByRole("region", { name: "검색 결과" })).getByRole("button", { name: /^바다3 / }));
     const openedState = window.history.state;

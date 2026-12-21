@@ -1,6 +1,8 @@
 "use client";
 
+import { createCanvas2dOrNull } from "@/lib/canvas/canvas2d";
 import { loadImage } from "@/lib/canvas/loaders";
+import { canvasToBlobOrNull } from "@/lib/canvas/toBlob";
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 
 /**
@@ -87,11 +89,8 @@ export const MEDIAPIPE_WASM_BASE =
 const MODEL_URL =
   process.env.NEXT_PUBLIC_SELFIE_SEGMENTER_URL?.trim() || DEFAULT_MODEL_URL;
 
-/** 촬영(`useCaptureFlow`)이 쓰는 JPEG 품질과 같은 값. 결과물의 결이 갈리지 않게 맞춘다. */
-const DEFAULT_JPEG_QUALITY = 0.92;
-
 /** 왜 이 실패인지. 호출부가 로그로 남기고 사람이 원인을 좁힐 수 있게 갈라 둔다. */
-export type PersonCutoutFailureReason =
+type PersonCutoutFailureReason =
   /** 라이브러리·wasm·모델을 받지 못했다(오프라인, 차단된 CDN). */
   | "model-load"
   /** `getLabels()` 가 우리가 모르는 모델을 가리킨다. 극성을 찍어 맞히지 않는다. */
@@ -284,42 +283,15 @@ function getSegmenter(): Promise<ImageSegmenter> {
   return segmenterPromise;
 }
 
-/**
- * 모델을 미리 올려 둔다. 성공하면 `true`.
- *
- * 촬영을 시작할 때 불러 두면 첫 컷이 724ms 를 내지 않는다 — 카운트다운이 도는 동안이
- * 그 자리다. 실패해도 던지지 않는다(호출부가 미리 알고 누끼 UI 를 접을 수 있게 `false`).
- */
-export async function preloadPersonCutout(): Promise<boolean> {
-  try {
-    await getSegmenter();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 넣을 수 있는 사진.
- *
- * 세션이 들고 있는 것은 **JPEG data URL 문자열**이다(`useCaptureFlow` 의
- * `capturePhotoToDataUrl` → `addShotPhoto`). 그래서 `string` 이 기본 입력이다.
- * 합성 경로는 그 문자열을 이미 `HTMLImageElement` 로 풀어 두므로
- * (`composeFrame.ts` 의 `loadDrawables`), 두 번 디코드하지 않게 엘리먼트도 받는다.
- * `ImageBitmap` 은 스틸 촬영(`stillCapture.ts`)이 주는 형태다.
- */
-export type PersonCutoutSource =
-  | string
-  | HTMLImageElement
-  | HTMLCanvasElement
-  | ImageBitmap;
-
-export type PersonCutoutOptions = {
-  /** JPEG 품질. 기본 0.92 — 촬영과 같은 값이다. */
-  quality?: number;
+type PersonCutoutOptions = {
+  /**
+   * JPEG 품질. 기본값을 두지 않는다 — 이 결과를 곧바로 다시 굽는지(중간 산출물이면 1),
+   * 그대로 내보내는지는 부르는 쪽만 안다(`fourcutCompose.ts` 의 `CUTOUT_INTERMEDIATE_QUALITY`).
+   */
+  quality: number;
 };
 
-export type PersonCutoutResult = {
+type PersonCutoutResult = {
   /** `image/jpeg`. 사람만 남고 배경은 순수 검정이다. */
   blob: Blob;
   width: number;
@@ -328,25 +300,9 @@ export type PersonCutoutResult = {
   personPixels: number;
 };
 
-function sizeOf(source: Exclude<PersonCutoutSource, string>) {
-  // `naturalWidth` 로 가른다 — jsdom 처럼 `HTMLImageElement` 가 다르게 사는 환경에서도
-  // `instanceof` 보다 안전하다.
-  if ("naturalWidth" in source) {
-    return {
-      width: source.naturalWidth || source.width,
-      height: source.naturalHeight || source.height,
-    };
-  }
-  return { width: source.width, height: source.height };
-}
-
-async function resolveSource(
-  source: PersonCutoutSource,
-): Promise<Exclude<PersonCutoutSource, string>> {
-  if (typeof source !== "string") return source;
-
+async function loadSource(src: string): Promise<HTMLImageElement> {
   try {
-    return await loadImage(source);
+    return await loadImage(src);
   } catch (cause) {
     throw new PersonCutoutUnavailableError(
       "source-load",
@@ -356,25 +312,15 @@ async function resolveSource(
   }
 }
 
-function toJpegBlob(canvas: HTMLCanvasElement, quality: number) {
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(
-            new PersonCutoutUnavailableError(
-              "encode",
-              "누끼 이미지를 만들지 못했어요.",
-            ),
-          );
-          return;
-        }
-        resolve(blob);
-      },
-      "image/jpeg",
-      quality,
+async function toJpegBlob(canvas: HTMLCanvasElement, quality: number) {
+  const blob = await canvasToBlobOrNull(canvas, "image/jpeg", quality);
+  if (!blob) {
+    throw new PersonCutoutUnavailableError(
+      "encode",
+      "누끼 이미지를 만들지 못했어요.",
     );
-  });
+  }
+  return blob;
 }
 
 /**
@@ -383,19 +329,19 @@ function toJpegBlob(canvas: HTMLCanvasElement, quality: number) {
  * 실패하면 `PersonCutoutUnavailableError` 를 던진다. 호출부는 잡아서 원본을 그대로 쓴다 —
  * 여기서 던지는 것 중 촬영을 되돌려야 하는 것은 하나도 없다.
  *
+ * 입력은 사진의 주소다 — 세션이 들고 있는 것이 **JPEG data URL 문자열**이라서다
+ * (`components/capture/useShootingCamera.ts` 의 `capturePhotoToDataUrl` → `onShot`).
+ *
  * 결과가 `Blob` 인 이유는 업로드(`FOURCUT_SOURCE` presigned PUT)가 그걸 받기 때문이다.
- * 세션에 다시 얹으려면 호출부가 data URL 로 바꾼다 — 비회원 인계가 localStorage 라
- * 세션은 문자열만 들고 있을 수 있다(`lib/pendingGuestSave.ts`).
  */
 export async function cutoutPersonOnBlack(
-  source: PersonCutoutSource,
-  options: PersonCutoutOptions = {},
+  source: string,
+  { quality }: PersonCutoutOptions,
 ): Promise<PersonCutoutResult> {
-  const { quality = DEFAULT_JPEG_QUALITY } = options;
-
   const segmenter = await getSegmenter();
-  const image = await resolveSource(source);
-  const { width, height } = sizeOf(image);
+  const image = await loadSource(source);
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
 
   if (width <= 0 || height <= 0) {
     throw new PersonCutoutUnavailableError(
@@ -404,18 +350,15 @@ export async function cutoutPersonOnBlack(
     );
   }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-
   // 배경을 픽셀로 직접 칠하므로 알파 채널이 필요 없다. 끄면 브라우저가 불투명 버퍼를 쓴다.
-  const ctx = canvas.getContext("2d", { alpha: false });
-  if (!ctx) {
+  const created = createCanvas2dOrNull(width, height, { alpha: false });
+  if (!created) {
     throw new PersonCutoutUnavailableError(
       "canvas",
       "2d 컨텍스트를 얻지 못했어요.",
     );
   }
+  const { canvas, ctx } = created;
 
   try {
     ctx.drawImage(image, 0, 0, width, height);

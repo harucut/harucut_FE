@@ -49,7 +49,7 @@ export async function copyText(value: string) {
       // 왕복을 한 번 끼우므로(app/history/page.tsx 의 getImageUrlByKey, app/create/result
       // /page.tsx 의 getMediaDownloadUrl), 그 await 뒤에는 제스처가 풀렸다고 보고 WebKit 이
       // NotAllowedError 로 거절한다. 여기서 그대로 나가면 아래 execCommand 폴백이 시도조차
-      // 되지 않는다 — hooks/useExternalBrowserRedirect.ts 의 복사 폴백도 같은 판단이다.
+      // 되지 않는다. (hooks/useExternalBrowserRedirect.ts 의 주소 복사도 이 함수를 쓴다.)
       clipboardError = error;
     }
   }
@@ -136,6 +136,22 @@ export function clickDownloadLink(href: string, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
+}
+
+/**
+ * 서명 URL 의 사진을 **자격 없이** 받는다. 결과 링크는 그 자체가 수령 권한이라, 이 화면 주소(Referer)도 쿠키도
+ * 저장소에 싣지 않는다. 사진을 받아 오는 자리는 이 함수를 쓴다 — 자리마다 옵션을 손으로 적으면 하나를 빠뜨린다.
+ */
+export function fetchSignedPhoto(url: string, signal?: AbortSignal): Promise<Response> {
+  return fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", ...(signal ? { signal } : {}) });
+}
+
+/** 받아 둔 사진을 내려받기로 넘긴다. */
+function downloadBlob(blob: Blob, filename: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  clickDownloadLink(objectUrl, filename);
+  // 내려받기가 시작될 시간을 준 뒤 지운다.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
 }
 
 /**
@@ -228,7 +244,7 @@ export async function downloadPhoto({
   let blob: Blob | null = file;
   if (!blob) {
     const url = await getUrl();
-    blob = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })
+    blob = await fetchSignedPhoto(url)
       .then((response) => (response.ok ? response.blob() : null))
       .catch(() => null);
   }
@@ -236,10 +252,7 @@ export async function downloadPhoto({
     clickDownloadLink(await getAttachmentUrl(), filename);
     return;
   }
-  const objectUrl = URL.createObjectURL(blob);
-  clickDownloadLink(objectUrl, filename);
-  // 내려받기가 시작될 시간을 준 뒤 지운다.
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+  downloadBlob(blob, filename);
 }
 
 /**
@@ -282,15 +295,12 @@ export async function saveImageFromSignedUrl(url: string, filename: string): Pro
     throw new NativeSaveError(native);
   }
   try {
-    const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+    const response = await fetchSignedPhoto(url);
     if (response.ok) {
       const blob = await response.blob();
       const shared = await sharePhotoFile(new File([blob], filename, { type: blob.type || "image/jpeg" }));
       if (shared) return shared;
-      const objectUrl = URL.createObjectURL(blob);
-      clickDownloadLink(objectUrl, filename);
-      // 내려받기가 시작될 시간을 준 뒤 지운다.
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      downloadBlob(blob, filename);
       return "downloaded";
     }
   } catch {

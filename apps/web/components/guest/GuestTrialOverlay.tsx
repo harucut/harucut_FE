@@ -22,8 +22,8 @@ export function GuestTrialOverlay() {
 
   const handleAction = (actionId: string) => {
     // 액션에 href가 있으면 그 경로를 우선한다.
-    // 게스트 결과 보관 안내는 /login?redirectTo=/home?resumeSave=1 로 보내야
-    // 로그인 직후 GuestTrialBridge가 보관해 둔 결과를 자동으로 올린다.
+    // 게스트 결과 보관 안내는 로그인으로 보낸다. 로그인이 확인되면 GuestTrialBridge 가
+    // 보관해 둔 결과가 있는지 보고 저장할지 묻는다.
     const action = notice.actions.find((item) => item.id === actionId);
 
     // 콜백이 붙은 액션은 그 콜백이 전부다. 비회원 보관물을 계정에 저장할지 묻는 확인처럼

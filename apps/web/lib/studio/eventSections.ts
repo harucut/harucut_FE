@@ -60,7 +60,7 @@ export function replaceRetentionDays(body: string, from: number, to: number): st
   return body.replace(/(\d{1,4})(\s*일)/g, (whole, days: string, unit: string) => (Number(days) === from ? `${to}${unit}` : whole));
 }
 
-export type ChecklistState = "done" | "todo" | "optional";
+type ChecklistState = "done" | "todo" | "optional";
 
 export type ChecklistRow = {
   key: "participation" | "frames" | "consent" | "schedule" | "design" | "entitlement";
@@ -70,7 +70,7 @@ export type ChecklistRow = {
   detail: string;
 };
 
-export type ChecklistInput = {
+type ChecklistInput = {
   byod: boolean;
   booth: boolean;
   layouts: string[];

@@ -5,7 +5,7 @@
  * `window.ReactNativeWebView.postMessage` 로 네이티브 브리지(사진 저장·알림 권한·공유)를
  * 부를 수 있다. 그래서 "통과시키면 안 되는 것"을 중심으로 적는다.
  */
-import { canonicalOAuthCallbackUrl, resolveShellOrigin, isOAuthFlowUrl, isSameOrigin, originOf } from "@harucut/shared";
+import { canonicalOAuthCallbackUrl, resolveShellOrigin, isOAuthFlowUrl, isSameOrigin, originOf } from './shell-origin';
 
 const WEB = "https://www.harucut.com";
 const API = "https://api.harucut.com";

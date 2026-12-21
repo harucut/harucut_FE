@@ -15,7 +15,6 @@ import { SegmentButton } from "@/components/ui/SegmentButton";
 type FrameSelectPanelProps = {
   frameId: FrameId | null;
   images?: string[];
-  media?: FrameMedia[];
   selectedIndexes: (number | null)[];
   maxSelect: number;
   emptyStateText?: string;
@@ -66,7 +65,6 @@ type FrameSelectPanelProps = {
 export function FrameSelectPanel({
   frameId,
   images,
-  media,
   selectedIndexes,
   maxSelect,
   emptyStateText = "선택 가능한 사진이 아직 없어요.",
@@ -90,13 +88,7 @@ export function FrameSelectPanel({
 }: FrameSelectPanelProps) {
   // 넓은 배치(lg) 클래스. stacked 면 빼서 늘 휴대폰 배치다.
   const wide = (classes: string) => (stacked ? "" : classes);
-  const baseItems: FrameMedia[] = useMemo(() => {
-    if (media && media.length) return media;
-    if (images && images.length) {
-      return images.map((src) => ({ src }));
-    }
-    return [];
-  }, [images, media]);
+  const baseItems: FrameMedia[] = useMemo(() => (images ?? []).map((src) => ({ src })), [images]);
 
   const slotMedia = useMemo(
     () => selectedIndexes.map((idx) => (idx == null ? null : baseItems[idx] ?? null)),

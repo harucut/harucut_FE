@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { useShootSession, type ShootSessionState } from "@/lib/shootSessionStore";
+import { SHOOT_DRAFT_FIELDS, useShootSession, type ShootSessionState } from "@/lib/shootSessionStore";
 import { readShootDraft, writeShootDraft, deleteShootDraft } from "@/lib/shootSessionStorage";
 import { isGuestVisitor } from "@/lib/guestTrialStore";
 
@@ -9,7 +9,6 @@ export const useShootPersistence = create<{ ready: boolean; error: boolean }>(()
 let initialization: Promise<void> | undefined;
 let queue = Promise.resolve();
 let revision = 0;
-const FIELDS = ["frameId", "remoteFrameId", "source", "shots", "shotsFrameId", "selectedIndexes", "borderColor", "outputFilter", "photoName", "composeIdempotency", "completed"] as const;
 // 삭제 실패 후 저장소가 다시 열려도 로그아웃 전의 사진을 복원하지 않는다.
 const CLEARED_KEY = "harucut:shoot-cleared-at";
 function clearedAt() {
@@ -58,7 +57,7 @@ export function initializeShootSession(): Promise<void> {
     } catch { useShootPersistence.setState({ error: true }); }
     useShootSession.subscribe((state, previous) => {
       if (isGuestVisitor()) return;
-      if (FIELDS.some((field) => state[field] !== previous[field])) enqueueSave(state);
+      if (SHOOT_DRAFT_FIELDS.some((field) => state[field] !== previous[field])) enqueueSave(state);
     });
     useShootPersistence.setState({ ready: true });
   })();

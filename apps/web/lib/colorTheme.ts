@@ -1,7 +1,8 @@
+import { EVENT_SURFACE_PREFIXES } from "@/lib/eventSurface";
 import { nativeSetColorScheme } from "@/lib/nativeBridge";
 
 // localStorage에는 '선호(system/light/dark)'를 저장한다 — 확정된 테마가 아니다.
-// 외부(컴포넌트)에 공개하는 표면은 선호 기반 API 8개와 다크 무대 override 하나뿐이고,
+// 외부(컴포넌트)에 공개하는 표면은 선호 기반 API 와 다크 무대 override, 부트스트랩 스크립트이고,
 // 나머지는 이 파일 내부 구현이다.
 export const COLOR_THEME_STORAGE_KEY = "harucut-web-color-theme";
 const COLOR_THEME_ATTRIBUTE = "data-theme";
@@ -119,14 +120,24 @@ export function applyPreferredColorTheme(preference: ColorThemePreference) {
 
 export function persistColorThemePreference(preference: ColorThemePreference) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, preference);
+  try {
+    window.localStorage.setItem(COLOR_THEME_STORAGE_KEY, preference);
+  } catch {
+    // 저장소를 막아 둔 브라우저는 접근만으로 던진다. 못 남겨도 이번 화면의 테마는 이미 적용됐다.
+  }
 }
 
 export function readStoredColorThemePreference() {
   if (typeof window === "undefined") return DEFAULT_COLOR_THEME_PREFERENCE;
-  return resolveColorThemePreference(
-    window.localStorage.getItem(COLOR_THEME_STORAGE_KEY),
-  );
+  try {
+    return resolveColorThemePreference(
+      window.localStorage.getItem(COLOR_THEME_STORAGE_KEY),
+    );
+  } catch {
+    // 저장소를 막아 둔 브라우저. 부트스트랩 스크립트도 같은 자리를 try 로 감싼다 — 여기서 던지면
+    // 테마 동기화와 다크 무대(촬영 화면)가 예외로 죽는다.
+    return DEFAULT_COLOR_THEME_PREFERENCE;
+  }
 }
 
 export function subscribeSystemColorTheme(
@@ -147,29 +158,35 @@ export function subscribeSystemColorTheme(
 }
 
 /**
- * 행사 화면 경로(`lib/eventSurface.ts` 의 EVENT_SURFACE_PREFIXES 와 같은 규칙).
- * 부트스트랩은 번들이 아니라 인라인 문자열이라 모듈을 못 읽는다. 테스트가 둘을 맞춰 본다.
+ * 행사 화면 경로의 정규식 — `lib/eventSurface.ts` 의 EVENT_SURFACE_PREFIXES 에서 만든다
+ * (`isEventSurfacePath` 와 같은 규칙: 접두사 그 자체이거나 `접두사/` 로 시작).
  */
-export const EVENT_SURFACE_PATH_PATTERN = "^/(e|r|booth)(/|$)";
+const EVENT_SURFACE_PATH_PATTERN = `^/(${EVENT_SURFACE_PREFIXES.map((prefix) => prefix.slice(1)).join("|")})(/|$)`;
 
+/**
+ * 첫 페인트 전에 테마를 심는 인라인 스크립트.
+ *
+ * 번들이 아니라 문자열이라 실행될 때는 이 모듈을 못 읽는다. 그래서 저장 키·미디어쿼리·속성 이름·
+ * 무대 바탕색·행사 경로를 **이 모듈의 상수에서 문자열로 박아 넣는다** — 손으로 한 벌 더 적지 않는다.
+ */
 export const COLOR_THEME_BOOTSTRAP_SCRIPT = `(function(){
 // 행사 화면은 게시된 행사 테마로 그린다. 개인의 저장된 선호를 심지 않는다.
 if (new RegExp(${JSON.stringify(EVENT_SURFACE_PATH_PATTERN)}).test(window.location.pathname)) return;
 try {
-  var stored = window.localStorage.getItem("harucut-web-color-theme");
+  var stored = window.localStorage.getItem(${JSON.stringify(COLOR_THEME_STORAGE_KEY)});
   var theme = stored === "dark" || stored === "light"
     ? stored
-    : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+    : window.matchMedia && window.matchMedia(${JSON.stringify(COLOR_THEME_SYSTEM_QUERY)}).matches
       ? "dark"
       : "light";
-  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)}, theme);
   document.documentElement.style.colorScheme = theme;
   var metas = document.querySelectorAll('meta[name="theme-color"]');
   for (var i = 0; i < metas.length; i += 1) {
-    metas[i].setAttribute("content", theme === "dark" ? "#0b0b0c" : "#fafaf7");
+    metas[i].setAttribute("content", theme === "dark" ? ${JSON.stringify(THEME_COLOR_BY_THEME.dark)} : ${JSON.stringify(THEME_COLOR_BY_THEME.light)});
   }
 } catch (error) {
-  document.documentElement.setAttribute("data-theme", "light");
+  document.documentElement.setAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)}, "light");
   document.documentElement.style.colorScheme = "light";
 }
 })();`;

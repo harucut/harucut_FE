@@ -23,6 +23,8 @@
  */
 
 import { fitCanvasScale, MAX_TILE_PIXELS } from "@/lib/canvas/canvasBudget";
+import { createCanvas2dOrNull } from "@/lib/canvas/canvas2d";
+import { canvasToBlobOrNull, PHOTO_JPEG_QUALITY } from "@/lib/canvas/toBlob";
 import {
   isSupportedUploadFile,
   resolveUploadContentType,
@@ -304,12 +306,9 @@ async function decodeWithLibheif(file: File): Promise<DecodedImage | null> {
   const targetWidth = Math.max(1, Math.floor(width * scale));
   const targetHeight = Math.max(1, Math.floor(height * scale));
 
-  const canvas = document.createElement("canvas");
-  canvas.width = targetWidth;
-  canvas.height = targetHeight;
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  const created = createCanvas2dOrNull(targetWidth, targetHeight);
+  if (!created) return null;
+  const { canvas, ctx } = created;
 
   /*
     libheif 는 **원본 크기 RGBA 버퍼에만** 채워 준다 — 줄여 달라고 할 수가 없다. 버퍼는
@@ -396,7 +395,6 @@ function createUnsupportedUploadError(file: File) {
 
 /** 변환해서 내보내는 형식. 사진이라 JPEG 가 맞다 — PNG 로 구우면 몇 배가 된다. */
 const CONVERTED_MIME = "image/jpeg";
-const CONVERTED_QUALITY = 0.92;
 const CONVERTED_EXTENSION = "jpg";
 
 /**
@@ -412,7 +410,6 @@ async function encodeAsJpeg(
   decoded: DecodedImage,
   scale: number,
 ): Promise<Blob | null> {
-  const canvas = document.createElement("canvas");
   /*
     올림이 아니라 **내림**이다. 예산에 딱 맞춘 배율은 올림 한 번에 도로 예산을 넘는다 —
     맞춘 결과가 예산 바로 아래라 한 줄만 붙어도 넘어간다. `composeFrame.ts` 도 같은
@@ -420,17 +417,16 @@ async function encodeAsJpeg(
     아래 `imageDecode.test.ts` 「예산에 맞출 때 올림으로…」가 박고 있다).
     배율이 1일 때는 정수 × 1 이라 내려도 원본 화소 그대로다.
   */
-  canvas.width = Math.max(1, Math.floor(decoded.width * scale));
-  canvas.height = Math.max(1, Math.floor(decoded.height * scale));
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  const created = createCanvas2dOrNull(
+    Math.max(1, Math.floor(decoded.width * scale)),
+    Math.max(1, Math.floor(decoded.height * scale)),
+  );
+  if (!created) return null;
+  const { canvas, ctx } = created;
 
   ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
 
-  return new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, CONVERTED_MIME, CONVERTED_QUALITY);
-  });
+  return canvasToBlobOrNull(canvas, CONVERTED_MIME, PHOTO_JPEG_QUALITY);
 }
 
 /**

@@ -13,7 +13,7 @@ function mergeResults(current: UserMedia[], incoming: UserMedia[]) {
   );
 }
 
-export type MediaSearchQuery = {
+type MediaSearchQuery = {
   title: string;
   startDate: string;
   endDate: string;
@@ -22,7 +22,7 @@ export type MediaSearchQuery = {
 const SEARCH_PAGE_SIZE = 30;
 
 /** 조건이 하나라도 있는가. 없으면 검색하지 않는다(그리드가 그대로 보인다). */
-export function hasSearchCondition(query: MediaSearchQuery) {
+function hasSearchCondition(query: MediaSearchQuery) {
   return Boolean(query.title.trim() || query.startDate || query.endDate);
 }
 

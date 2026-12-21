@@ -3,12 +3,12 @@
  * docs/api/openapi.generated.json 이다 — p2a 초안은 더 고치지 않는다(백엔드 fork #21).
  * 계약이 바뀌면 이 파일과 BFF(app/api/client/{public,participant,booth}/**)를 함께 고친다.
  */
+import type { CaptureChannel, EventStatus, RemoteFrameType, SignedUrl } from "@/lib/api-types";
 import type { PublicFreeText } from "@/lib/event/freeText";
 import type { ResolvedPageTheme } from "@/lib/event/pageTheme";
 
-export type LayoutType = "CLASSIC" | "WIDE" | "GRID" | "POLAROID";
-export type EventStatus = "DRAFT" | "LIVE" | "CAPTURE_CLOSED" | "ARCHIVED";
-export type JobStatus = "PENDING" | "DONE" | "FAILED";
+export type LayoutType = RemoteFrameType;
+type JobStatus = "PENDING" | "DONE" | "FAILED";
 export type ParticipantStatus = "RESTRICTED" | "ACTIVE";
 export type ConsentDecision = "AGREED" | "DECLINED" | "WITHDRAWN";
 
@@ -59,7 +59,7 @@ export type ParticipantSessionState = {
   participantId: string;
   eventId: string;
   eventSlug: string;
-  channel: "BYOD" | "BOOTH";
+  channel: CaptureChannel;
   status: ParticipantStatus;
   expiresAt: string;
   pendingConsents: { code: string; version: number }[];
@@ -100,7 +100,7 @@ export type ParticipantJob = {
   failureCode?: string | null;
 };
 
-export type DownloadUrl = { url: string; expiresAt: string };
+export type DownloadUrl = SignedUrl;
 
 export type BoothPairing = { boothToken: string; deviceId: string; eventId: string };
 

@@ -1,6 +1,5 @@
 /** @jest-environment node */
 
-import { getApiErrorMessageByCode } from "@harucut/shared";
 import { registerSessionExpiredHandler, registerTermsConsentRequiredHandler } from "@/lib/clientApi";
 import { sendEventRequest } from "@/lib/event/eventTransport";
 
@@ -82,7 +81,8 @@ describe("sendEventRequest — 행사 화면 전송", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("응답 없이 끊기면 CLIENT-004 로 바꾸고, 그 코드에 문구가 있다", async () => {
+  // 그 코드에 문구가 붙어 있는지는 clientApi.test.ts 가 잠근다(같은 코드다).
+  it("응답 없이 끊기면 CLIENT-004 로 바꾼다", async () => {
     global.fetch = jest.fn(async () => {
       throw new TypeError("Failed to fetch");
     }) as unknown as typeof fetch;
@@ -90,7 +90,6 @@ describe("sendEventRequest — 행사 화면 전송", () => {
     await expect(sendEventRequest("GET", "/api/client/public/events/abc")).rejects.toMatchObject({
       code: "CLIENT-004",
     });
-    expect(getApiErrorMessageByCode("CLIENT-004")).toBeTruthy();
   });
 
   it("취소는 그대로 던진다", async () => {

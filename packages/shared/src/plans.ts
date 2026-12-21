@@ -2,7 +2,7 @@
  * 요금제 사실(fact) 단일 소스 — 웹과 앱이 같은 값을 본다.
  *
  * 왜 shared 로 올렸나: 예전에는 웹(`apps/web/constants/plans.ts`)과
- * 앱(`apps/mobile/screens/pricing-screen.tsx`)이 같은 표를 각자 하드코딩하고,
+ * 앱(`apps/mobile/screens/pricing-screen.tsx` — ADR-0003 뒤로 없는 파일)이 같은 표를 각자 하드코딩하고,
  * 파일 상단에 "값 변경 시 둘을 함께 맞춘다"는 주석만 달아 뒀다. 그 주석은 지켜지지
  * 않았다 — 웹에서 사실이 아닌 항목(사용량 근거 없는 "인기" 배지, 아직 아무도 못 쓰는
  * AI 에 붙은 체크)을 걷어냈는데 앱에는 그대로 남아, 같은 제품이 플랫폼마다 다른 말을 했다.

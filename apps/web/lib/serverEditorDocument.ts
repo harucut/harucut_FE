@@ -14,7 +14,7 @@ import type { EditorComponent, ThemeBackground } from "@/lib/types/themeEditor";
  * 그릴 주소(`renderUrl`, 배경 `url`)는 넣지 않는다. 이 기기의 blob 주소거나 몇 분이면 끝나는
  * 서명 URL 이라 다른 기기에서 쓸모가 없다. 여는 쪽이 key 로 다시 해석한다.
  */
-export const SERVER_DOCUMENT_SCHEMA_VERSION = 1;
+const SERVER_DOCUMENT_SCHEMA_VERSION = 1;
 
 export type ServerEditorDocument = {
   schemaVersion: typeof SERVER_DOCUMENT_SCHEMA_VERSION;

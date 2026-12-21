@@ -1,8 +1,7 @@
 "use client";
 
 import { clientApi } from "@/lib/clientApi";
-import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import { apiData, apiList } from "@/lib/apiEnvelope";
 
 /**
  * 서버 초안(ADR-0006 §5). 다른 기기에서 이어 편집하려고 둔다 — 같은 기기의 새로고침 복구는
@@ -20,7 +19,7 @@ export type FrameDraftSummary = {
   updatedAt: string;
 };
 
-export type FrameDraft = FrameDraftSummary & { document: unknown };
+type FrameDraft = FrameDraftSummary & { document: unknown };
 
 /** 다른 기기가 먼저 저장했다(409 DRAFT-001). `data` 에 서버의 지금 revision 이 실린다. */
 export const DRAFT_CONFLICT_CODE = "DRAFT-001";
@@ -31,17 +30,15 @@ export const DRAFT_TOO_LARGE_CODE = "DRAFT-002";
 export async function listFrameDrafts(frameId: number | "new", workspaceId?: string | null): Promise<FrameDraftSummary[]> {
   // 공간을 주면 그 공간의 초안만 온다 — 공간의 새 프레임이 개인 새 프레임 초안을 복구하지 않게.
   const workspace = workspaceId ? `&workspaceId=${encodeURIComponent(workspaceId)}` : "";
-  const res = await clientApi.get<ApiEnvelope<FrameDraftSummary[]>>(
+  return apiList<FrameDraftSummary>(clientApi.get(
     `/api/client/user/frame-drafts?frameId=${frameId}${workspace}`,
-  );
-  return res.data.data ?? [];
+  ));
 }
 
 export async function getFrameDraft(draftId: string): Promise<FrameDraft> {
-  const res = await clientApi.get<ApiEnvelope<FrameDraft>>(
+  return apiData<FrameDraft>("초안", clientApi.get(
     `/api/client/user/frame-drafts/${encodeURIComponent(draftId)}`,
-  );
-  return requireData(res.data, "초안");
+  ));
 }
 
 export async function createFrameDraft(body: {
@@ -51,19 +48,17 @@ export async function createFrameDraft(body: {
   document: unknown;
   assetIds: string[];
 }): Promise<FrameDraft> {
-  const res = await clientApi.post<ApiEnvelope<FrameDraft>>("/api/client/user/frame-drafts", body);
-  return requireData(res.data, "초안");
+  return apiData<FrameDraft>("초안", clientApi.post("/api/client/user/frame-drafts", body));
 }
 
 export async function updateFrameDraft(
   draftId: string,
   body: { revision: number; document: unknown; assetIds: string[] },
 ): Promise<FrameDraft> {
-  const res = await clientApi.put<ApiEnvelope<FrameDraft>>(
+  return apiData<FrameDraft>("초안", clientApi.put(
     `/api/client/user/frame-drafts/${encodeURIComponent(draftId)}`,
     body,
-  );
-  return requireData(res.data, "초안");
+  ));
 }
 
 export async function deleteFrameDraft(draftId: string): Promise<void> {

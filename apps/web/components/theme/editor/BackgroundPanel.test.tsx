@@ -54,7 +54,7 @@ describe("BackgroundPanel", () => {
     expect(mockSetBackgroundColor).toHaveBeenCalledWith(expect.stringMatching(/^#[0-9a-f]{6}$/));
     expect(mockSetBackgroundColor).not.toHaveBeenCalledWith("#18181a");
     expect(screen.queryByRole("dialog", { name: "다른 색" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("배경색 코드")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("배경 사진이 없으면 큰 단추 하나로 넣는다", () => {

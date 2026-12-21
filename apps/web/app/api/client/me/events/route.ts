@@ -1,7 +1,3 @@
-import { proxyJson } from "@/app/api/client/_proxy";
+import { proxyRoute } from "@/app/api/client/_proxy";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-export async function GET(req: Request) {
-  return proxyJson(req, { method: "GET", url: `${BASE_URL}/api/auth/me/events` });
-}
+export const GET = proxyRoute("GET", "/api/auth/me/events");

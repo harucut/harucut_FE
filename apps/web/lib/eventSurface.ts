@@ -9,8 +9,8 @@
  *    그린다. 행사에 들어왔다고 개인의 저장된 선호를 바꾸지도 않는다.
  *
  * 카메라·외부 브라우저 전환처럼 참가에도 필요한 것은 여기서 끄지 않는다.
- * 부트스트랩 스크립트(`COLOR_THEME_BOOTSTRAP_SCRIPT`)는 이 모듈을 못 읽으므로 같은 규칙을
- * 정규식으로 따로 들고 있다 — 접두사를 바꾸면 그쪽도 함께 바꾼다(테스트가 둘을 맞춰 본다).
+ * 부트스트랩 스크립트(`COLOR_THEME_BOOTSTRAP_SCRIPT`)는 실행될 때 이 모듈을 못 읽는다. 그래서
+ * lib/colorTheme.ts 가 이 접두사 목록에서 정규식을 만들어 스크립트에 박아 넣는다.
  */
 export const EVENT_SURFACE_PREFIXES = ["/e", "/r", "/booth"] as const;
 

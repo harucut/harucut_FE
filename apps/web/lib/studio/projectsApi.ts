@@ -1,5 +1,5 @@
 import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import { apiData, apiList, requireData } from "@/lib/apiEnvelope";
 import { clientApi } from "@/lib/clientApi";
 import type { EventOperation, EventPermission } from "@/lib/studio/accessApi";
 import type { EventSettings } from "@/lib/studio/studioApi";
@@ -37,22 +37,20 @@ export type Project = {
 export type SettingSource = "WORKSPACE" | "PROJECT" | "EVENT";
 
 /** sources 는 값이 있는 경로(테마는 `theme.colors.bg` 처럼 하위 키까지)마다 출처. 키가 없으면 어디에도 값이 없다. */
-export type EffectiveSettings = { settings: EventSettings; sources: Record<string, SettingSource> };
+type EffectiveSettings = { settings: EventSettings; sources: Record<string, SettingSource> };
 
 export async function listProjects(workspaceId: string): Promise<Project[]> {
-  const res = await clientApi.get<ApiEnvelope<Project[]>>(
+  return apiList<Project>(clientApi.get(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/projects`,
-  );
-  return res.data.data ?? [];
+  ));
 }
 
 /** brandDefaults 가 없으면 JSON 에서 빠진다(undefined). */
 export async function createProject(workspaceId: string, name: string, brandDefaults?: BrandDefaults): Promise<Project> {
-  const res = await clientApi.post<ApiEnvelope<Project>>(
+  return apiData<Project>("프로젝트", clientApi.post(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/projects`,
     { name, brandDefaults },
-  );
-  return requireData(res.data, "프로젝트");
+  ));
 }
 
 /** 보낸 것만 바뀐다. brandDefaults 는 키마다 머지 패치(null 이면 그 키를 지운다). */
@@ -60,8 +58,7 @@ export async function updateProject(
   projectId: string,
   patch: { name?: string; archived?: boolean; brandDefaults?: Partial<Record<keyof BrandDefaults, unknown>> },
 ): Promise<Project> {
-  const res = await clientApi.patch<ApiEnvelope<Project>>(`/api/client/projects/${encodeURIComponent(projectId)}`, patch);
-  return requireData(res.data, "프로젝트");
+  return apiData<Project>("프로젝트", clientApi.patch(`/api/client/projects/${encodeURIComponent(projectId)}`, patch));
 }
 
 export async function getWorkspaceBrandDefaults(workspaceId: string): Promise<BrandDefaults> {
@@ -92,7 +89,7 @@ export async function getEffectiveSettings(eventId: string): Promise<EffectiveSe
 }
 
 /** 프로젝트 멤버(P3-2) — 그 프로젝트의 모든 행사(앞으로 만들 행사 포함)에 같은 권한. 대상은 공간의 OPERATOR 멤버. */
-export type ProjectMember = {
+type ProjectMember = {
   userId: string;
   name: string;
   operations: EventOperation[];
@@ -101,8 +98,7 @@ export type ProjectMember = {
 };
 
 export async function listProjectMembers(projectId: string): Promise<ProjectMember[]> {
-  const res = await clientApi.get<ApiEnvelope<ProjectMember[]>>(`/api/client/projects/${encodeURIComponent(projectId)}/members`);
-  return res.data.data ?? [];
+  return apiList<ProjectMember>(clientApi.get(`/api/client/projects/${encodeURIComponent(projectId)}/members`));
 }
 
 /** 통째로 바꾸고(없으면 만든다), 둘 다 비면 뺀다. */

@@ -24,7 +24,7 @@ import type { ThemeExportJson } from "@/lib/types/themeEditor";
  * 갤러리에서 고른 사진도 촬영본과 같은 data URL 이라 뒤 단계가 둘을 구분하지 않는다.
  * 다만 화면에 뭐라고 쓸지는 달라진다("촬영한 사진이 없어요" / "불러온 사진이 없어요").
  */
-export type ShootSource = "camera" | "upload";
+type ShootSource = "camera" | "upload";
 
 /**
  * 진행 중인 합성의 멱등키와, 그 키를 잡을 때 쓴 입력(`generationKey`).
@@ -34,7 +34,7 @@ export type ShootSource = "camera" | "upload";
  * 화면 갱신만 막을 뿐 요청을 되돌리지 못한다. 그래서 재진입이 새 키로 다시 접수하면
  * 같은 네컷이 보관함에 두 벌 남는다. 키는 컴포넌트가 아니라 세션이 들고 있어야 한다.
  */
-export type ComposeIdempotency = {
+type ComposeIdempotency = {
   generationKey: string;
   /**
    * 이 키를 잡을 때 본 **프레임 내용**의 지문. 아직 못 읽었으면 null.
@@ -144,7 +144,7 @@ export function buildFrameContentKey(
 }
 
 /** 완성본이 있는 곳 — 계정 기록(서버 합성) 또는 이 기기(기기 합성). completed 주석 참고. */
-export type ShootCompletion = "account" | "device";
+type ShootCompletion = "account" | "device";
 
 export type ShootSessionState = {
   frameId: FrameId | null;
@@ -226,20 +226,29 @@ export type ShootSessionState = {
   reset: () => void;
 };
 
+/**
+ * 새로고침 너머로 남기는 필드. **목록은 여기 한 벌이다** — 임시 보관의 타입
+ * (lib/shootSessionStorage.ts 의 `ShootDraft`)과 「바뀌면 저장한다」의 감시 대상
+ * (lib/shootSessionPersistence.ts)이 이 배열에서 나온다. 따로 적으면 한 곳을 빠뜨린 필드가
+ * 바뀌어도 저장되지 않는다.
+ */
+export const SHOOT_DRAFT_FIELDS = [
+  "frameId",
+  "remoteFrameId",
+  "source",
+  "shots",
+  "shotsFrameId",
+  "selectedIndexes",
+  "borderColor",
+  "outputFilter",
+  "photoName",
+  "composeIdempotency",
+  "completed",
+] as const;
+
 const initialState: Pick<
   ShootSessionState,
-  | "frameId"
-  | "remoteFrameId"
-  | "source"
-  | "shots"
-  | "shotsFrameId"
-  | "selectedIndexes"
-  | "borderColor"
-  | "outputFilter"
-  | "photoName"
-  | "imageResult"
-  | "composeIdempotency"
-  | "completed"
+  (typeof SHOOT_DRAFT_FIELDS)[number] | "imageResult"
 > = {
   frameId: null,
   remoteFrameId: null,

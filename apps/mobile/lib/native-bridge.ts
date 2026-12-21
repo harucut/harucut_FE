@@ -1,4 +1,9 @@
-import { safeNativeFilename } from '@harucut/shared';
+import {
+  BRIDGE_CHUNK_BYTES,
+  BRIDGE_SAVE_REPLY_TIMEOUT_MS,
+  safeNativeFilename,
+  type BridgeResult,
+} from '@harucut/shared';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 // SDK 57의 기본 export에 남은 saveToLibraryAsync는 런타임에서 던진다.
@@ -15,6 +20,8 @@ import { PermissionsAndroid, Platform, Share } from 'react-native';
  * 웹(WebView) 이 네이티브에 부탁하는 일들.
  *
  * 웹 쪽 짝은 apps/web/lib/nativeBridge.ts 다. 프로토콜을 바꾸면 양쪽을 같이 고쳐야 한다.
+ * 메시지 모양·실패 코드·조각 크기·판 수는 웹과 **같은 값**을 쓴다 — `@harucut/shared` 의
+ * native-bridge-protocol.ts 한 벌이다. 이 파일은 그것을 그대로 다시 내보낸다.
  *
  * 여기서 처리하는 것은 웹이 **할 수 없는** 것만이다:
  *  - 사진첩 저장: 웹 표준에 사진첩 쓰기 API 가 없다. WebView 에서는 `<a download>` 도 안 먹는다.
@@ -27,82 +34,12 @@ import { PermissionsAndroid, Platform, Share } from 'react-native';
  *    (screen.orientation.lock 은 전체 화면 웹에서만, WebView 에서는 없다).
  */
 
-/**
- * 브리지 프로토콜 판 수. 셸이 콘텐츠 로드 전에 `__HARUCUT_NATIVE__.version` 으로 심는다
- * (components/harucut-web-shell.tsx).
- *
- * **웹은 자기보다 오래된 앱 바이너리 위에서도 돈다** — 스토어 업데이트를 미룬 사용자는 옛
- * 셸로 최신 웹을 연다. 그 셸에는 새 메시지를 받을 분기가 없어 답이 영영 오지 않고, 답을
- * 기다리는 웹은 타임아웃(60~120초)까지 버튼이 묶인다.
- *
- * 그래서 **웹이 답을 기다리는 메시지를 새로 넣을 때 이 값을 올린다.** 웹은 이 숫자로 "이 셸이
- * 그 메시지를 아는가"를 가르고, 모르면 아예 보내지 않는다
- * (apps/web/lib/nativeBridge.ts 의 CAMERA_PERMISSION_SHELL_VERSION).
- *
- * - 1 — 저장·공유·햅틱·알림·테마
- * - 2 — `camera-permission` 추가
- * - 3 — 앱 구독 `iap-products`·`iap-purchase`·`iap-restore`·`iap-finish` 추가(P4-B, lib/store-purchase.ts)
- * - 4 — 서버 푸시 `push-token` 추가(Expo 푸시 토큰, 알림 권한이 있을 때만). 구글 로그인을 시스템 브라우저로 가로채는
- *   셸(lib/app-login.ts)이 들어 있다고 보장되는 첫 판이기도 하다 — 웹은 이 판부터 구글 버튼을 보인다.
- * - (판 그대로) 화면 방향 `orientation` 추가(2026-11-15). 답을 기다리지 않는 메시지라 판을 올리지 않는다 —
- *   모르는 옛 셸은 그냥 지나가고 세로 고정 그대로다.
- * - 5 — 사진 파일 공유 `share-image` 추가(2026-11-15, expo-sharing). 옛 셸에서 웹은 예전처럼 링크를 공유한다.
- * - 6 — 인스타그램 스토리 바로 보내기 `share-instagram-story` 추가(2026-12-01, modules/instagram-stories). 옛 셸에서 웹은
- *   `share-image` 로 공유 창을 띄운다.
- * - 7 — Apple 로그인도 시스템 브라우저로 가로챈다(2026-12-02, @harucut/shared APP_LOGIN_PROVIDERS). 메시지는 그대로지만
- *   웹은 이 판부터 Apple 버튼을 보인다 — 옛 셸은 appleid.apple.com 을 Safari 로 내보내 로그인이 끊긴다.
- */
-export const BRIDGE_VERSION = 7;
-
-export type BridgeMessage =
-  | { type: 'save-url'; id: string; url: string; filename: string }
-  | { type: 'notify-permission'; id: string }
-  | { type: 'camera-permission'; id: string }
-  | { type: 'notify-local'; id: string; title: string; body?: string; secondsFromNow?: number }
-  | { type: 'theme'; scheme: 'light' | 'dark' }
-  | { type: 'save-begin'; id: string; filename: string; total: number }
-  | { type: 'save-chunk'; id: string; index: number; data: string }
-  | { type: 'save-end'; id: string }
-  | { type: 'share'; id: string; title?: string; message?: string; url: string }
-  | { type: 'share-image'; id: string; url: string; filename: string }
-  | { type: 'share-instagram-story'; id: string; url: string; filename: string }
-  | { type: 'haptic'; style?: 'light' | 'medium' | 'heavy' }
-  | { type: 'orientation'; mode: 'free' | 'portrait' }
-  | { type: 'iap-products'; id: string; productIds: string[] }
-  | { type: 'iap-purchase'; id: string; productId: string; accountToken: string }
-  | { type: 'iap-restore'; id: string; sync?: boolean }
-  | { type: 'iap-finish'; id: string; proofs: string[] }
-  | { type: 'push-token'; id: string };
-
-/**
- * 실패 사유 중 **사용자에게 그대로 보여도 되는** 것에만 붙는 표식.
- *
- * `reason` 에는 두 가지가 섞여 들어온다 — 우리가 한국어로 쓴 안내와, catch 로 주워 온 네이티브
- * 원문(영문·기기별 문구)이다. 웹은 둘을 가릴 값이 없어 저장 실패를 전부 일반 `Error` 로 바꾸고
- * (apps/web/lib/canvas/composeFrame.ts), `getUserFacingApiErrorMessage()` 는 일반 Error 의
- * message 를 일부러 버린다(apps/web/lib/apiError.ts 의 getServerMessage). 그래서 **재시도로는
- * 절대 풀리지 않는** 권한 거절에도 `잠시 후 다시 시도해 주세요.` 만 뜬다.
- *
- * 코드가 붙은 실패만 웹이 믿고 `reason` 을 그대로 띄운다. 코드가 없으면 지금처럼 폴백 문구다.
- * 짝은 apps/web/lib/nativeBridge.ts — 프로토콜이므로 같이 고친다.
- */
-export type BridgeFailureCode =
-  /** 설정에서 켜야 한다. 다시 물어도 대화상자가 뜨지 않으므로 재시도 안내는 거짓말이 된다. */
-  | 'photo-permission-blocked'
-  /** 이번에 거절했다. 다음에 다시 물을 수 있다. */
-  | 'photo-permission-denied'
-  /** 사용자가 스토어 결제 창을 닫았다. 웹은 아무 안내도 띄우지 않는다. */
-  | 'purchase-cancelled'
-  /** 스토어에 닿지 못했거나 결제가 끝나지 않았다(승인 대기 포함). reason 을 그대로 띄운다. */
-  | 'store-unavailable';
-
-export type BridgeResult = {
-  ok: boolean;
-  reason?: string;
-  code?: BridgeFailureCode;
-  /** 값을 돌려주는 메시지(iap-*)만 싣는다. 모양은 lib/store-purchase.ts 의 각 함수 주석. */
-  data?: unknown;
-};
+export {
+  BRIDGE_VERSION,
+  type BridgeFailureCode,
+  type BridgeMessage,
+  type BridgeResult,
+} from '@harucut/shared';
 
 /** 조각을 모으는 중인 저장 요청 하나. */
 type Transfer = {
@@ -131,20 +68,19 @@ const transfers = new Map<string, Transfer>();
 /**
  * 미완료 전송을 버리는 기준 시간.
  *
- * 웹은 조각을 다 보낸 뒤 120초까지만 답을 기다린다(apps/web/lib/nativeBridge.ts 의
+ * 웹은 조각을 다 보낸 뒤 이 시간까지만 답을 기다린다(apps/web/lib/nativeBridge.ts 의
  * nativeSaveImageBlob). 그보다 오래 남은 전송은 이어 붙여도 받을 사람이 없다.
  */
-const TRANSFER_TTL_MS = 120_000;
+const TRANSFER_TTL_MS = BRIDGE_SAVE_REPLY_TIMEOUT_MS;
 
 /**
  * 한 번에 받을 수 있는 크기.
  *
- * 웹은 522240 바이트(510KB)씩 잘라 base64 로 싣는다(apps/web/lib/nativeBridge.ts 의
- * CHUNK_SIZE). 4컷 결과 PNG 는 수 MB 라 24MB 면 넉넉하고, 그보다 큰 요청은 정상 흐름이
+ * 웹은 522240 바이트(510KB)씩 잘라 base64 로 싣는다(`BRIDGE_CHUNK_BYTES`). 4컷 결과 PNG 는 수 MB 라 24MB 면 넉넉하고, 그보다 큰 요청은 정상 흐름이
  * 아니다 — 조각을 계속 받아 두면 그대로 앱 메모리가 된다.
  * base64 는 3바이트를 4글자로 늘리므로 문자 수로 견줄 때는 같은 비율로 올려 잡는다.
  */
-const CHUNK_BYTES = 510 * 1024;
+const CHUNK_BYTES = BRIDGE_CHUNK_BYTES;
 const MAX_TRANSFER_BYTES = 24 * 1024 * 1024;
 const MAX_TRANSFER_CHUNKS = Math.ceil(MAX_TRANSFER_BYTES / CHUNK_BYTES);
 const MAX_TRANSFER_CHARS = Math.ceil(MAX_TRANSFER_BYTES / 3) * 4;
@@ -568,9 +504,8 @@ export function haptic(style: 'light' | 'medium' | 'heavy' = 'medium') {
    폴링도 이 코드도 안 돈다. 그래서 실제로 덮이는 것은 **셸 안이고 JS 는 아직 도는데 문서만
    가려진 때**다(안드로이드 WebView 가 그렇다).
 
-   서버가 보내는 원격 푸시는 백엔드에 토큰을 받을 엔드포인트가 없다
-   (docs/app-shell-backend-requests.md §3). **토큰을 꺼내는 코드는 일부러 넣지 않았다** —
-   보낼 곳이 없어 쓸 수 없는 스텁을 남기지 않는다.
+   서버가 보내는 원격 푸시는 토큰을 꺼내 웹에 넘기는 데까지만 있다(아래 getPushToken, 브리지 판 4).
+   실제 발송은 서버의 Expo Push 설정이 있어야 간다 — 실연동은 확인하지 못했다.
    ────────────────────────────────────────────────────────────────────────── */
 
 /**
@@ -589,18 +524,6 @@ Notifications.setNotificationHandler({
 });
 
 /**
- * 알림 권한.
- *
- * 안드로이드 13+ 는 런타임 권한(POST_NOTIFICATIONS)이 필요하고, 그 이전 버전은 항상 허용이다.
- * iOS 는 항상 물어봐야 한다. 이미 거절한 사람에게 다시 묻지 않는다 — 시스템이 두 번째부터는
- * 대화상자를 띄우지 않아서, 물어본 척만 하고 아무 일도 일어나지 않는다.
- *
- * 예외도 결과로 바꿔 돌려준다. 여기서 던지면 셸의 onMessage 밖으로 빠져나가 reply() 가
- * 불리지 않고, 마이페이지의 `알림 켜기` 버튼이 웹 브리지 타임아웃 120초 동안 `여는 중`에
- * 묶인다. reason 은 사용자 화면에 그대로 나가므로(NativeNotificationSetting) 네이티브
- * 영문 메시지를 흘리지 않는다.
- */
-/**
  * 서버 푸시용 Expo 푸시 토큰(data: { token }). **권한을 묻지 않는다** — 알림 권한은 웹이 이유를 말하는 자리에서 따로 묻는다
  * (ensureNotificationPermission). 권한이 없으면 실패로 답하고 웹은 등록하지 않는다.
  * EAS projectId(app.json extra.eas.projectId)가 있어야 토큰을 받는다. 실제 발송은 서버의 Expo Push 설정이 있어야 간다 — 실연동 미확인.
@@ -618,6 +541,18 @@ export async function getPushToken(): Promise<BridgeResult> {
   }
 }
 
+/**
+ * 알림 권한.
+ *
+ * 안드로이드 13+ 는 런타임 권한(POST_NOTIFICATIONS)이 필요하고, 그 이전 버전은 항상 허용이다.
+ * iOS 는 항상 물어봐야 한다. 이미 거절한 사람에게 다시 묻지 않는다 — 시스템이 두 번째부터는
+ * 대화상자를 띄우지 않아서, 물어본 척만 하고 아무 일도 일어나지 않는다.
+ *
+ * 예외도 결과로 바꿔 돌려준다. 여기서 던지면 셸의 onMessage 밖으로 빠져나가 reply() 가
+ * 불리지 않고, 마이페이지의 `알림 켜기` 버튼이 웹 브리지 타임아웃 120초 동안 `여는 중`에
+ * 묶인다. reason 은 사용자 화면에 그대로 나가므로(NativeNotificationSetting) 네이티브
+ * 영문 메시지를 흘리지 않는다.
+ */
 export async function ensureNotificationPermission(): Promise<BridgeResult> {
   try {
     const current = await Notifications.getPermissionsAsync();

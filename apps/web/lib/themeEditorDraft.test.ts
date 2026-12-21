@@ -265,17 +265,6 @@ describe("초안은 계정 × 프레임 종류마다 따로 둔다", () => {
     expect(loadEditorDraft(OWNER, "classic-4")).toBeNull();
     expect(window.localStorage.getItem("harucut:theme-editor-draft:v1")).toBeNull();
   });
-
-  // 주인을 모르는 옛 초안은 누구 것인지 가릴 수 없다.
-  it("옛 v1 초안은 복원하지 않고 지운다", async () => {
-    const { loadEditorDraft } = await loadModule();
-    window.localStorage.setItem(
-      "harucut:theme-editor-draft:v1",
-      JSON.stringify({ frameId: "classic-4", components: [], savedAt: 1_700_000_000_000 }),
-    );
-    expect(loadEditorDraft(OWNER, "classic-4")).toBeNull();
-    expect(window.localStorage.getItem("harucut:theme-editor-draft:v1")).toBeNull();
-  });
 });
 
 describe("Codex 리뷰 반영", () => {

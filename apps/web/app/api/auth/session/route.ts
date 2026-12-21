@@ -18,7 +18,6 @@ export async function GET(req: Request) {
   const upstream = await forward(req, {
     method: "GET",
     url: `${BASE_URL}/api/auth/status`,
-    forwardBody: false,
   });
 
   // 200 이라고 앱을 쓸 수 있는 것은 아니다.

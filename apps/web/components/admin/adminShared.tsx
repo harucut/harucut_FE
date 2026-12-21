@@ -1,8 +1,11 @@
 "use client";
 
+import type { FormEvent, ReactNode } from "react";
+import { parseWholeNumber } from "@/components/studio/studioFormat";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import type { EntitlementTerms } from "@/lib/admin/cmsApi";
 import type { EntitlementFeature } from "@/lib/studio/usageApi";
+import { Sentences } from "@/components/ui/Sentences";
 
 export const FEATURE_LABEL: Record<EntitlementFeature, string> = {
   CUSTOM_THEME: "행사 화면 디자인",
@@ -32,15 +35,9 @@ export function formatDateTime(iso?: string | null) {
     : date.toLocaleString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-/**
- * 숫자 칸 값 → 0 이상의 정수. 비었거나 정수가 아니면 undefined(서버 기본값).
- * `type="number"` 는 `1e6` 같은 지수 표기도 받으므로 parseInt 가 아니라 Number 로 통째로 읽는다 —
- * parseInt 는 1 로 읽어 백만 원 계약이 1원, 500장 이용권이 5장이 된다(Codex #546).
- */
+/** 숫자 칸 값 → 0 이상의 정수. 비었거나 정수가 아니면 undefined(서버 기본값). 지수 표기 처리는 parseWholeNumber 주석. */
 export function optionalInt(value: string): number | undefined {
-  if (!value.trim()) return undefined;
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  return parseWholeNumber(value);
 }
 
 /**
@@ -112,7 +109,7 @@ export function TermsFields({ value, onChange }: { value: TermsDraft; onChange: 
     <label className="flex flex-col gap-1 text-[13px]">
       <span>
         {label}
-        {required ? <span className="ml-1 text-(--hc-danger)">*</span> : <span className="ml-1 text-(--hc-muted)">(선택)</span>}
+        <FieldTag required={required} />
       </span>
       <input
         type="number"
@@ -184,7 +181,7 @@ export function TextField({
     <label className="flex min-w-0 flex-col gap-1 text-[13px]">
       <span>
         {label}
-        {required ? <span className="ml-1 text-(--hc-danger)">*</span> : <span className="ml-1 text-(--hc-muted)">(선택)</span>}
+        <FieldTag required={required} />
       </span>
       <input
         type={type}
@@ -199,4 +196,91 @@ export function TextField({
       {error ? <span className="text-[12px] text-(--hc-danger)">{error}</span> : null}
     </label>
   );
+}
+
+/** 칸 이름 뒤 꼬리표 — 필수는 빨간 `*`, 아니면 「(선택)」. */
+export function FieldTag({ required }: { required: boolean }) {
+  return required ? <span className="ml-1 text-(--hc-danger)">*</span> : <span className="ml-1 text-(--hc-muted)">(선택)</span>;
+}
+
+/** 목록 카드 머리의 상태 알약. */
+export function StatusPill({ children }: { children: ReactNode }) {
+  return <span className="rounded-full bg-(--hc-surface-well) px-3 py-1 text-[12px] font-semibold">{children}</span>;
+}
+
+/** 「새로 만들기」 버튼 ↔ 펼친 폼. 폼은 제출 버튼과 「닫기」 한 줄로 끝난다. `label` 이 여는 버튼 글자이자 폼 이름이다. */
+export function AdminToggleForm({
+  label,
+  open,
+  onOpen,
+  onClose,
+  onSubmit,
+  submitLabel,
+  submitDisabled,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  onSubmit: () => void;
+  submitLabel: string;
+  submitDisabled: boolean;
+  children: ReactNode;
+}) {
+  if (!open) {
+    return (
+      <button type="button" onClick={onOpen} className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold">
+        {label}
+      </button>
+    );
+  }
+  return (
+    <form
+      aria-label={label}
+      className="hc-surface-card flex flex-col gap-4 rounded-2xl p-4"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      {children}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={submitDisabled}
+          className="hc-button-primary h-11 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
+        >
+          {submitLabel}
+        </button>
+        <button type="button" onClick={onClose} className="h-11 rounded-full px-4 text-[14px]">
+          닫기
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** 목록 자리 — 못 받음 · 받는 중 · 비었음 · 목록. */
+export function AdminListBody<T>({
+  error,
+  items,
+  emptyText,
+  children,
+}: {
+  error: string | null;
+  items: T[] | null;
+  emptyText: string;
+  children: (items: T[]) => ReactNode;
+}) {
+  if (error) {
+    return (
+      <p role="alert" className="text-[14px] text-(--hc-danger)">
+        <Sentences text={error} />
+      </p>
+    );
+  }
+  if (!items) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
+  if (items.length === 0) return <p className="text-[14px] text-(--hc-muted)">{emptyText}</p>;
+  return children(items);
 }

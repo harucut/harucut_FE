@@ -15,7 +15,7 @@ export type CommonStyleJson = {
   opacity?: number;
 };
 
-export type BaseComponent = {
+type BaseComponent = {
   id: string;
   type: ComponentType;
 

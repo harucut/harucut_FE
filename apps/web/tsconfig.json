@@ -40,7 +40,6 @@
   ],
   "exclude": [
     "node_modules",
-    "apps/mobile",
     ".next/dev/types",
     ".next-e2e/dev/types"
   ]

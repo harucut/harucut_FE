@@ -43,10 +43,7 @@ import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import { Sentences } from "@/components/ui/Sentences";
 
 // 비회원이 로그인으로 넘어갈 때 쓰는 경로. 로그인 후 /home에서 보관해 둔 결과물을 자동 저장한다.
-const GUEST_LOGIN_HANDOFF_PATH = buildPathWithRedirect(
-  "/login",
-  "/home?resumeSave=1",
-);
+const GUEST_LOGIN_HANDOFF_PATH = buildPathWithRedirect("/login", "/home");
 
 type ProcessingState = "idle" | "processing" | "done" | "error";
 

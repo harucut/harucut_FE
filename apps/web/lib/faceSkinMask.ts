@@ -25,7 +25,7 @@ const FACE_MODEL_URL =
   process.env.NEXT_PUBLIC_FACE_LANDMARKER_URL?.trim() ||
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
-export type FacePoint = { x: number; y: number };
+type FacePoint = { x: number; y: number };
 /** 얼굴 하나의 점 478개. 좌표는 0..1(그림 폭·높이 기준). */
 export type FaceLandmarks = readonly FacePoint[];
 
@@ -109,7 +109,7 @@ const CHEEK_LEFT = 234;
 const CHEEK_RIGHT = 454;
 
 /** 마스크 폭 상한. 셰이더가 늘려 읽으며(선형 보간) 가장자리가 부드러워진다. */
-export const MASK_MAX_WIDTH = 320;
+const MASK_MAX_WIDTH = 320;
 
 /**
  * 피부 마스크를 `target` 에 그린다. 빨강 = 피부(0..255), 초록 = 그 얼굴 폭 ÷ 그림 폭(보정 반경에 쓴다).

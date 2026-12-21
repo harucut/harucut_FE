@@ -6,7 +6,7 @@ import {
   appLoginWebUrl,
   parseAppLoginCallback,
   toBase64Url,
-} from "@harucut/shared";
+} from './app-login';
 
 const API = "https://api.harucut.com";
 const WEB = "https://www.harucut.com";

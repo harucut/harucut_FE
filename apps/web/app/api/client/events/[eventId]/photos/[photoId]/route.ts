@@ -1,16 +1,7 @@
-import { proxyJson, validatePublicId, validateResourceId } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-type RouteContext = { params: Promise<{ eventId: string; photoId: string }> };
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 삭제 요청. 사진함 · 참가자 재방문 목록 · 결과 링크에서 바로 빠진다. */
-export async function DELETE(req: Request, context: RouteContext) {
-  const { eventId, photoId } = await context.params;
-  const invalidId = validatePublicId(eventId) ?? validateResourceId(photoId);
-  if (invalidId) return invalidId;
-  return proxyJson(req, {
-    method: "DELETE",
-    url: `${BASE_URL}/api/auth/events/${encodeURIComponent(eventId)}/photos/${encodeURIComponent(photoId)}`,
-  });
-}
+export const DELETE = proxyRoute(
+  "DELETE",
+  "/api/auth/events/[eventId]/photos/[photoId]",
+);

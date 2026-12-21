@@ -6,10 +6,8 @@ const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
 /**
  * 사용자 이름 변경 프록시.
  *
- * 백엔드는 이 값을 **JSON 본문**(ChangeUsernameRequest)으로 받는다. 예전에는 여기서
- * 쿼리스트링(`?username=...`)으로 바꿔 보내고 본문을 버렸는데, 그러면 파싱할 본문이 없어
- * 400 GEN-006("Failed to parse JSON body.")이 돌아온다 — 닉네임 변경이 100% 실패했다.
- * 2026-08-20 실측: 쿼리 → 400 GEN-006 / 본문 → 200. docs/backend-contract.md 참고.
+ * 백엔드는 이 값을 **JSON 본문**(ChangeUsernameRequest)으로 받는다 — 쿼리스트링으로 보내면
+ * 400 GEN-006 이다(docs/backend-contract.md).
  */
 export async function PATCH(req: Request) {
   const { username } = (await req.json()) as { username?: string };

@@ -2,7 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { ApiRequestError } from "@/lib/clientApi";
 import { AdminConsole } from "@/components/admin/AdminConsole";
 
-const api = {
+jest.mock("@/components/layout/AppNav", () => ({ AppNav: () => null }));
+jest.mock("@/lib/admin/cmsApi", () => ({
+  ...jest.requireActual("@/lib/admin/cmsApi"),
+  searchWorkspaces: jest.fn(),
+  searchEvents: jest.fn(),
+  searchUsers: jest.fn(),
+  verifyContractPayment: jest.fn(),
   listInquiries: jest.fn(),
   updateInquiry: jest.fn(),
   listContracts: jest.fn(),
@@ -14,36 +20,12 @@ const api = {
   revokeEntitlement: jest.fn(),
   allocateEntitlement: jest.fn(),
   resizeAllocation: jest.fn(),
-  searchWorkspaces: jest.fn(),
-  searchEvents: jest.fn(),
-  verifyContractPayment: jest.fn(),
   listSystemFrames: jest.fn(),
   publishSystemFrame: jest.fn(),
   listAuditLogs: jest.fn(),
-  searchUsers: jest.fn(),
-};
-jest.mock("@/components/layout/AppNav", () => ({ AppNav: () => null }));
-jest.mock("@/lib/admin/cmsApi", () => ({
-  ...jest.requireActual("@/lib/admin/cmsApi"),
-  searchWorkspaces: (...a: unknown[]) => api.searchWorkspaces(...a),
-  searchEvents: (...a: unknown[]) => api.searchEvents(...a),
-  searchUsers: (...a: unknown[]) => api.searchUsers(...a),
-  verifyContractPayment: (...a: unknown[]) => api.verifyContractPayment(...a),
-  listInquiries: (...a: unknown[]) => api.listInquiries(...a),
-  updateInquiry: (...a: unknown[]) => api.updateInquiry(...a),
-  listContracts: (...a: unknown[]) => api.listContracts(...a),
-  createContract: (...a: unknown[]) => api.createContract(...a),
-  changeContractStatus: (...a: unknown[]) => api.changeContractStatus(...a),
-  listEntitlements: (...a: unknown[]) => api.listEntitlements(...a),
-  grantEntitlement: (...a: unknown[]) => api.grantEntitlement(...a),
-  getEntitlementImpact: (...a: unknown[]) => api.getEntitlementImpact(...a),
-  revokeEntitlement: (...a: unknown[]) => api.revokeEntitlement(...a),
-  allocateEntitlement: (...a: unknown[]) => api.allocateEntitlement(...a),
-  resizeAllocation: (...a: unknown[]) => api.resizeAllocation(...a),
-  listSystemFrames: (...a: unknown[]) => api.listSystemFrames(...a),
-  publishSystemFrame: (...a: unknown[]) => api.publishSystemFrame(...a),
-  listAuditLogs: (...a: unknown[]) => api.listAuditLogs(...a),
 }));
+// 위에서 가짜로 바꾼 함수들. 이름을 두 번 적지 않게 모듈에서 꺼내 쓴다.
+const api: Record<string, jest.Mock> = jest.requireMock("@/lib/admin/cmsApi");
 
 const INQUIRY = {
   inquiryId: "Iq1",
@@ -477,12 +459,9 @@ it("감사 로그 권한이 없으면 플랫폼 관리자만이라고 알리고 
   expect(await within(panel).findByText("아직 기록이 없어요.")).toBeInTheDocument();
 });
 
-it("계정 탭을 열면 이메일로 계정을 찾는다", async () => {
-  api.searchUsers.mockResolvedValue([{ userId: "UsAAAA", email: "a@example.com", userStatus: "ACTIVE" }]);
+// 찾기·정지는 AdminUsers.test 가 본다. 여기서는 탭이 그 화면을 여는지만 본다.
+it("계정 탭을 열면 계정 찾기 칸이 나온다", async () => {
   render(<AdminConsole />);
   fireEvent.click(await screen.findByRole("tab", { name: "계정" }));
-  fireEvent.change(await screen.findByLabelText("이메일"), { target: { value: "a@example.com" } });
-  fireEvent.click(screen.getByRole("button", { name: "찾기" }));
-  await waitFor(() => expect(api.searchUsers).toHaveBeenCalledWith("a@example.com"));
-  expect(await screen.findByRole("button", { name: "정지" })).toBeInTheDocument();
+  expect(await screen.findByLabelText("이메일")).toBeInTheDocument();
 });

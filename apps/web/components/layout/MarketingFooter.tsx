@@ -1,8 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import { PRICING_VISIBLE } from "@/constants/company";
 import Link from "next/link";
 import { BrandMark } from "@/components/layout/BrandMark";
-import { COMPANY, PAYMENTS_ENABLED } from "@/constants/company";
+import { COMPANY, PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 
 // 공개(마케팅) 페이지 공통 푸터.
 // 레이아웃은 전부 좌측 정렬 한 덩어리다 — 고객센터 → 사업자 정보 → 구분선 →
@@ -18,7 +17,14 @@ const FOOTER_LINKS: { label: string; href: string }[] = [
   { label: "개인정보 처리방침", href: "/privacy" },
 ];
 
-// "값 | 값 | 값" 한 줄. 좁은 화면에서는 자연스럽게 접히고, 구분자는 낭독에서 제외한다.
+// 값 사이의 구분자. 낭독에서 제외한다. 사업자 정보 줄과 바로가기 링크가 같이 쓴다.
+const PIPE = (
+  <span aria-hidden className="select-none opacity-30">
+    |
+  </span>
+);
+
+// "값 | 값 | 값" 한 줄. 좁은 화면에서는 자연스럽게 접힌다.
 function PipeRow({
   items,
   className = "",
@@ -30,11 +36,7 @@ function PipeRow({
     <p className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
       {items.map((item, index) => (
         <Fragment key={index}>
-          {index > 0 ? (
-            <span aria-hidden className="select-none opacity-30">
-              |
-            </span>
-          ) : null}
+          {index > 0 ? PIPE : null}
           <span className="break-keep">{item}</span>
         </Fragment>
       ))}
@@ -135,11 +137,7 @@ export function MarketingFooter({
         >
           {FOOTER_LINKS.map((item, index) => (
             <Fragment key={item.href}>
-              {index > 0 ? (
-                <span aria-hidden className="select-none opacity-30">
-                  |
-                </span>
-              ) : null}
+              {index > 0 ? PIPE : null}
               <Link
                 href={item.href}
                 // "기능"처럼 두 글자짜리 라벨은 22px 밖에 안 돼 손가락으로 겨냥이 안 됐다.

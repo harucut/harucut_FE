@@ -15,29 +15,9 @@
  *    `CopyFailedError` 를 던져, 호출부가 "링크 준비 실패" 와 갈라 말할 수 있게 한다.
  */
 import { downloadPhoto, isCopyFailedError, photoFileType, sharePhoto, shareOrCopyLink } from "@/lib/share";
-
-type Posted = { type: string; id?: string; [key: string]: unknown };
+import { enterShell, leaveShell, replyTo, type Posted } from "@/tests/nativeShell";
 
 const LINK = { title: "하루컷", text: "사진 공유 링크", url: "https://harucut.app/m/1" };
-
-/** 셸이 넘겨받는 메시지를 모은다. nativeBridge.test.ts 와 같은 방식. */
-function enterShell(version = 1) {
-  const posted: Posted[] = [];
-  window.__HARUCUT_NATIVE__ = { version, platform: "android" };
-  window.ReactNativeWebView = {
-    postMessage: (raw: string) => {
-      posted.push(JSON.parse(raw) as Posted);
-    },
-  };
-  return posted;
-}
-
-/** 셸이 하듯 share 요청에 답한다. */
-function replyToShare(posted: Posted[], result: { ok: boolean; reason?: string }) {
-  const message = posted.find((item) => item.type === "share");
-  if (!message?.id) throw new Error("share 메시지를 못 찾았다");
-  window.__harucutNativeResolve__?.(message.id, result);
-}
 
 /** 클립보드 폴백이 탔는지 보려고 심는다. jsdom 에는 navigator.clipboard 가 없다. */
 function stubClipboard(impl: () => Promise<void> = async () => undefined) {
@@ -65,9 +45,7 @@ function stubCanShareFiles() {
 }
 
 afterEach(() => {
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
-  delete window.__harucutNativeResolve__;
+  leaveShell();
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(navigator, "share");
   Reflect.deleteProperty(navigator, "canShare");
@@ -76,31 +54,31 @@ afterEach(() => {
 
 describe("앱 셸 안", () => {
   it("공유가 끝나면 shared 다", async () => {
-    const posted = enterShell();
+    const posted = enterShell(1);
     const clipboard = stubClipboard();
 
     const pending = shareOrCopyLink(LINK);
-    replyToShare(posted, { ok: true });
+    replyTo(posted, "share", { ok: true });
 
     await expect(pending).resolves.toBe("shared");
     expect(clipboard).not.toHaveBeenCalled();
   });
 
   it("이유 없는 실패만 취소다 — 시트를 닫은 경우", async () => {
-    const posted = enterShell();
+    const posted = enterShell(1);
 
     const pending = shareOrCopyLink(LINK);
-    replyToShare(posted, { ok: false });
+    replyTo(posted, "share", { ok: false });
 
     await expect(pending).resolves.toBe("cancelled");
   });
 
   it("이유가 붙은 실패는 던진다 — 취소로 삼키면 호출부가 아무 말도 못 한다", async () => {
-    const posted = enterShell();
+    const posted = enterShell(1);
     const clipboard = stubClipboard();
 
     const pending = shareOrCopyLink(LINK);
-    replyToShare(posted, { ok: false, reason: "Share activity not found" });
+    replyTo(posted, "share", { ok: false, reason: "Share activity not found" });
 
     await expect(pending).rejects.toThrow("Share activity not found");
     // 조용히 링크 복사로 내려앉지도 않는다 — 실패는 실패로 올라가야 한다.
@@ -108,10 +86,10 @@ describe("앱 셸 안", () => {
   });
 
   it("이유가 비어 있어도 실패는 실패다 — 기본 문구로 던진다", async () => {
-    const posted = enterShell();
+    const posted = enterShell(1);
 
     const pending = shareOrCopyLink(LINK);
-    replyToShare(posted, { ok: false, reason: "   " });
+    replyTo(posted, "share", { ok: false, reason: "   " });
 
     await expect(pending).rejects.toThrow("네이티브 공유에 실패했어요.");
   });
@@ -119,7 +97,7 @@ describe("앱 셸 안", () => {
   it("브리지 타임아웃도 실패다 — 셸이 답을 안 주면 던진다", async () => {
     jest.useFakeTimers();
     try {
-      enterShell();
+      enterShell(1);
 
       const pending = shareOrCopyLink(LINK);
       // 실패를 단언하기 전에 거절이 떠돌지 않도록 미리 잡아 둔다.
@@ -250,7 +228,7 @@ describe("사진 공유", () => {
     await waitForPosted(posted, "share");
 
     expect(posted).toEqual([expect.objectContaining({ type: "share", url: PHOTO_URL, message: "사진 공유 링크" })]);
-    replyToShare(posted, { ok: true });
+    replyTo(posted, "share", { ok: true });
     await expect(promise).resolves.toBe("shared");
   });
 

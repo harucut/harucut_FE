@@ -3,6 +3,7 @@ import {
   PREVIEW_MAX_EDGE,
   renderThemePreviewPng,
 } from "@/lib/canvas/renderThemePreview";
+import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 // jsdom 에는 2D 컨텍스트가 없다. 좌표를 받아 적는 가짜 캔버스를 끼워, **어떤 좌표계로**
@@ -11,70 +12,34 @@ jest.mock("@/lib/canvas/loaders", () => ({
   loadImage: jest.fn(async () => ({ naturalWidth: 1000, naturalHeight: 1000 })),
 }));
 
-type PaintLog = {
+/** 가짜 캔버스를 끼우고, 무엇을 어떤 좌표로 그렸는지 읽는 함수들을 돌려준다. */
+function stubCanvas() {
   /** fill() 을 부른 순간의 합성 방식. 칸은 칠하지 않고 뚫어야 한다. */
-  fills: string[];
-  /** ctx.scale(x, y) 로 들어온 값. 첫 번째가 캔버스 축소 배율이다. */
-  scales: Array<[number, number]>;
-  /**
-   * arcTo(x1, y1, x2, y2, r) 인자.
-   * drawRoundedRect 는 오른쪽 위 모서리부터 도니 첫 호출이 사각형의 오른쪽·아래 끝이다.
-   */
-  arcs: Array<[number, number, number, number, number]>;
-  /** drawImage(img, dx, dy, dw, dh) 인자. 배경 cover 계산의 결과가 여기 남는다. */
-  drawImages: Array<[number, number, number, number]>;
-};
-
-function stubCanvas(): PaintLog {
-  const log: PaintLog = { fills: [], scales: [], arcs: [], drawImages: [] };
-
+  const fills: string[] = [];
   const composite: string[] = [];
-  const ctx = {
+  const { ctx, argsOf } = recordingContext({
     globalCompositeOperation: "source-over",
-    globalAlpha: 1,
-    lineWidth: 1,
-    fillStyle: "",
-    strokeStyle: "",
-    save() {
+    save: () => {
       composite.push(ctx.globalCompositeOperation);
     },
-    restore() {
-      ctx.globalCompositeOperation = composite.pop() ?? "source-over";
+    restore: () => {
+      ctx.globalCompositeOperation = (composite.pop() ?? "source-over") as GlobalCompositeOperation;
     },
-    beginPath() {},
-    closePath() {},
-    moveTo() {},
-    arcTo(x1: number, y1: number, x2: number, y2: number, r: number) {
-      log.arcs.push([x1, y1, x2, y2, r]);
+    fill: () => {
+      fills.push(ctx.globalCompositeOperation);
     },
-    clip() {},
-    translate() {},
-    rotate() {},
-    scale(x: number, y: number) {
-      log.scales.push([x, y]);
-    },
-    fill() {
-      log.fills.push(ctx.globalCompositeOperation);
-    },
-    stroke() {},
-    drawImage(_img: unknown, dx: number, dy: number, dw: number, dh: number) {
-      log.drawImages.push([dx, dy, dw, dh]);
-    },
+  });
+  installFakeCanvas(ctx);
+
+  return {
+    fills,
+    /** ctx.scale(x, y) 로 들어온 값. 첫 번째가 캔버스 축소 배율이다. */
+    scales: () => argsOf("scale"),
+    /** arcTo(x1, y1, x2, y2, r) 인자. 둥근 사각형은 오른쪽 위 모서리부터 도니 첫 호출이 사각형의 오른쪽·아래 끝이다. */
+    arcs: () => argsOf("arcTo"),
+    /** drawImage(img, dx, dy, dw, dh) 에서 그림을 뺀 인자. 배경 cover 계산의 결과가 여기 남는다. */
+    drawImages: () => argsOf("drawImage").map((args) => args.slice(1) as number[]),
   };
-
-  jest
-    .spyOn(HTMLCanvasElement.prototype, "getContext")
-    .mockImplementation(
-      (() => ctx) as unknown as typeof HTMLCanvasElement.prototype.getContext,
-    );
-
-  jest
-    .spyOn(HTMLCanvasElement.prototype, "toBlob")
-    .mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
-      cb(new Blob(["png"], { type: "image/png" }));
-    });
-
-  return log;
 }
 
 afterEach(() => {
@@ -144,10 +109,10 @@ describe("축소해도 그림은 프레임 전체를 덮는다", () => {
     await renderThemePreviewPng(theme);
 
     const scale = PREVIEW_MAX_EDGE / layout.totalHeight;
-    expect(log.scales[0]).toEqual([scale, scale]);
+    expect(log.scales()[0]).toEqual([scale, scale]);
 
     // 1:1 사진을 4000x6000 에 cover 로 깔면 높이에 맞춰 6000x6000 이 되고 좌우가 잘린다.
-    const [dx, dy, dw, dh] = log.drawImages[0];
+    const [dx, dy, dw, dh] = log.drawImages()[0];
     expect(dw).toBeCloseTo(layout.totalHeight, 5);
     expect(dh).toBeCloseTo(layout.totalHeight, 5);
     expect(dx).toBeCloseTo((layout.totalWidth - layout.totalHeight) / 2, 5);
@@ -165,7 +130,7 @@ describe("축소해도 그림은 프레임 전체를 덮는다", () => {
     });
 
     // 맨 처음 그리는 것이 배경 판(둥근 사각형)이다. 오른쪽·아래 끝이 프레임 끝이어야 한다.
-    expect(log.arcs[0]).toEqual([
+    expect(log.arcs()[0]).toEqual([
       layout.totalWidth,
       0,
       layout.totalWidth,

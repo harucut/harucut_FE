@@ -4,6 +4,7 @@
  */
 import { renderHook, waitFor } from "@testing-library/react";
 import { usePreparedPhotoFile } from "@/hooks/usePreparedPhotoFile";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 const fetchMock = jest.fn();
@@ -19,8 +20,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, "canShare");
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
+  leaveShell();
 });
 
 it("파일 공유가 되는 브라우저는 사진을 받아 이름 붙인 파일로 들고 있는다", async () => {
@@ -47,8 +47,7 @@ it("파일 공유가 안 되는 브라우저(PC)는 받지 않는다", async () 
 });
 
 it("앱 안에서는 받지 않는다 — 네이티브가 주소로 받는다", async () => {
-  window.__HARUCUT_NATIVE__ = { version: 5, platform: "ios" };
-  window.ReactNativeWebView = { postMessage: jest.fn() };
+  enterShell(5, "ios");
   const { result } = renderHook(() => usePreparedPhotoFile("https://cdn.example/1.jpg", "a.jpg"));
 
   await new Promise((resolve) => setTimeout(resolve, 10));

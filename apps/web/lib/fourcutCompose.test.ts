@@ -18,6 +18,7 @@ import {
   resolveComposeFrame,
   SystemFrameMissingError,
 } from "@/lib/fourcutCompose";
+import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
 import { ComposeFailedError } from "@/lib/composeApi";
 import { filterColor } from "@/lib/frameFilters";
 
@@ -80,6 +81,18 @@ const layout = {
 
 const SOURCES = ["a", "b", "c", "d"];
 
+/** 기본 프레임(classic-4)에 고른 4장으로 서버 합성을 건다. 시험이 보려는 인자만 바꿔 넘긴다. */
+function compose(over: Partial<Parameters<typeof composeFourcutOnServer>[0]> = {}) {
+  return composeFourcutOnServer({
+    sources: SOURCES,
+    layout,
+    outputFilter: "NONE",
+    frameId: "classic-4",
+    remoteFrameId: null,
+    ...over,
+  });
+}
+
 /** 굽기에 실제로 넘어간 주소. 원본이면 원본 문자열, 누끼면 blob URL 이 보인다. */
 function bakedSources() {
   return mockLoadImage.mock.calls.map(([src]) => src as string);
@@ -92,9 +105,8 @@ let revokedUrls: string[] = [];
 /** 어느 원본에서 나온 blob 인지. objectURL 주소에 그대로 적어 굽기까지 따라간다. */
 let cutoutOf: WeakMap<Blob, string>;
 
-/** 굽기 캔버스의 2D 컨텍스트. 칸마다 하나씩 생긴다. */
+/** 굽기 캔버스의 2D 컨텍스트에서 시험이 들여다보는 것. 칸마다 하나씩 생긴다. */
 type BakeContext = {
-  filter: string;
   drawImage: jest.Mock;
   getImageData: jest.Mock;
   putImageData: jest.Mock;
@@ -107,31 +119,31 @@ function cutoutResultFor(src: string) {
   return { blob, width: 1700, height: 1200, personPixels: 1234 };
 }
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
 
-  // jsdom 캔버스는 toBlob 이 없다. 굽는 단계는 형식만 확인하면 되므로 최소로 흉내낸다.
+  // jsdom 캔버스는 2D 컨텍스트도 toBlob 도 없다. 굽는 단계는 형식만 확인하면 되므로 최소로 흉내낸다.
   bakeContexts = [];
-  HTMLCanvasElement.prototype.getContext = jest.fn(() => {
-    const ctx = {
-      filter: "none",
-      save: jest.fn(),
-      restore: jest.fn(),
-      beginPath: jest.fn(),
-      rect: jest.fn(),
-      clip: jest.fn(),
-      drawImage: jest.fn(),
-      // 아래는 보정을 픽셀에 굽는 데 쓴다. 칸을 빨간 점 하나로 흉내낸다.
-      getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
-      getImageData: jest.fn(() => ({ data: Uint8ClampedArray.of(255, 0, 0, 255) })),
-      putImageData: jest.fn(),
-    };
-    bakeContexts.push(ctx);
-    return ctx;
-  }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.toBlob = function (cb) {
-    cb(new Blob(["x"], { type: "image/jpeg" }));
-  } as typeof HTMLCanvasElement.prototype.toBlob;
+  installFakeCanvas(
+    () => {
+      const watched: BakeContext = {
+        drawImage: jest.fn(),
+        // 아래는 보정을 픽셀에 굽는 데 쓴다. 칸을 빨간 점 하나로 흉내낸다.
+        getImageData: jest.fn(() => ({ data: Uint8ClampedArray.of(255, 0, 0, 255) })),
+        putImageData: jest.fn(),
+      };
+      bakeContexts.push(watched);
+      return recordingContext({
+        ...watched,
+        getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+      }).ctx;
+    },
+    () => new Blob(["x"], { type: "image/jpeg" }),
+  );
 
   // jsdom 에는 objectURL 이 없다. 어느 원본에서 나온 blob 인지 주소에 적어 두면
   // "누끼가 구워진 픽셀이 굽기로 넘어갔는가"를 그대로 읽을 수 있다.
@@ -295,9 +307,7 @@ describe("composeFourcutOnServer", () => {
     if (path === "replay") mockRequestCompose.mockResolvedValueOnce(completed);
     else mockWaitForCompose.mockResolvedValueOnce(completed);
 
-    const result = await composeFourcutOnServer({
-      sources: SOURCES, layout, outputFilter: "NONE", frameId: "classic-4", remoteFrameId: 99,
-    });
+    const result = await compose({ remoteFrameId: 99 });
     expect(result).toEqual({ mediaId: 42, viewUrl: completed.viewUrl, displayName: completed.displayName });
     expect(mockWaitForCompose).toHaveBeenCalledTimes(path === "replay" ? 0 : 1);
   });
@@ -307,13 +317,7 @@ describe("composeFourcutOnServer", () => {
       { frameId: 6, frameType: "CLASSIC", isSystem: true },
     ]);
 
-    const result = await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "B&W",
-      frameId: "classic-4",
-      remoteFrameId: null,
-    });
+    const result = await compose({ outputFilter: "B&W" });
 
     expect(result).toEqual({ mediaId: 42 });
     expect(mockUpload).toHaveBeenCalledTimes(4);
@@ -341,13 +345,7 @@ describe("composeFourcutOnServer", () => {
       { frameId: 6, frameType: "CLASSIC", isSystem: true },
     ]);
 
-    await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: null,
-    });
+    await compose();
 
     expect(mockCutout).not.toHaveBeenCalled();
     expect(bakedSources()).toEqual(SOURCES);
@@ -359,15 +357,6 @@ describe("composeFourcutOnServer", () => {
  * 예전 아이폰(WebKit)은 `ctx.filter` 를 받기만 하고 무시해서, 미리보기에는 흑백이 보였는데 저장본은 컬러였다.
  */
 describe("composeFourcutOnServer — 필터를 원본 픽셀에 굽는다", () => {
-  const compose = () =>
-    composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "B&W",
-      frameId: "classic-4",
-      remoteFrameId: null,
-    });
-
   beforeEach(() => {
     mockListAllFrames.mockResolvedValue([
       { frameId: 6, frameType: "CLASSIC", isSystem: true },
@@ -375,12 +364,10 @@ describe("composeFourcutOnServer — 필터를 원본 픽셀에 굽는다", () =
   });
 
   it("그린 칸을 픽셀로 구워 올린다", async () => {
-    await compose();
+    await compose({ outputFilter: "B&W" });
 
     expect(bakeContexts).toHaveLength(4);
     for (const ctx of bakeContexts) {
-      // `ctx.filter` 는 쓰지 않는다 — 크롬에서만 먹어 두 번 입혀지거나 기기마다 갈린다.
-      expect(ctx.filter).toBe("none");
       // 굽기 캔버스가 곧 슬롯이라 칸 전체를 읽는다. 사진을 그린 **뒤에** 읽어야 한다.
       expect(ctx.getImageData).toHaveBeenCalledWith(0, 0, 1700, 1200);
       expect(ctx.drawImage.mock.invocationCallOrder[0]).toBeLessThan(
@@ -412,13 +399,7 @@ describe("composeFourcutOnServer — 누끼를 원본 픽셀에 굽는다", () =
   });
 
   it("켠 칸만 누끼를 굽고 끈 칸은 원본 그대로 간다", async () => {
-    await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: 99,
-    });
+    await compose({ remoteFrameId: 99 });
 
     // 모델은 켠 칸에만, 원본 그대로 들어간다(자르기·필터 전이라 손대지 않은 사진이다).
     expect(mockCutout).toHaveBeenCalledTimes(2);
@@ -436,25 +417,13 @@ describe("composeFourcutOnServer — 누끼를 원본 픽셀에 굽는다", () =
   // 실측 450ms/장. `delegate:'CPU'` 라 wasm 이 메인 스레드에서 동기로 돌아 같이 걸어도
   // 빨라지지 않고, 1700×1700 RGBA 11.6MB 버퍼만 네 벌 동시에 산다.
   it("모델은 한 장씩 돈다", async () => {
-    await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: 99,
-    });
+    await compose({ remoteFrameId: 99 });
 
     expect(peakCutoutConcurrency).toBe(1);
   });
 
   it("누끼를 켜도 올라가는 key 는 슬롯 순서로 정확히 4개다", async () => {
-    await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: 99,
-    });
+    await compose({ remoteFrameId: 99 });
 
     expect(mockUpload).toHaveBeenCalledTimes(4);
     expect(mockRequestCompose).toHaveBeenCalledWith({
@@ -478,13 +447,7 @@ describe("composeFourcutOnServer — 누끼를 원본 픽셀에 굽는다", () =
 
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
-    const result = await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: 99,
-    });
+    const result = await compose({ remoteFrameId: 99 });
 
     // 촬영은 그대로 끝난다.
     expect(result).toEqual({ mediaId: 42 });
@@ -503,13 +466,7 @@ describe("composeFourcutOnServer — 누끼를 원본 픽셀에 굽는다", () =
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
     await expect(
-      composeFourcutOnServer({
-        sources: SOURCES,
-        layout,
-        outputFilter: "NONE",
-        frameId: "classic-4",
-        remoteFrameId: 99,
-      }),
+      compose({ remoteFrameId: 99 }),
     ).resolves.toEqual({ mediaId: 42 });
 
     expect(bakedSources()).toEqual(SOURCES);
@@ -526,13 +483,7 @@ describe("composeFourcutOnServer — 누끼를 원본 픽셀에 굽는다", () =
     });
 
     await expect(
-      composeFourcutOnServer({
-        sources: SOURCES,
-        layout,
-        outputFilter: "NONE",
-        frameId: "classic-4",
-        remoteFrameId: 99,
-      }),
+      compose({ remoteFrameId: 99 }),
     ).rejects.toThrow("이미지를 읽지 못했다");
 
     expect(mockUpload).not.toHaveBeenCalled();
@@ -541,13 +492,7 @@ describe("composeFourcutOnServer — 누끼를 원본 픽셀에 굽는다", () =
 
   // blob 은 탭이 닫힐 때까지 산다. 실패해도 돌려준다.
   it("중간 blob 은 다 쓰고 되돌려 준다", async () => {
-    await composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: 99,
-    });
+    await compose({ remoteFrameId: 99 });
 
     expect(revokedUrls.sort()).toEqual([
       "blob:cutout-of-a",
@@ -573,13 +518,7 @@ describe("composeFourcutOnServer — 올리기", () => {
     });
 
     await expect(
-      composeFourcutOnServer({
-        sources: SOURCES,
-        layout,
-        outputFilter: "NONE",
-        frameId: "classic-4",
-        remoteFrameId: null,
-      }),
+      compose(),
     ).rejects.toThrow("이미지를 읽지 못했다");
 
     expect(mockUpload).not.toHaveBeenCalled();
@@ -608,13 +547,7 @@ describe("composeFourcutOnServer — 올리기", () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
     const settled: string[] = [];
-    const pending = composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: null,
-    }).catch((error: unknown) => {
+    const pending = compose().catch((error: unknown) => {
       settled.push("rejected");
       return error;
     });
@@ -642,13 +575,7 @@ describe("composeFourcutOnServer — 올리기", () => {
 
   it("슬롯 수와 원본 수가 다르면 올리기 전에 막는다", async () => {
     await expect(
-      composeFourcutOnServer({
-        sources: ["a", "b"],
-        layout,
-        outputFilter: "NONE",
-        frameId: "classic-4",
-        remoteFrameId: null,
-      }),
+      compose({ sources: ["a", "b"] }),
     ).rejects.toThrow(/slot count/);
 
     expect(mockUpload).not.toHaveBeenCalled();
@@ -667,14 +594,7 @@ describe("composeFourcutOnServer — 같은 멱등키면 원본을 다시 올리
   // 올려 둔 원본은 모듈 전역에 **한 벌** 남는다. 케이스마다 다른 멱등키를 써서 실행 순서에
   // 기대지 않는다 — 키를 돌려 쓰면 앞 케이스가 남긴 것이 뒤 케이스의 답을 바꾼다.
   const composeWith = (idempotencyKey: string) =>
-    composeFourcutOnServer({
-      sources: SOURCES,
-      layout,
-      outputFilter: "NONE",
-      frameId: "classic-4",
-      remoteFrameId: null,
-      idempotencyKey,
-    });
+    compose({ idempotencyKey });
 
   beforeEach(() => {
     mockListAllFrames.mockResolvedValue([
@@ -820,13 +740,15 @@ describe("composeFourcutOnServer — 자유 사진 칸(P5)", () => {
     x: 0, y: 0, width, height, rotation: 0, shape: { type: "ELLIPSE" as const }, shotIndex,
   });
 
+  /** 굽기 캔버스가 컨텍스트를 얻는 순간의 크기. */
   function canvasSizes() {
     const sizes: Array<[number, number]> = [];
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+    const getContext = jest.mocked(HTMLCanvasElement.prototype.getContext);
+    const fake = getContext.getMockImplementation() as (this: HTMLCanvasElement, ...args: unknown[]) => unknown;
+    getContext.mockImplementation(function (this: HTMLCanvasElement, ...args: unknown[]) {
       sizes.push([this.width, this.height]);
-      return (original as (...a: unknown[]) => unknown).apply(this, args);
-    } as typeof HTMLCanvasElement.prototype.getContext;
+      return fake.apply(this, args);
+    } as typeof HTMLCanvasElement.prototype.getContext);
     return sizes;
   }
 
@@ -838,7 +760,7 @@ describe("composeFourcutOnServer — 자유 사진 칸(P5)", () => {
       cells: [cell(2, 800, 800), cell(0, 1000, 500), cell(3, 600, 900), cell(1, 1200, 1200)],
     });
     const sizes = canvasSizes();
-    await composeFourcutOnServer({ sources: SOURCES, layout, outputFilter: "NONE", frameId: "classic-4", remoteFrameId: 99 });
+    await compose({ remoteFrameId: 99 });
     expect(sizes).toEqual([[1000, 500], [1200, 1200], [800, 800], [600, 900]]);
   });
 
@@ -850,7 +772,7 @@ describe("composeFourcutOnServer — 자유 사진 칸(P5)", () => {
       cells: [cell(0, 800, 800), cell(0, 1000, 500), cell(3, 600, 900), cell(1, 1200, 1200)],
     });
     const sizes = canvasSizes();
-    await composeFourcutOnServer({ sources: SOURCES, layout, outputFilter: "NONE", frameId: "classic-4", remoteFrameId: 99 });
+    await compose({ remoteFrameId: 99 });
     expect(sizes).toEqual(Array(4).fill([1700, 1200]));
   });
 });

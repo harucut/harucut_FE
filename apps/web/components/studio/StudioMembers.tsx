@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { IssuedInviteLink, useBusyRun } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
@@ -45,8 +46,7 @@ export function StudioMembers({
   const [members, setMembers] = useState<Member[] | null>(null);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, notice, setNotice, run } = useBusyRun();
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>("DESIGNER");
   const [issuedLink, setIssuedLink] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | { kind: "remove" | "leave"; member: Member }>(null);
@@ -70,18 +70,6 @@ export function StudioMembers({
     void load();
   }, [load]);
 
-  const run = async (key: string, task: () => Promise<void>, fallback: string) => {
-    setBusy(key);
-    setNotice(null);
-    try {
-      await task();
-    } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, fallback));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const issue = () =>
     run(
       "invite",
@@ -93,15 +81,6 @@ export function StudioMembers({
       },
       "초대 링크를 만들지 못했어요.",
     );
-
-  const copy = async (link: string) => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setNotice("링크를 복사했어요. 초대할 분께 직접 보내 주세요.");
-    } catch {
-      setNotice("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.");
-    }
-  };
 
   if (error) {
     return (
@@ -245,19 +224,11 @@ export function StudioMembers({
           </div>
 
           {issuedLink ? (
-            <div className="hc-surface-well flex flex-col gap-2 rounded-2xl p-3 text-[13px]">
-              <p>
-                <Sentences text="이 링크는 지금 한 번만 보여요. 7일 동안 한 사람이 한 번 쓸 수 있어요. 메일로 보내지 않으니 직접 전해 주세요." />
-              </p>
-              <p className="break-all font-mono text-[12px]">{issuedLink}</p>
-              <button
-                type="button"
-                onClick={() => void copy(issuedLink)}
-                className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold"
-              >
-                링크 복사
-              </button>
-            </div>
+            <IssuedInviteLink
+              link={issuedLink}
+              hint="이 링크는 지금 한 번만 보여요. 7일 동안 한 사람이 한 번 쓸 수 있어요. 메일로 보내지 않으니 직접 전해 주세요."
+              onNotice={setNotice}
+            />
           ) : null}
         </div>
       ) : null}

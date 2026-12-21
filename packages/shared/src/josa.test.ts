@@ -1,4 +1,4 @@
-import { hasFinalConsonant, josa, withJosa } from "@harucut/shared";
+import { hasFinalConsonant, josa, withJosa } from './josa';
 
 describe("josa", () => {
   // 받침 유무로 조사가 갈린다. 화면에 `을(를)` 처럼 둘 다 적어 두지 않으려고 만든 것이다.

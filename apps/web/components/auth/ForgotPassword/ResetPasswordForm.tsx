@@ -36,7 +36,7 @@ export function ResetPasswordForm({
       className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4"
     >
       <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-3">
-        <p className="text-[11px] text-zinc-400">
+        <p className="text-[11px] text-(--hc-muted)">
           <Sentences text="인증이 완료되었어요. 새 비밀번호를 입력해 주세요." />
         </p>
       </div>

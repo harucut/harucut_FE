@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import AppLoginCallbackPage from "@/app/oauth2/app-callback/page";
 import { ApiRequestError } from "@/lib/clientApi";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 const mockPost = jest.fn();
 jest.mock("@/lib/clientApi", () => ({
@@ -20,22 +21,17 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.history.replaceState(null, "", "/oauth2/app-callback");
   // 앱 셸 안이다 — 셸이 문서보다 먼저 심는 표식과 메시지 통로.
-  window.__HARUCUT_NATIVE__ = { platform: "ios", version: 4 } as NonNullable<Window["__HARUCUT_NATIVE__"]>;
-  window.ReactNativeWebView = { postMessage: jest.fn() };
+  enterShell(4, "ios");
 });
 
-afterEach(() => {
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
-});
+afterEach(leaveShell);
 
 /*
   로그인 CSRF(2026-11-30 보안 점검). 남이 자기 기기의 앱 로그인으로 받은 코드·verifier 를 주소째 보내 일반 브라우저에서 열게
   하면, 예전에는 받은 사람의 브라우저가 보낸 사람 계정으로 로그인됐다. 셸 밖에서는 바꾸지 않는다.
 */
 it("앱 셸 밖(일반 브라우저)에서 열면 코드가 있어도 교환하지 않는다", async () => {
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
+  leaveShell();
   window.history.replaceState(null, "", "/oauth2/app-callback#code=attacker-code&verifier=attacker-verifier");
   render(<AppLoginCallbackPage />);
   await waitFor(() => expect(mockReplaceLocation).toHaveBeenCalledWith("/login?socialError=1"));

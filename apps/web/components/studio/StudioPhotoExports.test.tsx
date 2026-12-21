@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiRequestError } from "@/lib/clientApi";
-import { EXPORT_POLL_MS, StudioPhotoExports } from "@/components/studio/StudioPhotoExports";
+import { StudioPhotoExports } from "@/components/studio/StudioPhotoExports";
+import { EXPORT_POLL_MS } from "@/components/studio/exportShared";
 
 const mockCreate = jest.fn();
 const mockList = jest.fn();

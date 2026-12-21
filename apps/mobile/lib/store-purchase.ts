@@ -1,6 +1,5 @@
+import { STORE_UNAVAILABLE_MESSAGE, type BridgeResult } from '@harucut/shared';
 import * as IAP from 'expo-iap';
-
-import type { BridgeResult } from '@/lib/native-bridge';
 
 /**
  * 앱 구독 구매·복원(P4-B, R5 12절). 스토어(StoreKit·Play Billing)는 셸만 부를 수 있어 브리지로 맡는다.
@@ -11,7 +10,7 @@ import type { BridgeResult } from '@/lib/native-bridge';
  * **실기기·스토어 상품으로는 확인하지 못했다** — 콘솔 상품·sandbox 테스터가 있어야 한다.
  */
 
-const UNAVAILABLE = '스토어에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+const UNAVAILABLE = STORE_UNAVAILABLE_MESSAGE;
 
 let connection: Promise<boolean> | null = null;
 

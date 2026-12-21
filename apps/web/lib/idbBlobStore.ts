@@ -80,11 +80,56 @@ export function runBlobTransaction<T>(
       return;
     }
 
-    transaction.oncomplete = () => resolve(request.result);
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error("indexeddb transaction aborted"));
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error("indexeddb transaction failed"));
+    settleWithTransaction(transaction, () => resolve(request.result), reject);
   });
 }
 
+/** 트랜잭션이 끝나는 세 갈래(완료·중단·오류)를 약속의 결말에 잇는다. */
+function settleWithTransaction(
+  transaction: IDBTransaction,
+  onComplete: () => void,
+  reject: (reason: unknown) => void,
+) {
+  transaction.oncomplete = onComplete;
+  transaction.onabort = () =>
+    reject(transaction.error ?? new Error("indexeddb transaction aborted"));
+  transaction.onerror = () =>
+    reject(transaction.error ?? new Error("indexeddb transaction failed"));
+}
+
+/**
+ * **읽고 고쳐 쓰기를 한 `readwrite` 트랜잭션 안에서 한다.** `decide` 가 그 자리의 레코드를
+ * 보고 고치거나 지운 뒤 판단을 돌려주고, 트랜잭션이 완료되면 그 판단으로 답한다.
+ *
+ * 읽기와 쓰기를 나누면 그 사이가 열린다 — 다른 탭의 쓰기가 끼어들어, 확인한 적 없는 값을
+ * 지우거나 덮는다. IndexedDB 트랜잭션은 같은 store 에 대해 직렬화되므로 여기서 읽은 값과
+ * 쓰는 값 사이에는 다른 쓰기가 끼어들지 못한다.
+ *
+ * `initial` 은 읽기 요청이 답하기 전에 트랜잭션이 끝났을 때의 답이다. 중단·오류는 예외다.
+ */
+export function mutateBlobRecord<R, T>(
+  db: IDBDatabase,
+  storeName: string,
+  key: IDBValidKey,
+  initial: T,
+  decide: (record: R | undefined, store: IDBObjectStore) => T,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let outcome = initial;
+    let transaction: IDBTransaction;
+
+    try {
+      transaction = db.transaction(storeName, "readwrite");
+      const store = transaction.objectStore(storeName);
+      const read = store.get(key);
+      read.onsuccess = () => {
+        outcome = decide(read.result as R | undefined, store);
+      };
+    } catch (error) {
+      reject(error);
+      return;
+    }
+
+    settleWithTransaction(transaction, () => resolve(outcome), reject);
+  });
+}

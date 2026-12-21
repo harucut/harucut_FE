@@ -13,6 +13,7 @@
  * 아래 단언은 **두 변을 다** 재고, 같이 지키는 것이 메모리 쪽 상한(한 장의 화소 수)이다.
  */
 import { MAX_CANVAS_EDGE } from "@/lib/canvas/canvasBudget";
+import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { importPhotoFiles } from "@/lib/photoImport";
 
@@ -61,13 +62,11 @@ beforeEach(() => {
   sourceSizes.clear();
 
   // jsdom 은 캔버스 2d 컨텍스트도 toDataURL 도 없다. 크기만 보면 되므로 최소로 흉내낸다.
-  HTMLCanvasElement.prototype.getContext = jest.fn(() => ({
-    drawImage: jest.fn(),
-  })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.toDataURL = function (this: HTMLCanvasElement) {
+  installFakeCanvas(recordingContext().ctx);
+  jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(function (this: HTMLCanvasElement) {
     baked.push({ width: this.width, height: this.height });
     return "data:image/jpeg;base64,stub";
-  } as typeof HTMLCanvasElement.prototype.toDataURL;
+  });
 
   URL.createObjectURL = jest.fn(
     (blob: Blob) => `blob:${(blob as File).name}`,
@@ -92,6 +91,10 @@ beforeEach(() => {
     }
   }
   global.Image = StubImage as unknown as typeof Image;
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 /** 지정한 픽셀 크기를 가진 JPEG 한 장을 만든다. */

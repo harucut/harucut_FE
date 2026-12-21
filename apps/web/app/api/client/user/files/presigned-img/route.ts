@@ -24,7 +24,6 @@ export async function GET(req: Request) {
   const upstream = await forward(req, {
     method: "GET",
     url: url.toString(),
-    forwardBody: false,
   });
 
   return buildResponse(upstream, req);

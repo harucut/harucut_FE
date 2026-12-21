@@ -1,11 +1,4 @@
-import { proxyJson } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 비밀번호 변경 프록시 */
-export async function PATCH(req: Request) {
-  return proxyJson(req, {
-    method: "PATCH",
-    url: `${BASE_URL}/api/harucut/change/password`,
-  });
-}
+export const PATCH = proxyRoute("PATCH", "/api/harucut/change/password");

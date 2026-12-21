@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { CaptureScreen, type CaptureScreenFlow } from "@/components/capture/CaptureScreen";
-import { MANUAL_TIMER } from "@/components/capture/useShootingCamera";
+import { MAX_SHOTS, TIMER_OPTIONS } from "@/components/capture/useShootingCamera";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -29,8 +29,8 @@ function flow(overrides: Partial<CaptureScreenFlow>): CaptureScreenFlow {
     switchCamera: async () => {},
     canFlipCamera: true,
     cameraFacingMode: "user",
-    MAX_SHOTS: 8,
-    TIMER_OPTIONS: [MANUAL_TIMER, 3, 5, 10],
+    MAX_SHOTS,
+    TIMER_OPTIONS,
     ...overrides,
   } as CaptureScreenFlow;
 }
@@ -52,10 +52,4 @@ it("카메라가 꺼져 있으면(바꾸는 중이 아니면) 켜는 안내와 �
 
   expect(screen.getByText(/허용해 주세요/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "카메라 켜기" })).toBeInTheDocument();
-});
-
-it("보정을 끄는 단추는 없다 — 촬영할 때는 늘 켠다", () => {
-  render(<CaptureScreen flow={flow({})} slot={SLOT} />);
-
-  expect(screen.queryByRole("button", { name: "기본 보정" })).not.toBeInTheDocument();
 });

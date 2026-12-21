@@ -104,7 +104,6 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // 소셜 로고 PNG 세 개가 여기 있었다. 이제 인라인 SVG 라 공개 파일이 아니다.
         source: "/:file(og-image.png|shutter.mp3)",
         headers: [
           {

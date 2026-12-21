@@ -27,46 +27,8 @@ import {
   supportsAppleLogin,
   supportsGoogleLogin,
   supportsStorePurchase,
-  type BridgeFailureCode,
 } from "@/lib/nativeBridge";
-
-type Posted = { type: string; id?: string; [key: string]: unknown };
-
-/**
- * 지금 셸이 심는 판 수(apps/mobile/lib/native-bridge.ts 의 `BRIDGE_VERSION`).
- *
- * 옛 앱 바이너리로 최신 웹을 여는 경우는 낮은 값을 넘겨 흉내 낸다 — 웹은 이 숫자로 보낼
- * 메시지를 가른다.
- */
-const SHELL_VERSION = 3;
-
-function enterShell(version = SHELL_VERSION) {
-  const posted: Posted[] = [];
-  window.__HARUCUT_NATIVE__ = { version, platform: "android" };
-  window.ReactNativeWebView = {
-    postMessage: (raw: string) => {
-      posted.push(JSON.parse(raw) as Posted);
-    },
-  };
-  return posted;
-}
-
-function leaveShell() {
-  delete window.__HARUCUT_NATIVE__;
-  delete window.ReactNativeWebView;
-  delete window.__harucutNativeResolve__;
-}
-
-/** 셸이 하듯 결과를 돌려준다. */
-function replyTo(
-  posted: Posted[],
-  type: string,
-  result: { ok: boolean; reason?: string; code?: BridgeFailureCode; data?: unknown },
-) {
-  const message = posted.find((item) => item.type === type);
-  if (!message?.id) throw new Error(`${type} 메시지를 못 찾았다`);
-  window.__harucutNativeResolve__?.(message.id, result);
-}
+import { enterShell, leaveShell, replyTo } from "@/tests/nativeShell";
 
 async function waitFor(predicate: () => boolean, timeoutMs = 2000) {
   const startedAt = Date.now();
@@ -274,8 +236,6 @@ describe("저장 실패 사유", () => {
   브라우저에서는 아무것도 하지 않고(null), 셸 안에서는 셸이 답할 때까지 기다린다.
 */
 describe("알림", () => {
-  afterEach(leaveShell);
-
   it("브라우저에서는 권한을 묻지 않는다", async () => {
     leaveShell();
     await expect(nativeRequestNotificationPermission()).resolves.toBeNull();
@@ -316,8 +276,6 @@ describe("알림", () => {
   「사진 찍기」 항목을 통째로 뺀다(RNCWebViewModuleImpl.java 의 needsCameraPermission).
 */
 describe("카메라 권한", () => {
-  afterEach(leaveShell);
-
   it("브라우저에서는 아무것도 묻지 않는다", async () => {
     leaveShell();
     await expect(nativeEnsureCameraPermission()).resolves.toBeNull();
@@ -363,8 +321,6 @@ describe("카메라 권한", () => {
 });
 
 describe("테마 전달", () => {
-  afterEach(leaveShell);
-
   it("브라우저에서는 아무것도 보내지 않는다", () => {
     leaveShell();
     expect(() => nativeSetColorScheme("light")).not.toThrow();
@@ -382,8 +338,6 @@ describe("테마 전달", () => {
   셸이 준 값은 걸러 읽는다 — 결과 모양이 틀리면 증빙을 서버에 보내지 않는다.
 */
 describe("앱 구독 브리지", () => {
-  afterEach(leaveShell);
-
   it("브라우저와 구버전 셸에서는 보내지 않는다", async () => {
     expect(supportsStorePurchase()).toBe(false);
     expect(await nativeStorePurchase("p", "t")).toBeNull();
@@ -437,8 +391,6 @@ describe("앱 구독 브리지", () => {
 
 // 서버 푸시 토큰(판 4). 구버전 셸에는 보내지 않고, 셸이 준 값은 문자열일 때만 믿는다.
 describe("푸시 토큰 브리지", () => {
-  afterEach(leaveShell);
-
   it("판 4 셸에서만 묻고 토큰을 돌려준다", async () => {
     const old = enterShell(3);
     expect(await nativePushToken()).toBeNull();

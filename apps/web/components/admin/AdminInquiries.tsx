@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { adminErrorMessage, formatDateTime } from "@/components/admin/adminShared";
+import { useLoad } from "@/components/studio/studioShared";
 import { listInquiries, updateInquiry, type Inquiry, type InquiryStatus } from "@/lib/admin/cmsApi";
 import { Sentences } from "@/components/ui/Sentences";
 
@@ -17,25 +18,10 @@ const CHANNEL_LABEL: Record<string, string> = { BYOD: "참가자 휴대폰", BOO
 
 /** 문의 목록 — 상담 상태와 담당 메모를 남기고, 계약으로 넘긴다(R5 10절 「문의에서 서비스 오픈까지」). */
 export function AdminInquiries({ onStartContract }: { onStartContract: (inquiry: Inquiry) => void }) {
-  const [items, setItems] = useState<Inquiry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: items, setData: setItems, error } = useLoad(listInquiries, "문의를 불러오지 못했어요.", adminErrorMessage);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await listInquiries());
-      setError(null);
-    } catch (cause) {
-      setError(adminErrorMessage(cause, "문의를 불러오지 못했어요."));
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
 
   const save = async (inquiry: Inquiry, patch: { status?: InquiryStatus; assigneeNote?: string }) => {
     setBusy(inquiry.inquiryId);

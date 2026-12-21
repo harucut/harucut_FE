@@ -53,7 +53,7 @@ type ImageCaptureCtor = new (track: MediaStreamTrack) => ImageCaptureLike;
 /**
  * 촬영기와, 실측으로 다시 견줄 때 필요한 값들.
  *
- * 견주는 값을 여기 들고 다니는 이유 — 재비교는 매 컷 일어나는데 호출부(useCaptureFlow)는
+ * 견주는 값을 여기 들고 다니는 이유 — 재비교는 매 컷 일어나는데 호출부(useShootingCamera)는
  * 이 판정을 알 필요가 없다. 켤 때 잰 것을 그대로 들고 있으면 촬영 자리는 그대로 둔 채
  * 판정만 이 파일 안에서 끝난다.
  */

@@ -1,23 +1,8 @@
-import { proxyJson, validatePublicId } from "@/app/api/client/_proxy";
+import { proxyRoute } from "@/app/api/client/_proxy";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+export const GET = proxyRoute("GET", "/api/auth/workspaces/[workspaceId]/invitations");
 
-type RouteContext = { params: Promise<{ workspaceId: string }> };
-
-async function forward(req: Request, context: RouteContext, method: "GET" | "POST") {
-  const { workspaceId } = await context.params;
-  const invalidId = validatePublicId(workspaceId);
-  if (invalidId) return invalidId;
-  return proxyJson(req, {
-    method,
-    url: `${BASE_URL}/api/auth/workspaces/${encodeURIComponent(workspaceId)}/invitations`,
-  });
-}
-
-export async function GET(req: Request, context: RouteContext) {
-  return forward(req, context, "GET");
-}
-
-export async function POST(req: Request, context: RouteContext) {
-  return forward(req, context, "POST");
-}
+export const POST = proxyRoute(
+  "POST",
+  "/api/auth/workspaces/[workspaceId]/invitations",
+);

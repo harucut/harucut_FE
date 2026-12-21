@@ -27,8 +27,7 @@ export function facingConstraint(facing: CameraFacingMode, exact: boolean): Cons
  * (2026-12-01 「pc 같은 곳이면 카메라 전환버튼은 없어도」). iPadOS 사파리는 맥으로 자신을 소개해 터치 지점 수로 가린다.
  */
 export function isHandheldCameraDevice(userAgent: string, maxTouchPoints: number): boolean {
-  if (/Android|iPhone|iPad|iPod/i.test(userAgent)) return true;
-  return /Macintosh/i.test(userAgent) && maxTouchPoints > 1;
+  return /Android/i.test(userAgent) || isAppleTouchDevice(userAgent, maxTouchPoints);
 }
 
 /** iPhone·iPad(iPadOS 사파리 포함). 공유 시트에 「이미지 저장」이 있는 기기 — lib/share.ts shouldSaveViaShareSheet. */

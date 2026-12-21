@@ -1,15 +1,3 @@
-import { proxyJson, validatePublicId } from "@/app/api/client/_proxy";
+import { proxyRoute } from "@/app/api/client/_proxy";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
-
-type RouteContext = { params: Promise<{ eventId: string }> };
-
-export async function GET(req: Request, context: RouteContext) {
-  const { eventId } = await context.params;
-  const invalidId = validatePublicId(eventId);
-  if (invalidId) return invalidId;
-  return proxyJson(req, {
-    method: "GET",
-    url: `${BASE_URL}/api/auth/events/${encodeURIComponent(eventId)}/grants`,
-  });
-}
+export const GET = proxyRoute("GET", "/api/auth/events/[eventId]/grants");

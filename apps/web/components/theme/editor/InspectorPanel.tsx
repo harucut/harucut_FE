@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { COMPONENT_TYPE_LABEL } from "@/components/theme/editor/LayersPanel";
 import { NUDGE_STEP } from "@/constants/editorNudge";
+import { isBlankSourceComponent } from "@/lib/frameApi";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import type { EditorComponent, TextStyleJson } from "@/lib/types/themeEditor";
 import { Sentences } from "@/components/ui/Sentences";
@@ -157,9 +158,9 @@ function TextInspector({
   const style = (c.styleJson ?? {}) as TextStyleJson;
 
   // 서버는 컴포넌트 source 를 빈 값으로 받지 않는다(minLength 1). 그래서 글자를 지운
-  // 레이어는 저장 요청에서 빠진다(lib/frameApi.ts). 지우는 것 자체를 막으면 고쳐 쓰지도
+  // 레이어는 저장 요청에서 빠진다(판정은 lib/frameApi.ts 의 isBlankSourceComponent — 안내와 필터가 같은 함수를 본다). 지우는 것 자체를 막으면 고쳐 쓰지도
   // 못하므로, 막는 대신 사라질 것을 미리 알린다.
-  const isBlank = !c.source.trim();
+  const isBlank = isBlankSourceComponent(c);
   const blankHintId = `text-source-hint-${c.id}`;
 
   return (

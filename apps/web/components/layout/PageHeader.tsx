@@ -6,7 +6,6 @@ import { ChevronLeft } from "lucide-react";
 
 type Props = {
   title?: ReactNode;
-  description?: ReactNode;
   backHref?: string;
   /**
    * 뒤로 가면 어디인지. **화면에는 안 보이고** 보조기술과 툴팁에만 쓴다.
@@ -52,51 +51,47 @@ type Props = {
  */
 export function PageHeader({
   title,
-  description,
   backHref = "",
   backLabel,
   rightSlot,
   rightBelow,
   onBackClick,
 }: Props) {
+  /*
+    좌우 버튼은 44px 칸이다 — 터치 규칙이 button 만 넓히고 a 는 넓히지 않아 36×44 타원이 됐다.
+    뒤로가기는 테두리·바탕 원 없이 화살표만 둔다(2026-12-04 「배경이랑 동그란 게 꼭 있어야 할까」). 누르는 칸은 그대로 44px 이고,
+    -ml-3 으로 화살표 획을 본문 왼쪽 선에 맞춘다.
+
+    칸을 못박는 이유 — 뒤로가기가 없는 화면(결과)에서도 제목은 가운데 칸에 남아야 한다.
+  */
   return (
-    <>
-      {/* 좌우 버튼은 44px 칸이다 — 터치 규칙이 button 만 넓히고 a 는 넓히지 않아 36×44 타원이 됐다.
-          뒤로가기는 테두리·바탕 원 없이 화살표만 둔다(2026-12-04 「배경이랑 동그란 게 꼭 있어야 할까」). 누르는 칸은 그대로 44px 이고,
-          -ml-3 으로 화살표 획을 본문 왼쪽 선에 맞춘다. */}
-      {/* 칸을 못박는 이유 — 뒤로가기가 없는 화면(결과)에서도 제목은 가운데 칸에 남아야 한다. */}
-      <header className="grid min-h-11 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3">
-        {backHref ? (
-          <Link
-            href={backHref}
-            aria-label={backLabel || "뒤로"}
-            title={backLabel || "뒤로"}
-            onClick={onBackClick}
-            className="col-start-1 -ml-3 grid h-11 w-11 place-items-center rounded-full text-(--hc-text) transition active:opacity-60"
-          >
-            <ChevronLeft className="h-6 w-6" />
-          </Link>
-        ) : null}
-
-        {title ? (
-          // 가운데 칸이 좌우가 쓰고 남긴 폭을 갖는다. 제목이 길면 자르지 않고 줄바꿈한다 —
-          // 화면 이름이 잘리면 여기가 어디인지 알 수 없다.
-          <h1 className="col-start-2 text-center text-lg font-semibold tracking-tight">
-            {title}
-          </h1>
-        ) : null}
-
-        <div className="col-start-3 flex flex-col items-end gap-1.5">
-          {rightSlot ? (
-            <div className="flex items-center justify-center">{rightSlot}</div>
-          ) : null}
-          {rightBelow}
-        </div>
-      </header>
-
-      {description ? (
-        <p className="text-center text-[12px] leading-[1.6] text-(--hc-muted)">{description}</p>
+    <header className="grid min-h-11 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3">
+      {backHref ? (
+        <Link
+          href={backHref}
+          aria-label={backLabel || "뒤로"}
+          title={backLabel || "뒤로"}
+          onClick={onBackClick}
+          className="col-start-1 -ml-3 grid h-11 w-11 place-items-center rounded-full text-(--hc-text) transition active:opacity-60"
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </Link>
       ) : null}
-    </>
+
+      {title ? (
+        // 가운데 칸이 좌우가 쓰고 남긴 폭을 갖는다. 제목이 길면 자르지 않고 줄바꿈한다 —
+        // 화면 이름이 잘리면 여기가 어디인지 알 수 없다.
+        <h1 className="col-start-2 text-center text-lg font-semibold tracking-tight">
+          {title}
+        </h1>
+      ) : null}
+
+      <div className="col-start-3 flex flex-col items-end gap-1.5">
+        {rightSlot ? (
+          <div className="flex items-center justify-center">{rightSlot}</div>
+        ) : null}
+        {rightBelow}
+      </div>
+    </header>
   );
 }

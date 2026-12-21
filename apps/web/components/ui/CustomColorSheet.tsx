@@ -2,6 +2,7 @@
 
 import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useModalDialog } from "@/hooks/useModalDialog";
+import { ModalShell } from "@/components/ui/ModalShell";
 
 type Hsv = { h: number; s: number; v: number };
 
@@ -114,76 +115,72 @@ export function CustomColorSheet({
   const thumb = "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-3 border-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]";
 
   return (
-    <div className="fixed inset-0 z-120 flex items-end justify-center hc-modal px-4 py-6 sm:items-center">
-      <button type="button" aria-label="닫기" onClick={onClose} className="absolute inset-0" />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="hc-surface-card relative flex w-full max-w-sm flex-col gap-4 rounded-3xl border p-5 shadow-(--hc-card-shadow)"
-      >
-        <div className="flex items-center justify-between">
-          <h2 id={titleId} className="text-[18px] font-extrabold">
-            다른 색
-          </h2>
-          {/* 고른 색. 끄는 동안 그대로 따라온다. */}
-          <span aria-hidden className="size-10 rounded-full border border-black/10" style={{ backgroundColor: color }} />
-        </div>
-
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label="채도와 밝기"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(hsv.v * 100)}
-          aria-valuetext={`채도 ${Math.round(hsv.s * 100)}%, 밝기 ${Math.round(hsv.v * 100)}%`}
-          onPointerDown={startDrag(pickArea)}
-          onPointerMove={followDrag(pickArea)}
-          onKeyDown={onAreaKey}
-          className="relative h-44 w-full cursor-crosshair touch-none rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hc-text)"
-          style={{ background: `linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, ${hueColor})` }}
-        >
-          <span className={`${thumb} size-6`} style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, backgroundColor: color }} />
-        </div>
-
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label="색상"
-          aria-valuemin={0}
-          aria-valuemax={360}
-          aria-valuenow={Math.round(hsv.h)}
-          onPointerDown={startDrag(pickHue)}
-          onPointerMove={followDrag(pickHue)}
-          onKeyDown={onHueKey}
-          className="relative h-7 w-full cursor-pointer touch-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hc-text)"
-          style={{ background: "linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%)" }}
-        >
-          <span className={`${thumb} top-1/2 size-7`} style={{ left: `${(hsv.h / 360) * 100}%`, backgroundColor: hueColor }} />
-        </div>
-
-        <div className="mt-1 flex gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="hc-button-secondary h-12 flex-1 rounded-full border text-[14px] font-bold"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onPick(color);
-              onClose();
-            }}
-            className="hc-button-primary h-12 flex-1 rounded-full text-[14px] font-extrabold"
-          >
-            이 색으로
-          </button>
-        </div>
+    <ModalShell
+      dialogRef={dialogRef}
+      labelledBy={titleId}
+      onBackdropClick={onClose}
+      cardClassName="hc-surface-card relative flex w-full max-w-sm flex-col gap-4 rounded-3xl border p-5 shadow-(--hc-card-shadow)"
+    >
+      <div className="flex items-center justify-between">
+        <h2 id={titleId} className="text-[18px] font-extrabold">
+          다른 색
+        </h2>
+        {/* 고른 색. 끄는 동안 그대로 따라온다. */}
+        <span aria-hidden className="size-10 rounded-full border border-black/10" style={{ backgroundColor: color }} />
       </div>
-    </div>
+
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="채도와 밝기"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(hsv.v * 100)}
+        aria-valuetext={`채도 ${Math.round(hsv.s * 100)}%, 밝기 ${Math.round(hsv.v * 100)}%`}
+        onPointerDown={startDrag(pickArea)}
+        onPointerMove={followDrag(pickArea)}
+        onKeyDown={onAreaKey}
+        className="relative h-44 w-full cursor-crosshair touch-none rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hc-text)"
+        style={{ background: `linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, ${hueColor})` }}
+      >
+        <span className={`${thumb} size-6`} style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, backgroundColor: color }} />
+      </div>
+
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="색상"
+        aria-valuemin={0}
+        aria-valuemax={360}
+        aria-valuenow={Math.round(hsv.h)}
+        onPointerDown={startDrag(pickHue)}
+        onPointerMove={followDrag(pickHue)}
+        onKeyDown={onHueKey}
+        className="relative h-7 w-full cursor-pointer touch-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hc-text)"
+        style={{ background: "linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%)" }}
+      >
+        <span className={`${thumb} top-1/2 size-7`} style={{ left: `${(hsv.h / 360) * 100}%`, backgroundColor: hueColor }} />
+      </div>
+
+      <div className="mt-1 flex gap-2.5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="hc-button-secondary h-12 flex-1 rounded-full border text-[14px] font-bold"
+        >
+          취소
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onPick(color);
+            onClose();
+          }}
+          className="hc-button-primary h-12 flex-1 rounded-full text-[14px] font-extrabold"
+        >
+          이 색으로
+        </button>
+      </div>
+    </ModalShell>
   );
 }

@@ -13,12 +13,10 @@ import {
   PLAN_NAMES,
   toPlanId as toPlanIdShared,
   type PlanFacts,
-  type PlanFeature as SharedPlanFeature,
   type PlanId as SharedPlanId,
 } from "@harucut/shared";
 
 export type PlanId = SharedPlanId;
-export type PlanFeature = SharedPlanFeature;
 
 export type Plan = PlanFacts & {
   badge?: string;

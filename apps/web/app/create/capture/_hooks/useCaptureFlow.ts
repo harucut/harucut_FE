@@ -7,8 +7,6 @@ import { useShootSession } from "@/lib/shootSessionStore";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { MAX_SHOTS, useShootingCamera } from "@/components/capture/useShootingCamera";
 
-export { TIMER_OPTIONS, type TimerSeconds } from "@/components/capture/useShootingCamera";
-
 /**
  * 개인 촬영(/create/capture). 카메라·카운트다운·한 장 찍기는 행사·부스와 같은 훅이다(components/capture/useShootingCamera).
  * 여기는 개인 촬영만의 일 — 찍은 사진을 개인 촬영 저장소에 담고, 다 찍으면 고르기 화면으로 보낸다.

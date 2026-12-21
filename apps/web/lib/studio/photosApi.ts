@@ -1,8 +1,8 @@
 "use client";
 
 import { clientApi } from "@/lib/clientApi";
-import type { ApiEnvelope } from "@/lib/api-types";
-import { requireData } from "@/lib/apiEnvelope";
+import type { ApiEnvelope, CaptureChannel, SignedUrl } from "@/lib/api-types";
+import { apiData, apiList } from "@/lib/apiEnvelope";
 import type { StudioEvent } from "@/lib/studio/studioApi";
 
 /**
@@ -10,7 +10,7 @@ import type { StudioEvent } from "@/lib/studio/studioApi";
  * 없으면 403 PHOTO-001.
  */
 export type PhotoStatus = "PENDING" | "DONE" | "FAILED";
-export type PhotoChannel = "BYOD" | "BOOTH";
+export type PhotoChannel = CaptureChannel;
 
 export type Photo = {
   /** 합성 작업 id. */
@@ -25,7 +25,7 @@ export type Photo = {
   failure?: { code: string; retryable: boolean } | null;
 };
 
-export type PhotoPage = { items: Photo[]; nextCursor?: string | null };
+type PhotoPage = { items: Photo[]; nextCursor?: string | null };
 
 export type PhotoFilter = {
   status?: PhotoStatus;
@@ -37,7 +37,7 @@ export type PhotoFilter = {
   frameVersionId?: number;
 };
 
-export const PHOTO_PAGE_SIZE = 30;
+const PHOTO_PAGE_SIZE = 30;
 
 export async function listEventPhotos(eventId: string, filter: PhotoFilter, cursor?: string | null): Promise<PhotoPage> {
   const query = new URLSearchParams({ limit: String(PHOTO_PAGE_SIZE) });
@@ -55,19 +55,17 @@ export async function listEventPhotos(eventId: string, filter: PhotoFilter, curs
 
 /** 이 사진의 결과 링크를 전부 끊는다(권한 DELETE_PHOTOS). 사진은 남는다. 사유는 감사 로그에 남는다. */
 export async function revokeEventPhotoResultAccess(eventId: string, photoId: number, reason: string): Promise<{ revokedCount: number }> {
-  const res = await clientApi.post<ApiEnvelope<{ revokedCount: number }>>(
+  return apiData<{ revokedCount: number }>("결과 링크 끊기", clientApi.post(
     `/api/client/events/${encodeURIComponent(eventId)}/photos/${photoId}/result-access/revoke`,
     { reason },
-  );
-  return requireData(res.data, "결과 링크 끊기");
+  ));
 }
 
 /** 5분짜리 내려받기 주소. 파일 이름(「{행사명}-{photoId}.jpg」)은 서버가 붙인다. */
-export async function getEventPhotoDownload(eventId: string, photoId: number): Promise<{ url: string; expiresAt: string }> {
-  const res = await clientApi.post<ApiEnvelope<{ url: string; expiresAt: string }>>(
+export async function getEventPhotoDownload(eventId: string, photoId: number): Promise<SignedUrl> {
+  return apiData<SignedUrl>("내려받기 주소", clientApi.post(
     `/api/client/events/${encodeURIComponent(eventId)}/photos/${photoId}/download`,
-  );
-  return requireData(res.data, "내려받기 주소");
+  ));
 }
 
 export async function deleteEventPhoto(eventId: string, photoId: number, signal?: AbortSignal): Promise<void> {
@@ -76,11 +74,10 @@ export async function deleteEventPhoto(eventId: string, photoId: number, signal?
 
 /** 설정 · 테마 · 제공 프레임만 새 초안으로 복제한다. 사진 · 참가자 · 고객 · 부스는 복제하지 않는다. */
 export async function cloneEvent(eventId: string, name: string, slug: string): Promise<StudioEvent> {
-  const res = await clientApi.post<ApiEnvelope<StudioEvent>>(`/api/client/events/${encodeURIComponent(eventId)}/clone`, {
+  return apiData<StudioEvent>("행사", clientApi.post(`/api/client/events/${encodeURIComponent(eventId)}/clone`, {
     name,
     slug,
-  });
-  return requireData(res.data, "행사");
+  }));
 }
 
 // ── 묶음 다운로드(ZIP, ADR-0008 §4) ──
@@ -105,24 +102,21 @@ export async function createPhotoExport(
   eventId: string,
   target: { photoIds: number[] } | { filter: Pick<PhotoFilter, "channel" | "from" | "to" | "frameVersionId"> },
 ): Promise<PhotoExport> {
-  const res = await clientApi.post<ApiEnvelope<PhotoExport>>(
+  return apiData<PhotoExport>("묶음", clientApi.post(
     `/api/client/events/${encodeURIComponent(eventId)}/exports`,
     target,
-  );
-  return requireData(res.data, "묶음");
+  ));
 }
 
 export async function listPhotoExports(eventId: string): Promise<PhotoExport[]> {
-  const res = await clientApi.get<ApiEnvelope<PhotoExport[]>>(`/api/client/events/${encodeURIComponent(eventId)}/exports`);
-  return res.data.data ?? [];
+  return apiList<PhotoExport>(clientApi.get(`/api/client/events/${encodeURIComponent(eventId)}/exports`));
 }
 
 /** 받을 때마다 서버가 권한 · 기한 · 담긴 사진을 다시 본다. 준비 전 409 EXPORT-001, 만료 · 무효 410 EXPORT-002. */
-export async function getPhotoExportDownload(eventId: string, exportId: string): Promise<{ url: string; expiresAt: string }> {
-  const res = await clientApi.post<ApiEnvelope<{ url: string; expiresAt: string }>>(
+export async function getPhotoExportDownload(eventId: string, exportId: string): Promise<SignedUrl> {
+  return apiData<SignedUrl>("내려받기 주소", clientApi.post(
     `/api/client/events/${encodeURIComponent(eventId)}/exports/${encodeURIComponent(exportId)}/download`,
-  );
-  return requireData(res.data, "내려받기 주소");
+  ));
 }
 
 // ── 여러 행사 묶음(ADR-0009 §6, P3-5) ──
@@ -150,22 +144,19 @@ function multiExportBase(scope: MultiExportScope) {
  * 사진 권한(BULK_DOWNLOAD)이나 이용권 기능이 없는 행사가 있으면 조용히 빼지 않고 403 PHOTO-001·ENT-004 — data.eventIds 에 그 행사들.
  */
 export async function createMultiExport(scope: MultiExportScope, eventIds: string[]): Promise<MultiPhotoExport> {
-  const res = await clientApi.post<ApiEnvelope<MultiPhotoExport>>(multiExportBase(scope), { eventIds });
-  return requireData(res.data, "묶음");
+  return apiData<MultiPhotoExport>("묶음", clientApi.post(multiExportBase(scope), { eventIds }));
 }
 
 /** 내가 만든 최근 20개, 최신순. */
 export async function listMultiExports(scope: MultiExportScope): Promise<MultiPhotoExport[]> {
-  const res = await clientApi.get<ApiEnvelope<MultiPhotoExport[]>>(multiExportBase(scope));
-  return res.data.data ?? [];
+  return apiList<MultiPhotoExport>(clientApi.get(multiExportBase(scope)));
 }
 
 /** 받을 때 기한·담긴 사진·행사마다 권한을 다시 본다. 준비 전 409 EXPORT-001, 만료·무효 410 EXPORT-002. */
-export async function getMultiExportDownload(scope: MultiExportScope, exportId: string): Promise<{ url: string; expiresAt: string }> {
-  const res = await clientApi.post<ApiEnvelope<{ url: string; expiresAt: string }>>(
+export async function getMultiExportDownload(scope: MultiExportScope, exportId: string): Promise<SignedUrl> {
+  return apiData<SignedUrl>("내려받기 주소", clientApi.post(
     `${multiExportBase(scope)}/${encodeURIComponent(exportId)}/download`,
-  );
-  return requireData(res.data, "내려받기 주소");
+  ));
 }
 
 /** 403 PHOTO-001·ENT-004 의 data.eventIds(여러 행사 묶음만 싣는다). 없으면 빈 배열. */

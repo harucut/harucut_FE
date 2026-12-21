@@ -9,7 +9,6 @@ type ThemeOverlaySvgProps = {
   layout: FrameLayout;
   data: ThemeExportJson | null;
   className?: string;
-  viewBox?: { x: number; y: number; width: number; height: number };
 };
 
 function getOpacity(styleJson?: Record<string, unknown>) {
@@ -28,20 +27,14 @@ export function ThemeOverlaySvg({
   layout,
   data,
   className = "",
-  viewBox,
 }: ThemeOverlaySvgProps) {
   const clipId = useId().replace(/:/g, "");
   if (!data || data.frameId == null) return null;
-  const vb = viewBox ?? {
-    x: 0,
-    y: 0,
-    width: layout.totalWidth,
-    height: layout.totalHeight,
-  };
+  const { totalWidth, totalHeight } = layout;
 
   return (
     <svg
-      viewBox={`0 0 ${vb.width} ${vb.height}`}
+      viewBox={`0 0 ${totalWidth} ${totalHeight}`}
       preserveAspectRatio="none"
       width="100%"
       height="100%"
@@ -50,16 +43,14 @@ export function ThemeOverlaySvg({
     >
       <defs>
         <clipPath id={clipId}>
-          <rect x={0} y={0} width={vb.width} height={vb.height} />
+          <rect x={0} y={0} width={totalWidth} height={totalHeight} />
         </clipPath>
       </defs>
 
       <g clipPath={`url(#${clipId})`}>
         {data.components.map((c) => {
-          const localX = c.x - vb.x;
-          const localY = c.y - vb.y;
-          const cx = localX + c.width / 2;
-          const cy = localY + c.height / 2;
+          const cx = c.x + c.width / 2;
+          const cy = c.y + c.height / 2;
           const scale = c.scale ?? 1;
           const rotation = c.rotation ?? 0;
           const opacity = getOpacity(c.styleJson);

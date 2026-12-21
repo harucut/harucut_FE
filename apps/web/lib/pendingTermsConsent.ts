@@ -96,23 +96,12 @@ export function getPendingTermsConsent(
     if (!raw) return null;
 
     const parsed = JSON.parse(raw) as StoredConsent;
-    if (!Array.isArray(parsed?.items) || parsed.items.length === 0) {
-      clearPendingTermsConsent();
-      return null;
-    }
-    if (!parsed.items.every(isValidItem)) {
-      clearPendingTermsConsent();
-      return null;
-    }
-    // 주인을 모르는 보관물은 대조할 수가 없다. 모양이 깨진 것과 똑같이 버린다.
-    if (
-      typeof parsed.email !== "string" ||
-      normalizeEmail(parsed.email).length === 0
-    ) {
-      clearPendingTermsConsent();
-      return null;
-    }
     /*
+      못 쓰는 보관물은 그 자리에서 버린다. 네 가지다.
+
+      모양이 깨졌다(항목이 없거나 항목이 성하지 않다). 주인을 모른다 — 대조할 수가 없으니
+      모양이 깨진 것과 똑같다. 기한이 지났다.
+
       기한 판정의 소유자는 `lib/pendingStorageTtl.ts` 다 — 게스트 인계 보관물과 같이 쓴다.
 
       여기 값은 **법적 동의 이력**으로 서버에 올라간다(`TermsConsentBridge`). 성한 숫자가
@@ -120,7 +109,14 @@ export function getPendingTermsConsent(
       다음 사람의 동의로 제출된다. 그래서 게스트 사진보다 더 엄하게 볼 이유는 있어도
       느슨하게 볼 이유는 없다.
     */
-    if (!isFreshSavedAt(parsed.savedAt, now, PENDING_TERMS_CONSENT_TTL_MS)) {
+    if (
+      !Array.isArray(parsed?.items) ||
+      parsed.items.length === 0 ||
+      !parsed.items.every(isValidItem) ||
+      typeof parsed.email !== "string" ||
+      normalizeEmail(parsed.email).length === 0 ||
+      !isFreshSavedAt(parsed.savedAt, now, PENDING_TERMS_CONSENT_TTL_MS)
+    ) {
       clearPendingTermsConsent();
       return null;
     }

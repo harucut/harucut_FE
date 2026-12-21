@@ -1,15 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { TermsFullText } from "@/components/terms/TermsFullText";
 import { useTermsContent } from "@/components/terms/TermsReconsentDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   fetchMyTermsConsents,
   submitTermsConsents,
-  termsContentHref,
   type MyTermsConsent,
 } from "@/lib/termsApi";
 import { Sentences } from "@/components/ui/Sentences";
@@ -50,11 +47,10 @@ export function TermsConsentPanel() {
   /**
    * 읽을 수단이 아직 없는 약관인가.
    *
-   * 정적 링크도 없고 본문도 못 받았으면 사용자는 **제목만 보고 동의**하게 된다.
+   * 본문을 못 받았으면 사용자는 **제목만 보고 동의**하게 된다.
    * 그 동의는 받지 않는다 — 체크를 막고 왜 막혔는지 말한다.
    */
-  const isUnreadable = (code: string) =>
-    termsContentHref(code) === null && !contentByCode[code];
+  const isUnreadable = (code: string) => !contentByCode[code];
 
   const load = useCallback(async () => {
     try {
@@ -177,12 +173,11 @@ export function TermsConsentPanel() {
       ) : (
         <div className="hc-surface-card overflow-hidden rounded-[20px] border">
           {optional.map((item, index) => {
-            const href = termsContentHref(item.code);
             const agreed = item.status === "AGREED";
             return (
               <div key={item.code} className={index > 0 ? "border-t border-(--hc-border-subtle)" : ""}>
-                {/* 정적 링크가 없는 약관은 서버가 준 전문을 제목 옆 아이콘으로 그 자리에서 펼친다. */}
-                <TermsFullText title={item.title} content={href ? null : contentByCode[item.code]}>
+                {/* 서버가 준 전문을 제목 옆 아이콘으로 그 자리에서 펼친다. */}
+                <TermsFullText title={item.title} content={contentByCode[item.code]}>
                   {(fullTextToggle) => (
                     <div className="flex min-h-14 items-center gap-1 px-5 py-2">
                       <span className="min-w-0 flex-1 text-[15px] font-bold">
@@ -193,19 +188,7 @@ export function TermsConsentPanel() {
                           </span>
                         ) : null}
                       </span>
-                      {href ? (
-                        <Link
-                          href={href}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`${item.title} 전문 보기`}
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-(--hc-muted) hover:text-(--hc-text)"
-                        >
-                          <ChevronRight aria-hidden className="h-4 w-4" />
-                        </Link>
-                      ) : (
-                        fullTextToggle
-                      )}
+                      {fullTextToggle}
                       <input
                         type="checkbox"
                         role="switch"

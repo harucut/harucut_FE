@@ -1,11 +1,8 @@
 "use client";
 
-import {
-  CLIENT_NETWORK_UNREACHABLE_CODE,
-  CLIENT_REISSUE_UNAVAILABLE_CODE,
-} from "@harucut/shared";
 import { getApiErrorDetails } from "@/lib/apiError";
 import { clientApi } from "@/lib/clientApi";
+import { DEFAULT_REQUEST_DEADLINE_MS, withRequestDeadline } from "@/lib/requestDeadline";
 import { isUnusableUserStatus, readUserStatus } from "@/lib/authUserStatus";
 
 /**
@@ -16,7 +13,7 @@ import { isUnusableUserStatus, readUserStatus } from "@/lib/authUserStatus";
  * 멀쩡한 회원이 그동안 기록과 저장 프레임을 잃는다. 서버가 잠깐 못 답했다는 이유로 그렇게
  * 되면 안 된다.
  */
-export type Membership =
+type Membership =
   /** 서버가 확인해 줬다. */
   | "member"
   /** 서버가 확인해 줬는데 앱을 쓸 수 없다 — 세션이 끊겼거나 탈퇴요청·탈퇴 계정이다. */
@@ -63,36 +60,21 @@ export type Membership =
  * 상한에 걸리면 `clientApi` 가 AbortError 를 그대로 올리고, 아래 `catch` 가 그것을
  * `unknown` 으로 접는다 — 「회원이 아니다」가 아니라 「못 물어봤다」다.
  */
-const STATUS_DEADLINE_MS = 30_000;
+const STATUS_DEADLINE_MS = DEFAULT_REQUEST_DEADLINE_MS;
 
 export async function resolveMembership(): Promise<Membership> {
-  const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), STATUS_DEADLINE_MS);
-
   try {
-    const res = await clientApi.get<unknown>("/api/auth/status", {
-      cache: "no-store",
-      signal: controller.signal,
-    });
+    const res = await withRequestDeadline(STATUS_DEADLINE_MS, (signal) =>
+      clientApi.get<unknown>("/api/auth/status", { cache: "no-store", signal }),
+    );
     return isUnusableUserStatus(readUserStatus(res.data)) ? "guest" : "member";
   } catch (error) {
-    const { status, code } = getApiErrorDetails(error);
-
     // 재발급까지 해 보고도 401 이면 세션이 정말 끊긴 것이다. 여기만 확정이다.
-    if (status === 401) return "guest";
+    if (getApiErrorDetails(error).status === 401) return "guest";
 
-    // 재발급 서버가 잠깐 못 답했거나 회선이 안 닿았다 — 판정 불가.
-    if (
-      code === CLIENT_REISSUE_UNAVAILABLE_CODE ||
-      code === CLIENT_NETWORK_UNREACHABLE_CODE
-    ) {
-      return "unknown";
-    }
-
+    // 재발급 서버가 잠깐 못 답했거나(CLIENT-00x) 회선이 안 닿았다 — 판정 불가.
     // 나머지(5xx, 상한에 걸린 AbortError, 형태가 낯선 오류)도 확정할 근거가 없다.
     // 모르는 것은 모른다고 답한다.
     return "unknown";
-  } finally {
-    clearTimeout(deadline);
   }
 }

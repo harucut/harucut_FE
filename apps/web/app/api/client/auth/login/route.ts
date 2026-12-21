@@ -1,12 +1,6 @@
-import { proxyJson } from "@/app/api/client/_proxy";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL;
+import { proxyRoute } from "@/app/api/client/_proxy";
 
 /** 로그인 프록시 */
-export async function POST(req: Request) {
-  return proxyJson(req, {
-    method: "POST",
-    url: `${BASE_URL}/api/harucut/login`,
-    stripAuthCookies: true,
-  });
-}
+export const POST = proxyRoute("POST", "/api/harucut/login", {
+  stripAuthCookies: true,
+});
