@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "harucut 하루컷",
-  "short_name": "harucut",
+  "name": "하루컷",
+  "short_name": "하루컷",
   "description": "네컷 사진을 찍고 배경·스티커로 프레임을 꾸미는 vailen의 온라인 포토부스.",
   "lang": "ko",
   "start_url": "/home",

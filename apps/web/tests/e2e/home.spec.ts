@@ -6,7 +6,7 @@ test("landing page renders the public entry links", async ({ page }) => {
 
   await expect(page).toHaveURL(/\/$/);
   await expect(
-    page.getByRole("heading", { name: /하루를 촬영해요/ }),
+    page.getByRole("heading", { level: 1, name: /네컷사진/ }),
   ).toBeVisible();
   /*
     첫 화면의 들어가는 길 둘. 좁은 화면에서는 헤더의 "지금 시작하기"를 숨기므로

@@ -14,6 +14,14 @@ export const DEMO_PHOTOS: string[] = [
   "/demo/cut-4.webp",
 ];
 
+/** DEMO_PHOTOS 의 작은 사본(400×577). 홈처럼 칸이 작은 곳에서만 쓴다. */
+export const DEMO_PHOTOS_SMALL: string[] = [
+  "/demo/cut-1-small.webp",
+  "/demo/cut-2-small.webp",
+  "/demo/cut-3-small.webp",
+  "/demo/cut-4-small.webp",
+];
+
 /**
  * 랜딩 첫 화면 뒤쪽 두 프레임의 사진. 세 프레임에 같은 넉 장이 들어가 같은 사진이 세 번 보였다.
  * 뒤쪽은 다른 사람들로 채운다 — 커플(겨울 저녁 데이트)과 여행(제주, 친구 셋). 비율은 위와 같고 크기는 400×576 이다.

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { EnterpriseView } from "@/components/enterprise/EnterpriseView";
 
 export const metadata: Metadata = {
-  title: "행사·팬미팅 도입 | 하루컷",
+  title: "행사 포토부스 · QR·태블릿 네컷사진 | 하루컷",
   description:
-    "링크와 부스로 운영하는 행사 네 컷. 주최자는 Studio 에서 행사를 만들어 게시하고, 참가자는 가입 없이 자기 휴대폰이나 현장 부스로 찍어 결과 링크로 가져갑니다.",
+    "팬미팅·축제·사내 행사·결혼식에 쓰는 네컷사진 포토부스입니다. 참가자는 앱 설치나 가입 없이 QR을 찍어 휴대폰으로 찍거나 현장 태블릿에서 찍고, 결과 링크로 사진을 받습니다. 비용은 행사 규모와 기간에 맞춰 견적으로 안내합니다.",
   alternates: { canonical: "/enterprise" },
 };
 
