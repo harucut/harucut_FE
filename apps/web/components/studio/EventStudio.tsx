@@ -725,7 +725,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
             {cloning ? (
               <CloneEventForm
                 eventId={event.eventId}
-                defaultName={`${event.settings.name ?? "행사"} 복사본`}
+                sourceName={event.settings.name}
                 onCancel={() => setCloning(false)}
                 onCloned={(next) => {
                   setCloning(false);

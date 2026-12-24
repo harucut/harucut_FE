@@ -15,9 +15,10 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import { ExternalBrowserGate } from "./ExternalBrowserGate";
 import { ServiceSurfaceOnly } from "@/components/layout/ServiceSurfaceOnly";
+import { SITE_ORIGIN } from "@/constants/company";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.harucut.com"),
+  metadataBase: new URL(SITE_ORIGIN),
   title: "하루컷(harucut) | 온라인 네컷사진 찍기·프레임 꾸미기",
   description: "하루컷은 네컷사진을 찍고 프레임을 직접 꾸미는 온라인 포토부스예요. 앱 설치나 가입 없이 휴대폰·PC 브라우저에서 찍고 저장하고, 무료로 가입하면 배경·스티커·글자로 프레임을 만들 수 있어요.",
   applicationName: "하루컷",

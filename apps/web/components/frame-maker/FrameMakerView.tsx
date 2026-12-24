@@ -69,7 +69,7 @@ export function FrameMakerView() {
                       frameId={frame.id}
                       images={DEMO_PHOTOS_SMALL}
                       borderColor="#141416"
-                      className="h-full! w-auto!"
+                      fit="height"
                     />
                   )}
                 </div>
@@ -104,7 +104,7 @@ export function FrameMakerView() {
                   images={DEMO_PHOTOS}
                   theme={DEMO_DECORATED_THEME}
                   borderColor="#141416"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
               <figcaption className="text-[12px] text-white/60">스티커와 글자를 얹은 프레임</figcaption>
@@ -116,7 +116,7 @@ export function FrameMakerView() {
                   images={DEMO_WEDDING_PHOTOS}
                   theme={DEMO_WEDDING_THEME}
                   borderColor="#F4F1EA"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
               <figcaption className="text-[12px] text-white/60">결혼식 프레임</figcaption>

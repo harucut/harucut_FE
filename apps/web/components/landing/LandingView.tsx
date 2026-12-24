@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { GUEST_MEMBER_ONLY_ITEMS } from "@harucut/shared";
+import { MarketingCtaBand } from "@/components/layout/MarketingCtaBand";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { MarketingNav } from "@/components/layout/MarketingNav";
 import { DEMO_DECORATED_THEME, DEMO_WEDDING_THEME } from "@/constants/demoTheme";
@@ -12,9 +13,6 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { TapeStrip } from "@/components/ui/TapeStrip";
 import type { FrameId } from "@/constants/frames";
 import { DEMO_COUPLE_PHOTOS, DEMO_PHOTOS_SMALL, DEMO_TRAVEL_PHOTOS, DEMO_WEDDING_PHOTOS } from "@/constants/demoPhotos";
-
-// STUDIO 마케팅 스테이지는 딥다크 고정(핸드오프 디자인 그대로).
-const ACCENT = "#C8F135";
 
 // 랜딩 미리보기는 한 변이 200px 남짓인데 원본은 900x1200 PNG(1.2MB)였다. 같은 파일이
 // 화면에 20 번 들어가 첫 로드를 그대로 잡아먹었다. 표시 크기에 맞춘 webp(30KB)를 쓴다.
@@ -48,7 +46,7 @@ function ShowcaseFrame({ id, images = HERO_IMAGES }: { id: FrameId; images?: str
       frameId={id}
       images={images}
       borderColor="#0B0B0C"
-      className="h-full! w-auto!"
+      fit="height"
       // 첫 화면의 그림이다 — lazy 면 LCP 가 스크롤 판정을 기다린다.
       imageLoading="eager"
     />
@@ -245,7 +243,7 @@ export function LandingView() {
                   frameId="grid-4"
                   images={HERO_IMAGES}
                   borderColor="#141416"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
 
@@ -260,7 +258,7 @@ export function LandingView() {
                   images={HERO_IMAGES}
                   theme={DEMO_DECORATED_THEME}
                   borderColor="#141416"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
             </div>
@@ -307,7 +305,7 @@ export function LandingView() {
                 images={DEMO_WEDDING_PHOTOS}
                 theme={DEMO_WEDDING_THEME}
                 borderColor="#fafaf7"
-                className="h-full! w-auto!"
+                fit="height"
               />
             </div>
           </figure>
@@ -315,27 +313,7 @@ export function LandingView() {
       </section>
 
       {/* CTA */}
-      <section className="mx-auto max-w-290 px-7 pb-22.5 pt-5">
-        <div
-          // 모바일에서 좌우 40px 패딩이 제목에 254px 밖에 안 남겨, 30px 글자가 억지로
-          // 두 줄로 접혔다(그 바람에 "네 컷"이 갈라졌다). 좁은 화면에선 패딩과 글자를 함께 줄인다.
-          className="flex flex-wrap items-center justify-between gap-5 rounded-3xl px-6 py-8 sm:px-10 sm:py-9"
-          style={{ background: ACCENT }}
-        >
-          <h2
-            className="text-[24px] font-extrabold tracking-[-1px] sm:text-[30px]"
-            style={{ color: "#141803" }}
-          >
-            하루를 네 컷으로 남겨볼까요?
-          </h2>
-          <Link
-            href="/login"
-            className="hc-button-neutral inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-7 text-[15px] font-extrabold"
-          >
-            시작하기 <ArrowRight className="h-4.75 w-4.75" />
-          </Link>
-        </div>
-      </section>
+      <MarketingCtaBand title="하루를 네 컷으로 남겨볼까요?" tightTop />
 
       <MarketingFooter tone="dark" />
     </main>

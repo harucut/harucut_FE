@@ -435,7 +435,7 @@ export function StudioHome() {
                           {cloning === event.eventId ? (
                             <CloneEventForm
                               eventId={event.eventId}
-                              defaultName={`${event.settings.name ?? "행사"} 복사본`}
+                              sourceName={event.settings.name}
                               onCancel={() => setCloning(null)}
                               onCloned={(next) => router.push(`/studio/events/${encodeURIComponent(next.eventId)}`)}
                             />

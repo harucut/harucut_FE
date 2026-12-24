@@ -100,6 +100,7 @@ export type RemoteFrameComponent = {
   rotation?: number;
   // 스웨거 ComponentResponse의 레이어 순서 필드는 zIndex 하나뿐이다(required).
   zIndex?: number;
+  // 서버 응답은 `style` 로 온다 — `styleJson` 은 저장 요청의 이름이다(백엔드 확인). 읽는 쪽(lib/frameApi.ts)이 `styleJson ?? style` 로 둘 다 봐서 선언도 둘 다 둔다.
   style?: Record<string, unknown>;
   styleJson?: Record<string, unknown>;
   /** 편집기 잠금(ADR-0006 §3). 인가 근거가 아니다. */

@@ -10,9 +10,6 @@ import { MARKETING_ACCENT } from "@/constants/colors";
 import { DEMO_DECORATED_THEME } from "@/constants/demoTheme";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 
-// STUDIO 마케팅 스테이지는 랜딩과 같은 딥다크 고정.
-const ACCENT = MARKETING_ACCENT;
-
 // 슬롯 넉 장에 서로 다른 사진이 들어간다(constants/demoPhotos.ts 주석 참고).
 const DEMO_IMAGES = DEMO_PHOTOS;
 
@@ -81,7 +78,7 @@ function AxisVisual({ index }: { index: number }) {
               aria-hidden
               className="h-8.5 w-0.75 shrink-0 rounded-full"
               style={{
-                background: i ? "rgba(255,255,255,.14)" : ACCENT,
+                background: i ? "rgba(255,255,255,.14)" : MARKETING_ACCENT,
               }}
             />
             <div className="min-w-0">
@@ -106,7 +103,7 @@ function AxisVisual({ index }: { index: number }) {
             images={DEMO_IMAGES}
             theme={DEMO_DECORATED_THEME}
             borderColor="#141416"
-            className="h-full! w-auto!"
+            fit="height"
           />
         </div>
         {/* 스티커 실물 — 붙이기 전 상태 그대로 흩뿌려 놓는다. */}
@@ -152,7 +149,7 @@ function AxisVisual({ index }: { index: number }) {
               <span
                 className="text-[12px] font-semibold"
                 style={{
-                  color: row.dim ? "rgba(255,255,255,.5)" : ACCENT,
+                  color: row.dim ? "rgba(255,255,255,.5)" : MARKETING_ACCENT,
                 }}
               >
                 {row.plan}
@@ -168,7 +165,7 @@ function AxisVisual({ index }: { index: number }) {
                 className="h-full rounded-full"
                 style={{
                   width: `${row.pct}%`,
-                  background: row.dim ? "rgba(255,255,255,.22)" : ACCENT,
+                  background: row.dim ? "rgba(255,255,255,.22)" : MARKETING_ACCENT,
                 }}
               />
             </div>
@@ -277,7 +274,7 @@ export function FeaturesView() {
       ) : null}
 
       {/* CTA — 랜딩과 같은 그린 블록 */}
-      <MarketingCtaBand title="오늘 하루, 네 컷으로 남겨볼까요?" />
+      <MarketingCtaBand title="오늘 하루, 네 컷으로 남겨볼까요?" />
 
       <MarketingFooter tone="dark" />
     </main>
