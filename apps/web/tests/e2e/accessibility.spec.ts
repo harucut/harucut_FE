@@ -18,6 +18,7 @@ const publicRoutes = [
   ...(PRICING_VISIBLE ? ["/pricing"] : []),
   "/faq",
   "/features",
+  "/frame-maker",
   "/enterprise",
   "/terms",
   "/privacy",

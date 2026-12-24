@@ -52,9 +52,9 @@ const AXES = [
     n: "03",
     title: "그날 사진이 사라지지 않아요",
     body: "뽑은 종이 한 장은 지갑 안에서 색이 바래고, 나중엔 어디 뒀는지도 잊어버려요. 하루컷은 계정에 그대로 쌓여요. 날짜별로 다시 꺼내 보고, 원본 화질로 다시 받을 수 있어요.",
-    booth: "종이 한 장뿐이라 잃어버리면 그걸로 끝이에요.",
+    booth: "인화한 사진이나 QR로 받은 파일을 따로 챙겨 둬야 해요.",
     facts: [
-      ["보관", "무료 3일 · 베이직 3개월"],
+      ["보관", PRICING_VISIBLE ? "무료 3일 · 베이직 3개월" : "가입하면 탈퇴할 때까지 내 기록에"],
       ["기록", "날짜별로 다시 보기"],
       ["저장", "원본 화질 다시 받기"],
     ],
@@ -113,6 +113,8 @@ function AxisVisual({ index }: { index: number }) {
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={name}
+              // 메뉴의 「기능」 링크를 미리 불러올 때 스티커 5장(약 670KB)까지 받지 않게 한다.
+              loading="lazy"
               src={`/stickers/${name}.png`}
               alt=""
               aria-hidden
@@ -128,11 +130,16 @@ function AxisVisual({ index }: { index: number }) {
   // 남는 기록 — 보관 기간을 게이지처럼 눕혀서 대비시킨다.
   // 파는 플랜만 세운다. PRO 는 가격표에서 내렸으므로 여기서도 뺀다 —
   // 살 수 없는 플랜의 막대가 제일 길면 "무제한을 판다"고 읽힌다.
-  const rows = [
-    { plan: "부스 종이", span: "그날 하루", pct: 4, dim: true },
-    { plan: "무료", span: "3일", pct: 12, dim: true },
-    { plan: "베이직", span: "3개월", pct: 100, dim: false },
-  ];
+  // 요금제를 숨긴 동안(PRICING_VISIBLE)에는 플랜 이름과 기간을 내지 않는다 — 처리방침의 보유 기간(탈퇴 확정 시까지)과 같은 뜻으로 적는다.
+  const rows = PRICING_VISIBLE
+    ? [
+        { plan: "무료", span: "3일", pct: 12, dim: true },
+        { plan: "베이직", span: "3개월", pct: 100, dim: false },
+      ]
+    : [
+        { plan: "가입 없이 체험", span: "내려받은 파일만", pct: 12, dim: true },
+        { plan: "무료 가입", span: "탈퇴할 때까지", pct: 100, dim: false },
+      ];
 
   return (
     <div className="w-full rounded-[10px] border border-white/8 bg-[#0E0E0F] px-7 py-8">
@@ -179,9 +186,9 @@ export function FeaturesView() {
       <section className="mx-auto max-w-290 px-7 pb-14 pt-12 sm:pt-16">
         <div className="min-w-0">
           <h1 className="text-[40px] font-black leading-[1.16] tracking-[-1.8px] sm:text-[56px] sm:tracking-[-2.6px]">
-            하루컷은
+            네컷사진 촬영과
             <br />
-            <span className="hc-accent-word">무엇이 다를까요?</span>
+            <span className="hc-accent-word">프레임 꾸미기</span>
           </h1>
         </div>
       </section>

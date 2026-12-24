@@ -1,6 +1,8 @@
-# Harucut Frontend Workspace
+# 하루컷(harucut) 프론트엔드
 
-Harucut 프론트엔드 워크스페이스.
+하루컷(harucut)은 네컷사진을 찍고 프레임을 직접 꾸미는 온라인 포토부스예요. 서비스 주소는 https://www.harucut.com/ 이고, 기능은 https://www.harucut.com/features , 자주 묻는 질문은 https://www.harucut.com/faq 에 있어요.
+
+이 저장소는 웹과 앱의 개발 코드예요. 기능과 요금은 사이트 안내가 기준이에요.
 
 - 웹 앱: `apps/web`
 - 모바일 앱: `apps/mobile` (웹을 띄우는 WebView 셸)

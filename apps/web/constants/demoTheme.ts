@@ -11,7 +11,7 @@ export const DEMO_DECORATED_THEME: ThemeExportJson = {
       // 우상단 — 첫 컷 모서리를 물고 얹히는 스티커(원본 비율 1024:774)
       id: "demo-sticker-corner",
       type: "STICKER",
-      source: "/stickers/22-hearts.png",
+      source: "/demo/stickers/22-hearts.webp",
       x: 2760,
       y: 60,
       width: 1100,
@@ -24,7 +24,7 @@ export const DEMO_DECORATED_THEME: ThemeExportJson = {
       // 아래쪽 두 컷 사이 이음새에 걸치는 스티커(원본 비율 1024:851)
       id: "demo-sticker-seam",
       type: "STICKER",
-      source: "/stickers/09-chalkak.png",
+      source: "/demo/stickers/09-chalkak.webp",
       x: 1500,
       y: 4400,
       width: 1000,
@@ -63,7 +63,7 @@ export const DEMO_WEDDING_THEME: ThemeExportJson = {
     {
       id: "demo-wedding-sticker",
       type: "STICKER",
-      source: "/stickers/18-wedding.png",
+      source: "/demo/stickers/18-wedding.webp",
       x: 1300,
       y: 5330,
       width: 1400,

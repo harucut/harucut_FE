@@ -43,4 +43,4 @@ export const GUEST_ALLOWED_ITEMS = '사진 촬영, 이미지 다운로드';
  * 셋이 같은 것을 가리켜야 화면이 거짓말을 하지 않는다.
  */
 export const GUEST_MEMBER_ONLY_ITEMS =
-  '갤러리에서 사진 불러오기, 링크 공유, 기록 보관, 프레임 만들기';
+  '갤러리에서 사진 불러오기, 보정 필터 고르기, 링크 공유, 기록 보관, 프레임 만들기';

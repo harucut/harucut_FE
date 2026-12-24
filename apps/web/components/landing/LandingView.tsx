@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { GUEST_MEMBER_ONLY_ITEMS } from "@harucut/shared";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { MarketingNav } from "@/components/layout/MarketingNav";
 import { DEMO_DECORATED_THEME, DEMO_WEDDING_THEME } from "@/constants/demoTheme";
@@ -10,7 +11,7 @@ import { GuestTrialStartButton } from "@/components/guest/GuestTrialStartButton"
 import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { TapeStrip } from "@/components/ui/TapeStrip";
 import type { FrameId } from "@/constants/frames";
-import { DEMO_COUPLE_PHOTOS, DEMO_PHOTOS, DEMO_TRAVEL_PHOTOS, DEMO_WEDDING_PHOTOS } from "@/constants/demoPhotos";
+import { DEMO_COUPLE_PHOTOS, DEMO_PHOTOS_SMALL, DEMO_TRAVEL_PHOTOS, DEMO_WEDDING_PHOTOS } from "@/constants/demoPhotos";
 
 // STUDIO 마케팅 스테이지는 딥다크 고정(핸드오프 디자인 그대로).
 const ACCENT = "#C8F135";
@@ -18,13 +19,23 @@ const ACCENT = "#C8F135";
 // 랜딩 미리보기는 한 변이 200px 남짓인데 원본은 900x1200 PNG(1.2MB)였다. 같은 파일이
 // 화면에 20 번 들어가 첫 로드를 그대로 잡아먹었다. 표시 크기에 맞춘 webp(30KB)를 쓴다.
 // 슬롯 넉 장에 서로 다른 사진이 들어간다(constants/demoPhotos.ts 주석 참고).
-const HERO_IMAGES = DEMO_PHOTOS;
+const HERO_IMAGES = DEMO_PHOTOS_SMALL;
 
 // 둘째(프레임 꾸미기)는 바로 아래 나만의 프레임 섹션이 자세히 다루므로 여기선 한 줄만 걸어둔다.
 const STEPS = [
-  { t: "기록 남기기", d: "카메라로 8장을 찍거나, 갤러리에서 골라요." },
-  { t: "프레임 꾸미기", d: "프레임 위에 스티커와 글씨를 얹어요." },
-  { t: "기록하기", d: "사진으로 저장하고, 기록에 차곡차곡 모아요." },
+  { t: "네컷사진 찍기", d: "프레임 4종 중 하나를 고르고 8장을 찍어 마음에 드는 4장을 골라요. 찍는 간격은 3초, 5초, 8초 중에 고를 수 있어요." },
+  { t: "프레임 꾸미기", d: "무료로 가입하면 배경·스티커·글자로 프레임을 직접 만들어 촬영에 쓸 수 있어요." },
+  { t: "저장하기", d: "완성한 사진은 휴대폰이나 PC에 바로 저장해요. 가입하면 기록에 모아 두고 링크로 보낼 수 있어요." },
+] as const;
+
+// 가입 전후로 되는 것, 기기, 보관, 인화 — 처음 온 사람과 검색·AI 가 먼저 묻는 다섯 가지.
+// 「무료 가입 후」 줄은 FAQ·안내 모달과 같은 목록을 읽는다(@harucut/shared).
+const GOOD_TO_KNOW = [
+  ["가입 없이", "촬영, 기본 프레임 4종, 테두리 색 고르기, 이미지 저장"],
+  ["무료 가입 후", GUEST_MEMBER_ONLY_ITEMS],
+  ["쓸 수 있는 기기", "카메라가 있는 휴대폰·태블릿·PC의 브라우저. 앱 설치는 필요 없어요"],
+  ["사진 보관", "'가입 없이 체험하기'로 찍은 사진은 서버에 저장하지 않아요. 가입하면 내 기록에 비공개로 보관해요. 행사에서 찍은 사진은 주최자가 정한 기간 동안 보관해요"],
+  ["인화", "인화 서비스는 하지 않고 이미지 파일로 저장해요"],
 ] as const;
 
 // FAQ는 /faq 전용 페이지가 단독으로 맡는다 — 랜딩에 인라인 FAQ는 두지 않고,
@@ -65,6 +76,14 @@ function HowFilm() {
           </li>
         ))}
       </ol>
+      <dl className="divide-y divide-white/10 border-t border-white/10 px-7">
+        {GOOD_TO_KNOW.map(([k, v]) => (
+          <div key={k} className="grid gap-1 py-4 md:grid-cols-[1fr_2fr] md:gap-8">
+            <dt className="text-[14px] font-bold text-white">{k}</dt>
+            <dd className="text-[14px] leading-[1.65] text-white/70">{v}</dd>
+          </div>
+        ))}
+      </dl>
       <TapeStrip className="border-t border-white/6" />
     </div>
   );
@@ -78,15 +97,18 @@ function HeroEditorial() {
         className="min-w-0 relative block text-[40px] font-black leading-[1.24] tracking-[-2.4px] sm:text-[60px] lg:text-[76px] lg:leading-[1.18] lg:tracking-[-4px]"
       >
         <h1>
-          어디서든,
+          웹에서 바로 찍는
           <br />
-          하루를 <span className="hc-accent-word">촬영해요</span>
+          <span className="hc-accent-word">네컷사진</span>
         </h1>
       </div>
       <div
         className="min-w-0 relative mb-9 mt-6 block max-w-110 text-[16px] leading-[1.6] text-[#B3B3B3] sm:text-[18px]"
       >
-        <p>부스 앞에 줄 서지 않아도 돼요. 카페에서, 집에서, 지금 바로 네 컷.</p>
+        <p>
+          하루컷(harucut)은 네컷사진을 찍고 프레임을 직접 꾸미는 온라인 포토부스예요. 앱 설치나
+          가입 없이 휴대폰·PC 브라우저에서 바로 찍고 저장할 수 있어요.
+        </p>
       </div>
 
       {/*
@@ -213,6 +235,12 @@ export function LandingView() {
             >
               기능 자세히 보기 <ArrowRight className="h-4 w-4" />
             </Link>
+            <Link
+              href="/frame-maker"
+              className="mt-4 flex w-fit items-center gap-1.5 text-[15px] font-bold text-white hover:opacity-80"
+            >
+              네컷 프레임 만들기 <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
 
           {/* 같은 프레임·같은 사진, 프레임 꾸미기만 다르게 — 실제 렌더러로 그린 대비 */}
@@ -261,16 +289,24 @@ export function LandingView() {
               링크 한 장, 부스 한 대
             </h2>
             <p className="break-keep text-[15px] leading-[1.75] text-white/70 lg:text-[16px]">
-              팬미팅·페스티벌·사내 행사를 직접 만들어 운영해요. 참가자는 앱도 가입도 없이
-              QR을 찍거나 현장 부스 앞에서 행사 프레임으로 찍고, 결과 링크로 가져가요.
-              줄도, 인화 대기도 없어요.
+              팬미팅·축제·사내 행사·결혼식에 쓰는 행사용 포토부스예요. 참가자는 앱 설치나 가입
+              없이 QR을 찍어 자기 휴대폰으로 찍거나 현장 태블릿에서 찍고, 결과 링크로 사진을
+              받아요. 사진은 인화하지 않고 파일로 드려요.
             </p>
-            <Link
-              href="/enterprise#inquiry"
-              className="hc-button-neutral mt-1 inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-7 text-[15px] font-extrabold w-fit"
-            >
-              문의하기 <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <Link
+                href="/enterprise#inquiry"
+                className="hc-button-neutral inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-7 text-[15px] font-extrabold w-fit"
+              >
+                문의하기 <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/enterprise"
+                className="inline-flex items-center gap-1 rounded-full px-4 py-3 text-[14px] font-semibold text-white/80 underline underline-offset-4 transition hover:text-white"
+              >
+                행사 포토부스 자세히 보기 <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
           <figure className="flex flex-col items-center">
             <div className="h-[clamp(300px,92vw,400px)] rotate-2 drop-shadow-2xl">
