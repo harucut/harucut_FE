@@ -7,9 +7,9 @@ import { FaqAnswer } from "@/components/faq/FaqAnswer";
 import { COMPANY, PRICING_VISIBLE } from "@/constants/company";
 
 export const metadata: Metadata = {
-  title: "자주 묻는 질문 | 하루컷",
+  title: "네컷사진 촬영·저장·인화 자주 묻는 질문 | 하루컷",
   description:
-    "하루컷 자주 묻는 질문. 비회원 이용, 촬영, 커스텀 프레임, 보관·공개 범위까지 한곳에서 확인하세요.",
+    "하루컷을 가입 없이 무료로 쓸 수 있는지, 사진은 어디에 저장되는지, 인화할 수 있는지, 행사 비용은 어떻게 정하는지 답해 드려요.",
   alternates: { canonical: "/faq" },
 };
 
@@ -47,7 +47,7 @@ export default function FaqPage() {
       <div className="mx-auto w-full max-w-290 px-7 py-10 lg:py-14">
         <header className="mb-9">
           <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.6px] sm:text-[32px]">
-            궁금한 점이 있으신가요?
+            하루컷 자주 묻는 질문
           </h1>
           <p className="mt-3 max-w-130 text-[14px] leading-[1.6] text-(--hc-muted)">
             하루컷을 쓰면서 자주 나오는 질문을 모았어요. 더 궁금한 점은 고객문의로 알려주세요.

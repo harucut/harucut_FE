@@ -11,6 +11,7 @@ import { COMPANY, PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company"
 
 const FOOTER_LINKS: { label: string; href: string }[] = [
   { label: "기능", href: "/features" },
+  { label: "행사 포토부스", href: "/enterprise" },
   ...(PRICING_VISIBLE ? [{ label: "요금제", href: "/pricing" }] : []),
   { label: "자주 묻는 질문", href: "/faq" },
   { label: "이용약관", href: "/terms" },

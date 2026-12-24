@@ -18,9 +18,9 @@ import { ServiceSurfaceOnly } from "@/components/layout/ServiceSurfaceOnly";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.harucut.com"),
-  title: "harucut 하루컷 | 네컷 사진 촬영과 프레임 꾸미기",
-  description: "여행 중 연인과, 결혼식에서 친구들과. harucut 하루컷에서 네컷 사진을 촬영하고 배경·스티커·글자로 프레임을 꾸며 저장하세요. vailen이 만드는 온라인 포토부스.",
-  applicationName: "harucut",
+  title: "하루컷(harucut) | 온라인 네컷사진 찍기·프레임 꾸미기",
+  description: "하루컷은 네컷사진을 찍고 프레임을 직접 꾸미는 온라인 포토부스예요. 앱 설치나 가입 없이 휴대폰·PC 브라우저에서 찍고 저장하고, 무료로 가입하면 배경·스티커·글자로 프레임을 만들 수 있어요.",
+  applicationName: "하루컷",
   authors: [{ name: "vailen" }],
   creator: "vailen",
   publisher: "vailen",
@@ -39,20 +39,16 @@ export const metadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
+  // 제목·설명은 적지 않는다. 비워 두면 Next 가 페이지마다 자기 title·description 을 넣는다 —
+  // 적어 두면 어느 페이지를 공유해도 홈 소개가 나온다.
   openGraph: {
-    title: "harucut 하루컷 | 함께한 순간을 네 컷으로",
-    description: "여행과 결혼식, 일상의 순간을 네컷 사진으로. 찍고, 프레임을 꾸미고, 저장하는 온라인 포토부스.",
-    siteName: "harucut 하루컷",
+    url: "./", // 페이지마다 자기 주소가 된다
+    siteName: "하루컷",
     locale: "ko_KR",
     images: ["/og-image.png"],
     type: "website",
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "harucut 하루컷 | 함께한 순간을 네 컷으로",
-    description: "네컷 사진 촬영부터 배경·스티커로 프레임 꾸미기까지. vailen의 온라인 포토부스.",
-    images: ["/og-image.png"],
-  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

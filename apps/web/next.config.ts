@@ -95,7 +95,7 @@ const nextConfig: NextConfig = {
       // 영구 immutable 은 못 주지만, 하루 캐시 + 하루 stale-while-revalidate 로
       // 재방문의 왕복을 없앤다(바꾸면 최대 하루 뒤 반영된다).
       {
-        source: "/stickers/:path*",
+        source: "/:dir(stickers|demo)/:path*",
         headers: [
           {
             key: "Cache-Control",
