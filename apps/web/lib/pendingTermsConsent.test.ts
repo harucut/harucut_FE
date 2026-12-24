@@ -183,3 +183,86 @@ describe("isSameConsentAccount", () => {
     expect(isSameConsentAccount("  ", EMAIL)).toBe(false);
   });
 });
+
+/*
+  3차 정리(2026-12-25) — 실행된 적 없던 모양 검사를 표로 묶는다.
+  여기 값은 법적 동의 이력으로 서버에 올라간다. 모양이 어긋난 것을 하나라도 통과시키면 그대로 제출된다.
+*/
+describe("보관물의 모양 검사", () => {
+  const KEY = "harucut:pending-terms-consent:v1";
+  const put = (value: unknown) => window.localStorage.setItem(KEY, typeof value === "string" ? value : JSON.stringify(value));
+
+  it.each([
+    ["JSON 이 아님", "{"],
+    ["null", "null"],
+    ["글자", '"tos"'],
+    ["items 가 배열이 아님", { items: { 0: ITEMS[0] }, email: EMAIL, savedAt: NOW }],
+    ["items 가 비었음", { items: [], email: EMAIL, savedAt: NOW }],
+    ["항목이 null", { items: [null], email: EMAIL, savedAt: NOW }],
+    ["항목이 글자", { items: ["tos"], email: EMAIL, savedAt: NOW }],
+    ["항목 하나만 깨짐", { items: [...ITEMS, { code: "x" }], email: EMAIL, savedAt: NOW }],
+    ["code 가 숫자", { items: [{ code: 1, agreed: true }], email: EMAIL, savedAt: NOW }],
+    ["code 가 빈칸뿐", { items: [{ code: "  ", agreed: true }], email: EMAIL, savedAt: NOW }],
+    ["agreed 가 글자", { items: [{ code: "tos", agreed: "true" }], email: EMAIL, savedAt: NOW }],
+    ["agreed 가 1", { items: [{ code: "tos", agreed: 1 }], email: EMAIL, savedAt: NOW }],
+    ["email 이 숫자", { items: ITEMS, email: 7, savedAt: NOW }],
+    ["email 이 빈칸뿐", { items: ITEMS, email: "   ", savedAt: NOW }],
+  ])("%s → 돌려주지 않고 지운다", (_label, value) => {
+    put(value);
+    expect(getPendingTermsConsent(NOW)).toBeNull();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("보관할 때 이메일은 소문자·앞뒤 빈칸 없이 남긴다", () => {
+    expect(setPendingTermsConsent(ITEMS, "  SignUp@Example.COM ", NOW)).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual({ items: ITEMS, email: EMAIL, savedAt: NOW });
+  });
+
+  it("모르는 필드가 더 있어도 고른 값과 이메일만 돌려준다", () => {
+    put({ items: ITEMS, email: EMAIL, savedAt: NOW, extra: "x" });
+    expect(getPendingTermsConsent(NOW)).toEqual({ items: ITEMS, email: EMAIL });
+  });
+
+  it("저장소가 던지면 보관은 false, 꺼내기는 null", () => {
+    jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("blocked"); });
+    jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    expect(setPendingTermsConsent(ITEMS, EMAIL, NOW)).toBe(false);
+    expect(getPendingTermsConsent(NOW)).toBeNull();
+    expect(() => clearPendingTermsConsent()).not.toThrow();
+    expect(clearPendingTermsConsentIfUnchanged({ items: ITEMS, email: EMAIL })).toBe(false);
+  });
+});
+
+describe("clearPendingTermsConsentIfUnchanged 의 모양 검사", () => {
+  const KEY = "harucut:pending-terms-consent:v1";
+  const mine = { items: ITEMS, email: EMAIL };
+
+  // 내 것인지 확인할 수 없는 값은 손대지 않는다 — 다음 회차의 꺼내기가 버린다.
+  it.each([
+    ["null", "null"],
+    ["숫자", "7"],
+    ["email 없음", JSON.stringify({ items: ITEMS })],
+    ["email 이 숫자", JSON.stringify({ items: ITEMS, email: 7 })],
+    ["items 없음", JSON.stringify({ email: EMAIL })],
+    ["items 가 글자", JSON.stringify({ email: EMAIL, items: "tos" })],
+    ["항목 수가 적음", JSON.stringify({ email: EMAIL, items: ITEMS.slice(0, 2) })],
+    ["항목 수가 많음", JSON.stringify({ email: EMAIL, items: [...ITEMS, { code: "x", agreed: true }] })],
+    ["항목이 null", JSON.stringify({ email: EMAIL, items: [null, ITEMS[1], ITEMS[2]] })],
+    ["순서가 다름", JSON.stringify({ email: EMAIL, items: [ITEMS[1], ITEMS[0], ITEMS[2]] })],
+    ["code 가 다름", JSON.stringify({ email: EMAIL, items: [{ code: "tos2", agreed: true }, ITEMS[1], ITEMS[2]] })],
+  ])("%s → 지우지 않는다", (_label, raw) => {
+    window.localStorage.setItem(KEY, raw);
+    expect(clearPendingTermsConsentIfUnchanged(mine)).toBe(false);
+    expect(window.localStorage.getItem(KEY)).toBe(raw);
+  });
+
+  it("보관물이 없으면 false", () => {
+    expect(clearPendingTermsConsentIfUnchanged(mine)).toBe(false);
+  });
+
+  it("이메일 표기만 다르고 savedAt 이 없어도 계정·값이 같으면 지운다", () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ email: " SIGNUP@example.com", items: ITEMS }));
+    expect(clearPendingTermsConsentIfUnchanged(mine)).toBe(true);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+});

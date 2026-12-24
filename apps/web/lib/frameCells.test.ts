@@ -1,6 +1,5 @@
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import {
-  cellCorners,
   cellsFromLayout,
   clampCell,
   swapShotIndex,
@@ -51,15 +50,5 @@ describe("자유 사진 칸", () => {
   it("사진 순서를 바꾸면 그 순서를 쓰던 칸과 맞바꾼다", () => {
     const cells = swapShotIndex(cellsFromLayout(FRAME_LAYOUTS["grid-4"]), 0, 3);
     expect(cells.map((c) => c.shotIndex)).toEqual([3, 1, 2, 0]);
-  });
-
-  it("회전한 칸의 꼭짓점을 중심 기준으로 구한다", () => {
-    const corners = cellCorners({ x: 0, y: 0, width: 200, height: 100, rotation: 90, shape: { type: "ELLIPSE" }, shotIndex: 0 });
-    expect(corners.map((p) => [Math.round(p.x), Math.round(p.y)])).toEqual([
-      [150, -50],
-      [150, 150],
-      [50, 150],
-      [50, -50],
-    ]);
   });
 });

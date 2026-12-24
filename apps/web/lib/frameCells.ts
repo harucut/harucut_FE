@@ -96,21 +96,6 @@ export function validateCells(cells: FreeCell[], canvas: { width: number; height
   return violations;
 }
 
-/** 회전한 칸의 네 꼭짓점(캔버스 좌표). 렌더·바운딩 박스·히트 판정에 쓴다. */
-export function cellCorners(cell: FreeCell): Array<{ x: number; y: number }> {
-  const cx = cell.x + cell.width / 2;
-  const cy = cell.y + cell.height / 2;
-  const rad = (cell.rotation * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return [
-    [-cell.width / 2, -cell.height / 2],
-    [cell.width / 2, -cell.height / 2],
-    [cell.width / 2, cell.height / 2],
-    [-cell.width / 2, cell.height / 2],
-  ].map(([dx, dy]) => ({ x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }));
-}
-
 /**
  * 편집 입력을 저장할 수 있는 값으로 맞춘다 — 정수로 반올림하고, 최소 크기·캔버스 범위·회전 범위·모서리 범위 안으로 넣는다.
  * shotIndex 중복은 고치지 않는다(어느 칸을 바꿀지 편집기가 정한다 — swapShotIndex).

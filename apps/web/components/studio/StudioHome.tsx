@@ -27,7 +27,7 @@ import { LeaveWorkspaceButton, StudioMembers } from "@/components/studio/StudioM
 import { StudioMultiExports } from "@/components/studio/StudioMultiExports";
 import { StudioProjects } from "@/components/studio/StudioProjects";
 import { StudioWorkspaceFrames } from "@/components/studio/StudioWorkspaceFrames";
-import { EVENT_SLUG_PATTERN } from "@/components/studio/studioFormat";
+import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { AuditLogList } from "@/components/audit/AuditLogList";
 import { PERMISSION_LABEL, isThemeOnlyAccess, listMyEvents, listWorkspaceAuditLogs, type MyEvent } from "@/lib/studio/accessApi";

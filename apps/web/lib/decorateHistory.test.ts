@@ -76,3 +76,46 @@ it("복사·북마크한 주소로 연 꾸미기(표식 없는 새 기록)는 �
   expect(r.back).not.toHaveBeenCalled();
   expect(r.replace).toHaveBeenCalledWith("/create/result");
 });
+
+// 3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+it("꾸미기가 아닌 화면에서 불리면 표식을 달지 않고, 그 한 번으로 기회는 끝난다", () => {
+  // push 가 주소를 바꾸기 전에(또는 다른 화면으로 튕긴 뒤) 효과가 먼저 돈 경우.
+  const r = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+  openDecorateFromSelect(r);
+
+  markDecorateEntry();
+  expect(window.location.pathname).toBe("/create/select");
+  expect(window.history.state).toBeNull();
+
+  // 뒤늦게 꾸미기에 닿아도 표식은 없다 — 뒤를 모르는 꾸미기로 다룬다.
+  window.history.pushState(null, "", "/create/decorate");
+  markDecorateEntry();
+  expect(window.history.state).toBeNull();
+  expect(backToSelect(r)).toBe(false);
+  expect(r.back).not.toHaveBeenCalled();
+});
+
+it("표식을 달 때 그 기록에 있던 다른 값은 남긴다", () => {
+  const r = {
+    push: jest.fn((href: string) => window.history.pushState({ __NA: true, tree: ["x"] }, "", href)),
+    replace: jest.fn(),
+    back: jest.fn(),
+  };
+  openDecorateFromSelect(r);
+  markDecorateEntry();
+  expect(window.history.state).toEqual({ __NA: true, tree: ["x"], harucutDecorateFromSelect: true });
+  expect(backToSelect(r)).toBe(true);
+  expect(r.back).toHaveBeenCalledTimes(1);
+});
+
+it("완성으로 가는 길 표시는 고르기 화면이 걷을 때까지 남고, 걷으면 꺼진다", async () => {
+  const { clearResultPending } = await import("@/lib/decorateHistory");
+  const r = router();
+  openDecorateFromSelect(r);
+  openResultFromDecorate(r);
+  expect(isResultPending()).toBe(true);
+  expect(isResultPending()).toBe(true);
+
+  clearResultPending();
+  expect(isResultPending()).toBe(false);
+});

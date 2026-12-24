@@ -64,18 +64,3 @@ export function traceCellShape(ctx: CanvasRenderingContext2D, local: Rect, shape
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
-
-/** 사진을 칸 모양 안에 cover 로 깐다(회전 포함). */
-export function drawCoverInCell(
-  ctx: CanvasRenderingContext2D,
-  source: CanvasImageSource,
-  srcW: number,
-  srcH: number,
-  cell: CellGeometry,
-) {
-  withCell(ctx, cell, (local) => {
-    traceCellShape(ctx, local, cell.shape);
-    ctx.clip();
-    drawCover(ctx, source, srcW, srcH, local);
-  });
-}

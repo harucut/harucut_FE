@@ -293,12 +293,12 @@ BASIC 계정 실측 — ⚠️ **8-20 값이고 지금 서버와 다르다.** 8-
 - ⚠️ **같은 `idempotencyKey` 로 색만 바꿔 다시 보내면 무시된다** — 기존 작업이 그대로
   재생된다. 색을 바꿨으면 멱등키도 새로 잡아야 한다.
 
-프론트는 이미 보낸다 — `lib/composeApi.ts:63`(타입),
-`lib/fourcutCompose.ts:544` 의 `wantedBackgroundColor`(꾸민 프레임이면 색을 빼고
-저장된 배경을 쓴다)와 `:398-409` 의 `submitCompose`(그래도 이미지 배경이라 400 이면
-색만 빼고 한 번 더 보낸다), 호출부는 `app/create/result/page.tsx:366`(합성)과
-`:525`(로그인 후 재합성).
-회원 잠금과 우회 훅도 걷혔다: `components/frame/FrameOutputOptionsPanel.tsx:25-27` 의
+프론트는 이미 보낸다 — `lib/composeApi.ts:68`(타입),
+`lib/fourcutCompose.ts:660` 의 `wantedBackgroundColor`(꾸민 프레임이면 색을 빼고
+저장된 배경을 쓴다)와 `:449-465` 의 `submitCompose`(그래도 이미지 배경이라 400 이면
+색만 빼고 한 번 더 보낸다), 호출부는 `app/create/result/page.tsx:556`(합성)과
+`components/guest/GuestTrialBridge.tsx:378`(로그인 후 재합성).
+회원 잠금과 우회 훅도 걷혔다: `components/frame/FrameOutputOptionsPanel.tsx:16` 의
 `backgroundLocked` 는 이제 `hasCustomFrame` 이고(꾸민 프레임만 잠근다),
 예전 이 자리에 적혀 있던 `hooks/useServerFrameBackground.ts` 는 **없는 파일**이다.
 
@@ -555,15 +555,15 @@ required 와 항목의 키를 맞춘다 — `POST /api/auth/terms/consents` 가 
    `ComponentRequest.source` 는 `minLength 1`(@NotBlank)이고 TEXT 의 `source` 는 글자 내용
    그 자체라, 빈 레이어 하나가 `components[0].source: must not be blank` 로 저장을 통째로
    죽였다. 지금은 `toCreateFrameRequest` 가 빈 source 컴포넌트를 요청에서 뺀다
-   — 판정은 `lib/frameApi.ts:153` 의 `isBlankSourceComponent` 가 쥐고, 요청 필터
-   (`:199`)와 프레임 내용 지문(위 8번)이 **같은 함수**를 쓴다.
+   — 판정은 `lib/frameApi.ts:170` 의 `isBlankSourceComponent` 가 쥐고, 요청 필터
+   (`:220`)와 프레임 내용 지문(위 8번)이 **같은 함수**를 쓴다.
    지우는 것 자체는 막지 않고 — 막으면 고쳐 쓰지도 못한다 — 사라진다는 사실을 속성 패널이
    미리 말한다(`InspectorPanel.tsx:124,144-147`).
 
 7. **업로드 크기 가드가 상한에만 있었다** (2026-09-02). 서버 `fileSize` 는 1 이상이다
    (스웨거 설명 「1 ~ 10485760」. 스키마의 `minimum: 0` 은 설명과 어긋나 있고 **실제로는
    0을 거절한다** — `파일 크기는 0보다 커야 합니다.`). 지금은
-   `lib/presignedUploadApi.ts:280·:283` 이 위아래를 둘 다 막는다
+   `lib/presignedUploadApi.ts:229·:232` 이 위아래를 둘 다 막는다
    (`MIN_UPLOAD_BYTES`·`MAX_UPLOAD_BYTES`, 빈 파일 문구는 `EMPTY_UPLOAD_MESSAGE`).
 
 8. **`generationKey` 가 프레임 내용 변경을 못 봤다 → 서버가 옛 결과를 재생했다**
@@ -579,8 +579,8 @@ required 와 항목의 키를 맞춘다 — `POST /api/auth/terms/consents` 가 
    ```
 
    `FrameResponse` 에 `updatedAt`·`version` 이 없어 서버 값으로는 지문을 만들 수 없다.
-   지금은 프론트가 읽어 온 내용에서 직접 만든다 — `lib/shootSessionStore.ts:74`
-   `buildFrameContentKey`, 호출부는 `app/create/result/page.tsx:274·:356` 이
+   지금은 프론트가 읽어 온 내용에서 직접 만든다 — `lib/shootSessionStore.ts:108`
+   `buildFrameContentKey`, 호출부는 `app/create/result/page.tsx:439·:534` 가
    `ensureComposeIdempotencyKey(generationKey, themeData)` 로 지문을 넘긴다.
    지문을 `generationKey` 에 **직접 넣지 않은** 이유는 프레임 내용이 네트워크로 늦게
    도착하기 때문이다 — 모르는 동안 키가 흔들리면 진행 중인 합성이 버려지고 같은 네컷이
@@ -638,9 +638,9 @@ required 와 항목의 키를 맞춘다 — `POST /api/auth/terms/consents` 가 
    PATCH /api/harucut/change/password  newPassword 21자                → 400 GEN-003 "size must be between 8 and 20"
    ```
 
-   지금은 `app/login/page.tsx:67` 이 빈 값만 잡는다(`if (!password)`). 회귀는
-   `app/login/page.test.tsx` 가 지킨다. 가입(`signup/page.tsx:84`)과
-   재설정(`useForgotPasswordFlow.ts:146`)은 그대로 공용 규칙을 쓴다 — 그쪽은 *만들지 못하게*
+   지금은 `app/login/page.tsx:158` 이 빈 값만 잡는다(`if (!password)`). 회귀는
+   `app/login/page.test.tsx` 가 지킨다. 가입(`signup/page.tsx:128`)과
+   재설정(`useForgotPasswordFlow.ts:127`)은 그대로 공용 규칙을 쓴다 — 그쪽은 *만들지 못하게*
    하는 것이라 이미 가진 비밀번호로 못 들어가는 것과 성격이 다르다.
 
 5·6·7 은 **프론트만 고친 것이다.** 백엔드 제약은 셋 다 지금도 그대로라
@@ -656,8 +656,8 @@ required 와 항목의 키를 맞춘다 — `POST /api/auth/terms/consents` 가 
 셋 다 이미 프록시가 있고 화면이 부른다:
 
 - 쿠폰 — **2026-12-04 FE 에서 지웠다**(마이페이지 등록 칸·couponApi·프록시 둘). BE 는 #88(V41 — 쿠폰 구독 정리·`user_coupon`·`coupon` DROP, `SubscriptionSource.COUPON`·`GRANTED` 제거). FE 의 COUPON·GRANTED 분기도 같은 날 지웠다.
-- 구독 — `apps/web/lib/userApi.ts:41` → `/api/client/subscriptions`
-- 사진 삭제 — `app/api/client/user/media/[mediaId]/route.ts` 의 DELETE → `app/history/page.tsx:380`
+- 구독 — `apps/web/lib/userApi.ts:39` → `/api/client/subscriptions`
+- 사진 삭제 — `app/api/client/user/media/[mediaId]/route.ts` 의 DELETE → `lib/userMediaApi.ts:229`(`deleteMedia`), 부르는 곳은 `app/history/page.tsx:804`
 
 **세는 방법**(`apps/web/app/api/client/**` 의 프록시 대상과 `/v3/api-docs` 를 차집합):
 
@@ -682,8 +682,9 @@ EOF
 - 공지 — `GET /api/notices`, `GET /api/notices/{publicId}`
 
 레포 전체 grep(`apps`·`packages`·`scripts`, 빌드 산출물 제외)으로도 이 다섯은 호출부가
-0건이다. `/api/admin` 은 3건 걸리지만 전부 주석·안내 문구이고 호출이 아니다
-(`hooks/useActiveTerms.ts:23,83`, `lib/termsApi.ts:10`).
+0건이다. `/api/admin` 은 그날(2026-09-01) 3건 전부 주석·안내 문구였다. **지금은 다르다** — 플랫폼 CMS 가
+들어와 `apps/web/app/api/client/admin/**` 의 route 21개가 관리자 API 를 부른다(2026-12-25, `git ls-files`).
+위 「26개」「관리자 API 19개」도 그날의 값이다.
 
 다음에 이 목록이 필요하면 **여기를 읽지 말고 위 명령을 돌린다.**
 
@@ -740,7 +741,7 @@ EOF
 
 ⚠️ **물어볼 때 `PAYMENTS_ENABLED` 를 근거로 대지 말 것.** 이 문서가 예전에
 「결제가 닫혀 있어서(`PAYMENTS_ENABLED=false`)」라고 적어 뒀는데, 그것은 백엔드 설정이 아니라
-**우리 쪽 상수**다(`packages/shared/src/company.ts:44`, 쓰는 곳은 `PricingView.tsx`·`MarketingFooter.tsx`).
+**우리 쪽 상수**다(`packages/shared/src/company.ts:50`, 쓰는 곳은 `PricingView.tsx`·`MarketingFooter.tsx`).
 컨테이너 환경변수에 그런 이름은 없다 — 그대로 인용하면 말이 안 통한다.
 
 보관 **기간**은 어느 쪽이든 API 에 값이 없다. `SubscriptionUsageResponse` 는 필드가 다섯인데

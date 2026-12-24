@@ -98,7 +98,7 @@ it("프로젝트 기본값의 명시적인 브랜딩 해제는 다른 칸을 저
   api.listProjects.mockResolvedValue([
     { ...SPRING, brandDefaults: { theme: { schemaVersion: 1, branding: { hideHarucutBranding: false } } } },
   ]);
-  api.updateProject.mockImplementation(async (id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
+  api.updateProject.mockImplementation(async (_id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
   render(<StudioProjects workspaceId="Ws1" />);
   fireEvent.click(await screen.findByRole("button", { name: /프로젝트 기본값/ }));
   const form = screen.getByRole("form", { name: "프로젝트 기본값" });
@@ -112,7 +112,7 @@ it("프로젝트 기본값의 명시적인 브랜딩 해제는 다른 칸을 저
 
 // Codex 리뷰(#553): 공간이 켠 숨김을 프로젝트에서 새로 끄려면 「정하지 않음」과 「보이기(끔)」를 구분해야 한다.
 it("브랜딩은 정하지 않음과 명시적 해제를 구분해, 새로 끈 값을 보낸다", async () => {
-  api.updateProject.mockImplementation(async (id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
+  api.updateProject.mockImplementation(async (_id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
   render(<StudioProjects workspaceId="Ws1" />);
   fireEvent.click(await screen.findByRole("button", { name: /프로젝트 기본값/ }));
   const form = screen.getByRole("form", { name: "프로젝트 기본값" });
@@ -179,7 +179,7 @@ it("프로젝트 기본값에 제공 프레임과 동의 항목을 정해 보낸
       brandDefaults: { consentItems: [{ code: "photo", title: "사진 수집", body: "신랑신부가 받아요.", required: true, version: 3 }] },
     },
   ]);
-  api.updateProject.mockImplementation(async (id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
+  api.updateProject.mockImplementation(async (_id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
   render(<StudioProjects workspaceId="Ws1" />);
 
   fireEvent.click(await screen.findByRole("button", { name: /프로젝트 기본값/ }));
@@ -223,7 +223,7 @@ it("기본값에서 허용 레이아웃을 빼면 그 판형의 프레임도 빼
       },
     },
   ]);
-  api.updateProject.mockImplementation(async (id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
+  api.updateProject.mockImplementation(async (_id: string, patch: { brandDefaults: object }) => ({ ...SPRING, brandDefaults: patch.brandDefaults }));
   render(<StudioProjects workspaceId="Ws1" />);
 
   fireEvent.click(await screen.findByRole("button", { name: /프로젝트 기본값/ }));

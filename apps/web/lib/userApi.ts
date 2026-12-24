@@ -30,8 +30,9 @@ export async function getSubscriptionUsage({ skipTermsGate = false }: { skipTerm
  * 내 구독(결제 주기·자동갱신).
  *
  * 사용량 조회(`getSubscriptionUsage`)와 다른 것을 준다 — 저쪽은 프레임 보관 한도고
- * 이쪽은 언제까지 유료인지다. 구독 행이 없으면 서버가 404(SUBS-004)를 내는데,
- * 정상 가입 흐름에서는 생기지 않는다. 화면이 안 죽게 null 로 눕힌다.
+ * 이쪽은 언제까지 유료인지다. 응답에 data 가 없으면 null 이다.
+ * 구독 행이 없으면 서버가 404(SUBS-004)를 내는데(정상 가입 흐름에서는 생기지 않는다), 여기서는 잡지 않고 던진다 —
+ * 화면이 안 죽게 눕히는 것은 부르는 쪽이다(app/mypage/page.tsx 의 `.catch(() => null)`, lib/storePurchase.ts 의 try).
  */
 export async function getMySubscription(): Promise<Subscription | null> {
   const res = await clientApi.get<ApiEnvelope<Subscription>>(

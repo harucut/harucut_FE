@@ -4,6 +4,7 @@ import { blobToDataUrl } from "@/lib/canvas/loaders";
 import { mutateBlobRecord, openBlobDatabase, runBlobTransaction } from "@/lib/idbBlobStore";
 
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
+import { isHexColor } from "@/lib/hexColor";
 import { isFreshSavedAt } from "@/lib/pendingStorageTtl";
 import type { FrameId } from "@/constants/frames";
 import { newIdempotencyKey } from "@/lib/composeApi";
@@ -98,9 +99,6 @@ export type PendingGuestSave = {
 /** IndexedDB 에 실제로 들어가는 모양. 원본만 Blob 이고 나머지는 그대로다. */
 type StoredRecord = Omit<PendingGuestSave, "sources"> & { sources: Blob[] };
 
-/** 서버가 받는 배경색 형식. 어긋나면 400 이라 보내지 않는 편이 낫다. */
-const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
-
 /** 서버가 받는 멱등키 길이 상한(lib/composeApi.ts). 넘으면 400 이라 없는 것으로 본다. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 64;
 
@@ -179,11 +177,8 @@ function normalizeMeta(
 
   // 색이 깨졌으면 없는 것으로 본다. 형식이 어긋난 값을 그대로 실어 보내면
   // 합성 요청이 400 으로 떨어져 보관물 전체를 잃는다.
-  const backgroundColor =
-    typeof parsed.backgroundColor === "string" &&
-    HEX_COLOR_PATTERN.test(parsed.backgroundColor)
-      ? parsed.backgroundColor
-      : undefined;
+  // 서버가 받는 배경색 형식(#RRGGBB)만 통과시킨다.
+  const backgroundColor = isHexColor(parsed.backgroundColor) ? parsed.backgroundColor : undefined;
 
   // 멱등키도 같은 이유로 검사한다. 빈 문자열이나 64자를 넘는 값을 실어 보내면 합성
   // 요청이 400 으로 떨어져 보관물 전체를 잃는다 — 그럴 바에는 새로 심는 편이 낫다.

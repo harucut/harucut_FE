@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { isHexColor } from "@/lib/hexColor";
 
 /**
  * 행사 페이지 테마(ADR-0008 §5, 백엔드 PageTheme · ResolvedPageTheme). 자유 CSS·임의 URL 은 받지 않는다 —
@@ -70,8 +71,6 @@ export const DEFAULT_PAGE_THEME_COLORS: Record<PageThemeColorKey, string> = {
   accentContrast: "#FFFFFF",
 };
 
-const HEX = /^#[0-9A-Fa-f]{6}$/;
-
 const CSS_VAR: Record<PageThemeColorKey, string> = {
   bg: "--ev-bg",
   card: "--ev-card",
@@ -82,9 +81,7 @@ const CSS_VAR: Record<PageThemeColorKey, string> = {
   accentContrast: "--ev-accent-contrast",
 };
 
-export function isHexColor(value: unknown): value is string {
-  return typeof value === "string" && HEX.test(value);
-}
+export { isHexColor };
 
 /** 서명 URL 만 받는다. 직렬화한 href 는 따옴표·역슬래시·줄바꿈이 인코딩돼 CSS url("…") 안에서 안전하다. */
 export function safeAssetUrl(value: unknown): string | null {

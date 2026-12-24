@@ -105,7 +105,7 @@ export default function MyPage() {
   // 비밀번호는 이메일(HARUCUT) 가입 계정에만 있다.
   // 아직 user 를 못 읽었으면 폼도 안내문도 띄우지 않는다 — 소셜 계정에 폼이 잠깐 보였다
   // 사라지거나, 이메일 계정에 "비밀번호가 없어요"가 깜빡이는 쪽이 더 나쁘다.
-  // loginPlatform 이 비어 있으면 로컬 계정으로 본다(getLoginPlatformLabel 기본값과 같다).
+  // loginPlatform 이 비어 있으면 로컬 계정으로 본다.
   const isSocialAccount =
     !!user?.loginPlatform && user.loginPlatform !== "HARUCUT";
   const canChangePassword = user != null && !isSocialAccount;

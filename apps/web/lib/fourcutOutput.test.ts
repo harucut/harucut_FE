@@ -109,3 +109,53 @@ describe("실제 결과 형식", () => {
     expect(buildDownloadFilename("여행.1일차", "jpg")).toBe("여행.1일차.jpg");
   });
 });
+
+/*
+  2026-12-25 실행 흔적에서 한 번도 지나가지 않은 갈래. 기록 화면은 서버 경로에서 뽑은 확장자를 그대로 넘기므로
+  (app/history/page.tsx 의 getMediaExtension — 글자·숫자면 무엇이든) 사진이 아닌 확장자도 들어온다.
+*/
+describe("형식 읽기 — 후보 순서와 표기", () => {
+  it.each([
+    ["image/png", "png"],
+    ["IMAGE/WEBP", "webp"],
+    [" image/png ; q=1", "png"],
+    ["https://cdn.example/a/result.JPEG?sig=1#x", "jpg"],
+    ["uploads/a/result.webp", "webp"],
+    ["uploads/a/result.HEIC", "heic"],
+    ["uploads/a/result.avif#frag", "avif"],
+    ["uploads/a/result.gif", "gif"],
+  ])("%s → %s", (candidate, expected) => {
+    expect(getImageExtension(candidate)).toBe(expected);
+  });
+
+  it("비었거나 읽을 수 없는 후보는 건너뛰고 다음 후보를 본다", () => {
+    expect(getImageExtension(null, undefined, "", "uploads/a/result.bin", "image/webp")).toBe("webp");
+  });
+
+  it("후보가 없거나 전부 못 읽으면 undefined — 부르는 쪽이 기본값을 정한다", () => {
+    expect(getImageExtension()).toBeUndefined();
+    expect(getImageExtension(null, "uploads/a/result", "text/plain")).toBeUndefined();
+  });
+
+  it("확장자는 끝에 있을 때만 읽는다 — 경로 중간의 .png 는 형식이 아니다", () => {
+    expect(getImageExtension("uploads/a.png/result")).toBeUndefined();
+  });
+});
+
+describe("buildDownloadFilename — 남는 갈래", () => {
+  it("사진 확장자뿐인 이름은 떼고 나면 비므로 harucut 으로 내려받는다", () => {
+    expect(buildDownloadFilename(".png", "jpg")).toBe("harucut.jpg");
+  });
+
+  it("사진이 아닌 확장자를 붙일 때는 이름의 사진 확장자를 떼지 않는다", () => {
+    expect(buildDownloadFilename("여름 바다.jpg", "bin")).toBe("여름 바다.jpg.bin");
+  });
+
+  it("확장자는 점을 떼고 소문자로 붙인다", () => {
+    expect(buildDownloadFilename("여름 바다", ".JPG")).toBe("여름 바다.jpg");
+  });
+
+  it("파일명에 못 쓰는 글자를 바꾼 뒤 붙인다", () => {
+    expect(buildDownloadFilename("우리/넷:사진", "jpg")).toBe("우리-넷-사진.jpg");
+  });
+});

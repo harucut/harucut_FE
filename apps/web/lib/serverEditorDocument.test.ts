@@ -119,3 +119,85 @@ describe("자유 사진 칸 초안", () => {
     expect(toServerDocument({ ...base, cells: null, components: [] })?.document).not.toHaveProperty("cells");
   });
 });
+
+// 3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다. 서버 초안은 다른 기기·다른 판이 쓴 문서다.
+describe("parseServerDocument — 모양 표", () => {
+  const doc = { schemaVersion: 1, ...base, components: [] };
+  const cell = { x: 0, y: 0, width: 10, height: 10, rotation: 0, shotIndex: 0, shape: { type: "RECT", cornerRadius: 0 } };
+  const cells = [0, 1, 2, 3].map((shotIndex) => ({ ...cell, shotIndex }));
+
+  it.each([
+    ["null", null],
+    ["배열", [doc]],
+    ["schemaVersion 이 글자", { ...doc, schemaVersion: "1" }],
+    ["frameId 가 숫자", { ...doc, frameId: 4 }],
+    ["모르는 frameId", { ...doc, frameId: "not-a-frame" }],
+    ["components 에 null 이 낌", { ...doc, components: [null] }],
+    ["components 에 배열이 낌", { ...doc, components: [[]] }],
+    ["background 없음", { ...doc, background: undefined }],
+    ["background 가 글자", { ...doc, background: "111827" }],
+    ["background 가 배열", { ...doc, background: [] }],
+    ["모르는 배경 종류", { ...doc, background: { type: "GRADIENT" } }],
+  ])("%s → null", (_label, raw) => {
+    expect(parseServerDocument(raw, "classic-4")).toBeNull();
+  });
+
+  it("배경색이 글자가 아니면 편집기 기본색으로 채운다", () => {
+    const withColor = parseServerDocument(doc, "classic-4");
+    const missing = parseServerDocument({ ...doc, backgroundColor: undefined }, "classic-4");
+    const wrongType = parseServerDocument({ ...doc, backgroundColor: 0x111827 }, "classic-4");
+    expect(withColor?.backgroundColor).toBe("111827");
+    expect(typeof missing?.backgroundColor).toBe("string");
+    expect(missing?.backgroundColor).not.toBe("111827");
+    expect(wrongType?.backgroundColor).toBe(missing?.backgroundColor);
+  });
+
+  it.each([
+    ["없음", undefined, [false, false, false, false]],
+    ["배열이 아님", "1000", [false, false, false, false]],
+    ["짧음", [true], [true, false, false, false]],
+    ["길음", [true, true, true, true, true], [true, true, true, true]],
+    ["true 가 아닌 참값", [1, "true", true, null], [false, false, true, false]],
+  ])("누끼 목록이 %s 이면 4칸으로 맞춘다", (_label, cellCutouts, expected) => {
+    expect(parseServerDocument({ ...doc, cellCutouts }, "classic-4")?.cellCutouts).toEqual(expected);
+  });
+
+  it.each([
+    ["타원 칸", cells.map((c) => ({ ...c, shape: { type: "ELLIPSE" } })), true],
+    ["3칸", cells.slice(0, 3), false],
+    ["5칸", [...cells, cell], false],
+    ["숫자 자리에 글자", [{ ...cell, x: "0" }, ...cells.slice(1)], false],
+    ["shape 없음", [{ ...cell, shape: undefined }, ...cells.slice(1)], false],
+    ["이미지 모양(MASK)", [{ ...cell, shape: { type: "MASK" } }, ...cells.slice(1)], false],
+    ["칸이 null", [null, ...cells.slice(1)], false],
+    ["배열이 아님", { 0: cell }, false],
+  ])("자유 칸이 %s → 받는가: %s", (_label, value, accepted) => {
+    const parsed = parseServerDocument({ ...doc, cells: value }, "classic-4");
+    expect(parsed).not.toBeNull();
+    expect(Object.hasOwn(parsed!, "cells")).toBe(accepted);
+  });
+});
+
+describe("toServerDocument — 그림 배경에 싣는 것", () => {
+  it.each([
+    [{ type: "IMAGE" as const, key: "uploads/bg.png", url: "https://cdn/x" }, { type: "IMAGE", key: "uploads/bg.png" }],
+    [{ type: "IMAGE" as const, key: "uploads/bg.png", opacity: 0 }, { type: "IMAGE", key: "uploads/bg.png", opacity: 0 }],
+    [{ type: "IMAGE" as const, key: "uploads/bg.png", assetId: "", opacity: 0.4 }, { type: "IMAGE", key: "uploads/bg.png", opacity: 0.4 }],
+  ])("%j → %j", (background, expected) => {
+    const built = toServerDocument({ ...base, components: [], background });
+    expect(built?.document.background).toEqual(expected);
+    expect(built?.assetIds).toEqual([]);
+  });
+
+  it("key 가 없는 그림 배경(아직 안 올림)은 파일이 없어도 문서를 만들지 않는다", () => {
+    expect(hasLocalImages({ ...base, components: [], background: { type: "IMAGE", url: "https://cdn/x" } })).toBe(true);
+    expect(toServerDocument({ ...base, components: [], background: { type: "IMAGE", url: "https://cdn/x" } })).toBeNull();
+  });
+
+  it("누끼 목록은 복사해 싣는다(문서를 고쳐도 편집기 상태가 안 바뀐다)", () => {
+    const cellCutouts = [true, false, false, false];
+    const built = toServerDocument({ ...base, cellCutouts, components: [] })!;
+    built.document.cellCutouts[0] = false;
+    expect(cellCutouts[0]).toBe(true);
+  });
+});

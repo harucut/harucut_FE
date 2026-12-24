@@ -1,13 +1,12 @@
 export { validateEmail, validatePassword, validateUsername } from './auth-validation';
 export { COMPANY, PAYMENTS_ENABLED, PRICING_VISIBLE, SITE_ORIGIN } from './company';
-export { hasFinalConsonant, josa, withJosa } from './josa';
+export { josa, withJosa } from './josa';
 export {
   ENTERPRISE_FACTS,
   PLAN_FACTS,
   PLAN_NAMES,
   toPlanId,
   type PlanFacts,
-  type PlanFeature,
   type PlanId,
 } from './plans';
 export {
@@ -25,9 +24,6 @@ export {
   parseServerDateTime,
   serverDateTimeToMillis,
 } from './server-datetime';
-export {
-  getLoginPlatformLabel,
-} from './login-platform';
 export {
   DEFAULT_FOURCUT_FILTER,
   FOURCUT_FILTER_DEFINITIONS,
@@ -57,7 +53,6 @@ export {
 export {
   isOAuthFlowUrl,
   isSameOrigin,
-  originOf,
   resolveShellOrigin,
   canonicalOAuthCallbackUrl,
 } from './shell-origin';

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { EVENT_SLUG_PATTERN } from "@/components/studio/studioFormat";
+import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { cloneEvent } from "@/lib/studio/photosApi";
 import type { StudioEvent } from "@/lib/studio/studioApi";
