@@ -11,7 +11,6 @@ type Props = {
   checked: Record<string, boolean>;
   onToggle: (code: string, next: boolean) => void;
   error?: string | null;
-  disabled?: boolean;
 };
 
 /**
@@ -33,7 +32,6 @@ export function TermsConsentFieldset({
   checked,
   onToggle,
   error,
-  disabled,
 }: Props) {
   const errorId = useId();
   const allChecked = items.length > 0 && items.every((item) => checked[item.code]);
@@ -47,7 +45,6 @@ export function TermsConsentFieldset({
           <input
             type="checkbox"
             checked={allChecked}
-            disabled={disabled}
             onChange={(e) => {
               for (const item of items) onToggle(item.code, e.target.checked);
             }}
@@ -71,7 +68,6 @@ export function TermsConsentFieldset({
                       <input
                         type="checkbox"
                         checked={checked[item.code] ?? false}
-                        disabled={disabled}
                         aria-invalid={missing}
                         aria-describedby={missing ? errorId : undefined}
                         onChange={(e) => onToggle(item.code, e.target.checked)}

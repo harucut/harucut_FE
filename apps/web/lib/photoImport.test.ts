@@ -13,7 +13,7 @@
  * 아래 단언은 **두 변을 다** 재고, 같이 지키는 것이 메모리 쪽 상한(한 장의 화소 수)이다.
  */
 import { MAX_CANVAS_EDGE } from "@/lib/canvas/canvasBudget";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { importPhotoFiles } from "@/lib/photoImport";
 

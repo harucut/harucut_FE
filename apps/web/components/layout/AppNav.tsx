@@ -5,6 +5,7 @@ import { PRICING_VISIBLE } from "@/constants/company";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/layout/BrandMark";
+import { isPathActive } from "@/lib/isPathActive";
 import { resumeUnfinishedPurchases } from "@/lib/storePurchase";
 import { syncPushDevice } from "@/lib/pushDevices";
 import { AccountLink } from "@/components/layout/AccountLink";
@@ -30,8 +31,7 @@ export function AppNav() {
     void syncPushDevice();
   }, []);
   const pathname = usePathname();
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string) => isPathActive(pathname, href);
   /*
     개인 화면과 행사 운영은 서로 섞지 않는다(2026-11-14). 행사 운영·플랫폼 관리 화면에서는 기록·요금제를 내밀지 않고
     로고도 그 화면의 첫 화면으로 간다. 개인 화면의 메뉴에는 행사 운영을 두지 않는다 — 행사를 맡은 계정도

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GuestNoticeState } from "@/lib/guestTrialStore";
+import { subscribeNever } from "@/hooks/useInNativeShell";
 import { nativeHaptic } from "@/lib/nativeBridge";
 import { applyBeautyToCanvas } from "@/lib/beautyGpu";
 import { isCaptureBeautyOn } from "@/lib/captureBeauty";
@@ -13,7 +14,6 @@ import { facingConstraint, facingFromTrack, isHandheldCameraDevice, type CameraF
 
 // 촬영 총 장수. 개인 촬영과 행사·부스 촬영이 같다 — 8장을 찍고 4장을 고른다(2026-11-30 「둘을 완벽하게 동일한걸로 해」).
 export const MAX_SHOTS = 8;
-const subscribeNever = () => () => undefined;
 const isHandheld = () => isHandheldCameraDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0);
 /**
  * 같은 컷을 다시 거는 최대 횟수. 이걸 넘기면 촬영을 멈추고 사람에게 알린다.

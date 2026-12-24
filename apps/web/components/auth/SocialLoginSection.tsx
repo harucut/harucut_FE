@@ -2,6 +2,7 @@
 
 import { SOCIAL_LABELS, SOCIAL_PROVIDER_ORDER, type SocialProvider } from "@harucut/shared";
 import { useSyncExternalStore } from "react";
+import { subscribeNever } from "@/hooks/useInNativeShell";
 import { socialLoginNeedingAppUpdate, supportsAppleLogin, supportsGoogleLogin } from "@/lib/nativeBridge";
 import { startSocialLogin } from "@/lib/authLogin";
 import { AppleMark, GoogleMark, KakaoMark, NaverMark } from "./socialMarks";
@@ -12,7 +13,6 @@ type Props = {
   redirectTo?: string | null;
 };
 
-const subscribe = () => () => {};
 const serverSnapshot = () => true;
 const serverUpdateSnapshot = () => null;
 
@@ -37,9 +37,9 @@ const serverUpdateSnapshot = () => null;
  */
 export function SocialLoginSection({ mode = "login", redirectTo }: Props) {
   const dividerLabel = mode === "signup" ? "간편가입" : "또는";
-  const googleAvailable = useSyncExternalStore(subscribe, supportsGoogleLogin, serverSnapshot);
-  const appleAvailable = useSyncExternalStore(subscribe, supportsAppleLogin, serverSnapshot);
-  const needsUpdate = useSyncExternalStore(subscribe, socialLoginNeedingAppUpdate, serverUpdateSnapshot);
+  const googleAvailable = useSyncExternalStore(subscribeNever, supportsGoogleLogin, serverSnapshot);
+  const appleAvailable = useSyncExternalStore(subscribeNever, supportsAppleLogin, serverSnapshot);
+  const needsUpdate = useSyncExternalStore(subscribeNever, socialLoginNeedingAppUpdate, serverUpdateSnapshot);
 
   return (
     <section className="flex flex-col gap-3">

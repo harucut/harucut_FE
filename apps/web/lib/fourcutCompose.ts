@@ -223,7 +223,7 @@ async function bakePersonCutouts(
  * 등록돼 있고, 그 id 는 환경마다 다르다. 그래서 번호를 코드에 박지 않고 목록에서 찾는다 —
  * 시스템 프레임은 요금제 한도와 무관하게 BASIC 계정 목록에도 항상 들어온다(스웨거).
  */
-export async function findSystemFrame(
+async function findSystemFrame(
   frameId: FrameId,
 ): Promise<RemoteFrame | null> {
   const wanted = frameTypeFromFrameId(frameId);
@@ -240,7 +240,7 @@ export async function findSystemFrame(
   );
 }
 
-export type ComposeFrameTarget = {
+type ComposeFrameTarget = {
   /** 합성 요청에 실을 서버 프레임 id. */
   frameId: number;
   /**

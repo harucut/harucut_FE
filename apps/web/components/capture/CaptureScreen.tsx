@@ -1,16 +1,14 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { ChevronLeft, SwitchCamera, Timer } from "lucide-react";
-import { isNativeShell } from "@/lib/nativeBridge";
 import { useDarkStage } from "@/hooks/useDarkStage";
+import { useInNativeShell } from "@/hooks/useInNativeShell";
 import { useRotatableScreen } from "@/hooks/useRotatableScreen";
 import { useStageFit } from "@/hooks/useStageFit";
 import { MANUAL_TIMER, type CaptureSlot, type ShootingCamera } from "@/components/capture/useShootingCamera";
 import { BeautyPreview } from "@/components/capture/BeautyPreview";
 import { useCaptureBeautyOn } from "@/lib/captureBeauty";
-
-const subscribeNever = () => () => undefined;
 
 /** 화면이 쓰는 훅 값. Studio 미리보기는 카메라 없이 이 값을 직접 만든다. */
 export type CaptureScreenFlow = Pick<
@@ -88,8 +86,7 @@ export function CaptureScreen({
   // 기본 보정은 늘 켠다(2026-12-05, lib/captureBeauty.ts). 미리보기가 보정한 화면이고 셔터도 같은 보정으로 담는다(lib/beautyGpu.ts).
   const beautyOn = useCaptureBeautyOn();
 
-  // 앱 셸 안인지는 클라이언트에서만 알 수 있다. 서버 스냅샷은 false 로 두어 하이드레이션이 어긋나지 않게 한다.
-  const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
+  const inShell = useInNativeShell();
 
   // 뷰파인더는 테마와 무관하게 검다(DESIGN.md 「테마 정책」의 예외 하나). 상태바도 그동안 다크.
   useDarkStage();

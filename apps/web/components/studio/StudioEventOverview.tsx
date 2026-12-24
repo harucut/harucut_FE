@@ -19,7 +19,6 @@ export function RunButton({
   primary,
   children,
   onRun,
-  className,
 }: {
   action: EventAction;
   busy: StudioBusy;
@@ -27,7 +26,6 @@ export function RunButton({
   primary?: boolean;
   children: React.ReactNode;
   onRun: (action: EventAction) => void;
-  className?: string;
 }) {
   return (
     <button
@@ -36,7 +34,7 @@ export function RunButton({
       onClick={() => onRun(action)}
       className={`h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold transition disabled:opacity-50 ${
         primary ? "hc-button-primary" : "border border-(--hc-border) enabled:hover:border-(--hc-border-strong)"
-      } ${className ?? ""}`}
+      }`}
     >
       {busy === action ? "처리하는 중…" : children}
     </button>

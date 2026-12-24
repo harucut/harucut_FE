@@ -31,3 +31,9 @@ export const DEFAULT_EDITOR_BACKGROUND_COLOR = "18181a";
  */
 export const SLOT_COLORS = ["#FF8C78", "#FFC94D", "#6FC3FF", "#B79CFF"] as const;
 
+
+/**
+ * 마케팅 화면(/features · /frame-maker)의 형광 라임. 그 화면들은 딥다크 고정이라 테마 토큰을 타지 않고 값으로 쓴다 —
+ * 다크 테마의 `--hc-primary`(app/globals.css)와 같은 값이다.
+ */
+export const MARKETING_ACCENT = "#C8F135";

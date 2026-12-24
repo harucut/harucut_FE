@@ -42,7 +42,7 @@ export type UserInfo = {
    * 죽은 코드가 아니다 — 걷어내지 않는다.
    *
    * 타입을 넓히지 않은 것은 의도다. `string` 으로 열면 app/theme/page.tsx 의
-   * `useState<"BASIC" | "PLUS" | "PRO" | null>` 부터 줄줄이 번진다. 등급을 문자열로
+   * `useState<PlanTierCode | null>` 부터 줄줄이 번진다. 등급을 문자열로
    * 다루기로 정하면 그때 한 번에 옮긴다.
    */
   planTier?: PlanTierCode | null;

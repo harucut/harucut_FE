@@ -3,7 +3,7 @@
 import { clientApi } from "@/lib/clientApi";
 import type { ApiEnvelope, EventStatus } from "@/lib/api-types";
 import { apiData, apiList } from "@/lib/apiEnvelope";
-import type { AuditLogPage } from "@/components/audit/AuditLogList";
+import type { AuditLogPage } from "@/lib/auditLog";
 import type { WorkspaceRole } from "@/lib/studio/studioApi";
 
 /**
@@ -122,11 +122,8 @@ export function isThemeOnlyAccess(access: Pick<MyEvent["access"], "operations"> 
 const ws = (workspaceId: string) => `/api/client/workspaces/${encodeURIComponent(workspaceId)}`;
 const ev = (eventId: string) => `/api/client/events/${encodeURIComponent(eventId)}`;
 
-export async function inviteMember(workspaceId: string, role: WorkspaceRole, email?: string) {
-  return apiData<InvitationIssued>("초대", clientApi.post(`${ws(workspaceId)}/invitations`, {
-    role,
-    ...(email ? { email } : {}),
-  }));
+export async function inviteMember(workspaceId: string, role: WorkspaceRole) {
+  return apiData<InvitationIssued>("초대", clientApi.post(`${ws(workspaceId)}/invitations`, { role }));
 }
 
 export async function listInvitations(workspaceId: string): Promise<Invitation[]> {

@@ -13,6 +13,7 @@ import { StudioSheet } from "@/components/studio/StudioSheet";
 import { EVENT_SLUG_PATTERN, formatMonthDayTime } from "@/components/studio/studioFormat";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { StudioSectionNav, onStudioSectionLink, scrollToStudioSection, type StudioSectionNavItem } from "@/components/studio/StudioSectionNav";
+import { subscribeNever } from "@/hooks/useInNativeShell";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import {
   DEFAULT_RETENTION_DAYS,
@@ -178,11 +179,8 @@ function sourceOf(fields: InheritableField[], sources: Record<string, SettingSou
 
 
 // 참가 링크는 이 화면의 오리진에 붙인다 — 서버는 프론트 도메인을 모른다(joinUrlPath 는 상대 경로).
-function subscribeNothing() {
-  return () => {};
-}
 function useOrigin() {
-  return useSyncExternalStore(subscribeNothing, () => window.location.origin, () => "");
+  return useSyncExternalStore(subscribeNever, () => window.location.origin, () => "");
 }
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; event: StudioEvent };

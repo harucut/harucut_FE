@@ -3,7 +3,7 @@ import {
   downloadBlob,
   downloadFromUrl,
 } from "@/lib/canvas/composeFrame";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 import {
   getNativeSaveErrorMessage,
   type BridgeFailureCode,

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { CaptureScreen, type CaptureScreenFlow } from "@/components/capture/CaptureScreen";
 import { MAX_SHOTS, TIMER_OPTIONS } from "@/components/capture/useShootingCamera";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -52,4 +53,26 @@ it("카메라가 꺼져 있으면(바꾸는 중이 아니면) 켜는 안내와 �
 
   expect(screen.getByText(/허용해 주세요/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "카메라 켜기" })).toBeInTheDocument();
+});
+
+// 허용을 묻는 것이 누구인지는 어디서 열었느냐에 달렸다 — 앱에서는 앱이, 브라우저에서는 브라우저가 묻는다.
+describe("카메라 허용 안내의 주어", () => {
+  afterEach(() => {
+    leaveShell();
+  });
+
+  it("브라우저에서는 브라우저가 물어본다고 적는다", () => {
+    render(<CaptureScreen flow={flow({ isCameraReady: false })} slot={SLOT} />);
+
+    expect(screen.getByText("브라우저가 카메라 사용을 물어보면 허용해 주세요.")).toBeInTheDocument();
+    expect(screen.queryByText("앱이 카메라 사용을 물어보면 허용해 주세요.")).not.toBeInTheDocument();
+  });
+
+  it("앱 셸 안에서는 앱이 물어본다고 적는다", () => {
+    enterShell();
+    render(<CaptureScreen flow={flow({ isCameraReady: false })} slot={SLOT} />);
+
+    expect(screen.getByText("앱이 카메라 사용을 물어보면 허용해 주세요.")).toBeInTheDocument();
+    expect(screen.queryByText("브라우저가 카메라 사용을 물어보면 허용해 주세요.")).not.toBeInTheDocument();
+  });
 });

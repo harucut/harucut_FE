@@ -33,7 +33,7 @@ type TermsContentState = "loading" | "done" | "failed";
  * `MyTermsConsent` 에는 본문이 없다. 본문 없이 그리면 사용자는 **제목만 보고** 동의하게
  * 된다 — 가입 화면은 서버 본문을 펼쳐 주는데 여기와 설정 패널만 그렇지 않았다.
  * 정적 화면(`/terms`·`/privacy`)으로 대신 보내지도 않는다 — 번들에 굳은 글이 지금 동의받는
- * 버전임을 증명할 수 없다(lib/termsApi.ts `TERMS_CONTENT_HREF` 주석).
+ * 버전임을 증명할 수 없다(lib/termsApi.ts 「정적 약관 화면은 서버 본문의 대역이 아니다」 주석).
  *
  * 활성 약관 목록에 본문 전문이 함께 온다(`ActiveTerms.content`). 인증도 필요 없다.
  * 못 받아도 화면은 그대로 뜬다 — 그 약관은 읽을 수 없는 항목이 되어 새 동의만 막힌다.

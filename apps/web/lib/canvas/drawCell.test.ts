@@ -1,5 +1,5 @@
 import { drawCoverInCell, traceCellShape, withCell, type CellGeometry } from "@/lib/canvas/draw";
-import { recordingContext } from "@/lib/canvas/fakeCanvas";
+import { recordingContext } from "@/tests/fakeCanvas";
 
 /** 부른 순서와 숫자 인자(소수 둘째 자리까지)만 본다 — jsdom 에는 canvas 가 없다. */
 function recorder() {

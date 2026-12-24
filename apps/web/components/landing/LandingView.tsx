@@ -42,21 +42,13 @@ const GOOD_TO_KNOW = [
 // 접근은 헤더 nav와 푸터 링크로만 한다.
 // 푸터는 components/layout/MarketingFooter로 분리 — 요금제·FAQ와 공통.
 
-function ShowcaseFrame({
-  id,
-  images = HERO_IMAGES,
-  className = "",
-}: {
-  id: FrameId;
-  images?: string[];
-  className?: string;
-}) {
+function ShowcaseFrame({ id, images = HERO_IMAGES }: { id: FrameId; images?: string[] }) {
   return (
     <FramePreview
       frameId={id}
       images={images}
       borderColor="#0B0B0C"
-      className={className}
+      className="h-full! w-auto!"
       // 첫 화면의 그림이다 — lazy 면 LCP 가 스크롤 판정을 기다린다.
       imageLoading="eager"
     />
@@ -137,19 +129,19 @@ function HeroEditorial() {
           className="-mr-8 h-37.5 drop-shadow-2xl sm:-mr-10 sm:h-49 lg:h-58"
           style={{ transform: "rotate(-12deg) translateY(10px)", zIndex: 1 }}
         >
-          <ShowcaseFrame id="classic-4" images={DEMO_TRAVEL_PHOTOS} className="h-full! w-auto!" />
+          <ShowcaseFrame id="classic-4" images={DEMO_TRAVEL_PHOTOS} />
         </div>
         <div
           className="h-47 drop-shadow-2xl sm:h-61 lg:h-72.5"
           style={{ transform: "rotate(3deg)", zIndex: 3 }}
         >
-          <ShowcaseFrame id="grid-4" className="h-full! w-auto!" />
+          <ShowcaseFrame id="grid-4" />
         </div>
         <div
           className="-ml-8 h-37.5 drop-shadow-2xl sm:-ml-10 sm:h-49 lg:h-58"
           style={{ transform: "rotate(12deg) translateY(10px)", zIndex: 2 }}
         >
-          <ShowcaseFrame id="polaroid-4" images={DEMO_COUPLE_PHOTOS} className="h-full! w-auto!" />
+          <ShowcaseFrame id="polaroid-4" images={DEMO_COUPLE_PHOTOS} />
         </div>
       </div>
     </section>

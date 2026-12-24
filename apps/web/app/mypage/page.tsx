@@ -13,7 +13,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -28,13 +27,13 @@ import {
   resolveFrameCapacity,
 } from "@/components/frame/FrameCapacityMeter";
 import { AppNav } from "@/components/layout/AppNav";
+import { useInNativeShell } from "@/hooks/useInNativeShell";
 import { forgetStudioAccess, useStudioAccess } from "@/hooks/useStudioAccess";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { NativeNotificationSetting } from "@/components/mobile/NativeNotificationSetting";
 import { StoreRestoreButton } from "@/components/subscription/StoreSubscriptionActions";
 import { unregisterPushDevice } from "@/lib/pushDevices";
 import { ColorThemePreferencePanel } from "@/components/theme/ColorThemePreferencePanel";
-import { isNativeShell } from "@/lib/nativeBridge";
 import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { getPlanDisplayName } from "@/constants/plans";
 import { SUPPORTED_IMAGE_ACCEPT, UploadValidationError } from "@/lib/presignedUploadApi";
@@ -91,12 +90,10 @@ const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
 // 요금제를 숨긴 동안(PRICING_VISIBLE)은 요금제 칸을 통째로 뺀다. 쿠폰은 2026-12-04 기능째 지웠다.
 const SECTIONS: SectionId[] = PRICING_VISIBLE ? ["plan", "notif", "frames", "pref"] : ["notif", "frames", "pref"];
 
-const subscribeNever = () => () => {};
-
 export default function MyPage() {
   const studioAccess = useStudioAccess();
   // 알림 칸(사진 완성 알림 켜기)은 앱 셸에서만 뜻이 있다. 브라우저에서는 칸째 뺀다.
-  const inShell = useSyncExternalStore(subscribeNever, isNativeShell, () => false);
+  const inShell = useInNativeShell();
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);

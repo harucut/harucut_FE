@@ -45,11 +45,10 @@ export async function listProjects(workspaceId: string): Promise<Project[]> {
   ));
 }
 
-/** brandDefaults 가 없으면 JSON 에서 빠진다(undefined). */
-export async function createProject(workspaceId: string, name: string, brandDefaults?: BrandDefaults): Promise<Project> {
+export async function createProject(workspaceId: string, name: string): Promise<Project> {
   return apiData<Project>("프로젝트", clientApi.post(
     `/api/client/workspaces/${encodeURIComponent(workspaceId)}/projects`,
-    { name, brandDefaults },
+    { name },
   ));
 }
 

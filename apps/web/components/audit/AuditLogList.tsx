@@ -3,20 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/components/admin/adminShared";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
-
-/** 서버 AuditLogPage.Item. 시스템·탈퇴 사용자가 한 일이면 actorName 키가 없다. */
-export type AuditLogItem = {
-  action: string;
-  actorName?: string | null;
-  eventId?: string | null;
-  targetType?: string | null;
-  targetId?: string | null;
-  /** 행동별 세부(JSON 문자열). */
-  detail?: string | null;
-  createdAt: string;
-};
-
-export type AuditLogPage = { items: AuditLogItem[]; nextCursor?: string | null };
+import type { AuditLogItem, AuditLogPage } from "@/lib/auditLog";
 
 const ACTION_LABEL: Record<string, string> = {
   EVENT_CREATED: "행사를 만들었어요",

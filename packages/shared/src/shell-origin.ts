@@ -77,7 +77,7 @@ const API_OAUTH_PATH_PREFIXES = [
 ] as const;
 
 /** 소셜 로그인이 거쳐 가는 제공자 도메인. 하위 도메인까지 허용한다. */
-export const OAUTH_PROVIDER_DOMAINS = [
+const OAUTH_PROVIDER_DOMAINS = [
   'google.com',
   'kakao.com',
   'naver.com',

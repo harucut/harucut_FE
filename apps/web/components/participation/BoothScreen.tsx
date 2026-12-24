@@ -34,6 +34,7 @@ import {
   startBoothGuest,
   submitConsents,
 } from "@/lib/event/eventApi";
+import { toConsentDecisions } from "@/lib/event/consentDecisions";
 import { RESULT_FAILED_RETAKE_COPY, pageThemeCopy } from "@/lib/event/pageTheme";
 import type { CaptureRun, EventFrameRef, PublicEvent, ResultStatus } from "@/lib/event/types";
 import { Sentences } from "@/components/ui/Sentences";
@@ -321,15 +322,7 @@ export function BoothScreen() {
     setError(null);
     setBusy(true);
     try {
-      const { status } = await submitConsents(
-        guest.token,
-        event.eventId,
-        event.consentItems.map((item) => ({
-          code: item.code,
-          version: item.version,
-          decision: decisions[item.code] ? "AGREED" : "DECLINED",
-        })),
-      );
+      const { status } = await submitConsents(guest.token, event.eventId, toConsentDecisions(event.consentItems, decisions));
       if (status !== "ACTIVE") {
         setError("필수 안내에 동의하면 촬영할 수 있어요.");
         return;

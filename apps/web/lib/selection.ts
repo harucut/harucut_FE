@@ -4,10 +4,8 @@ export const DEFAULT_SELECT_COUNT = 4;
 export type SelectionSlot = number | null;
 
 /** 빈 선택 슬롯 배열 생성 */
-export function createEmptySlots(
-  count: number = DEFAULT_SELECT_COUNT,
-): SelectionSlot[] {
-  return Array(count).fill(null);
+export function createEmptySlots(): SelectionSlot[] {
+  return Array(DEFAULT_SELECT_COUNT).fill(null);
 }
 
 /**

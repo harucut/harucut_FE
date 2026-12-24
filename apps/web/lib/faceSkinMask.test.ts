@@ -1,4 +1,4 @@
-import { detectFaces, drawSkinMask, faceBeautyReady, trackFaces } from "@/lib/faceSkinMask";
+import { detectFaces, drawSkinMask, trackFaces } from "@/lib/faceSkinMask";
 
 /*
   얼굴 피부 보정(2026-12-06). 모델을 받기 전에는 미리보기·셔터 모두 얼굴 보정 없이 — 둘이 같은 상태를 본다.
@@ -6,7 +6,6 @@ import { detectFaces, drawSkinMask, faceBeautyReady, trackFaces } from "@/lib/fa
 jest.mock("@/lib/canvas/personCutout", () => ({ MEDIAPIPE_WASM_BASE: "/wasm" }));
 
 it("모델을 받기 전에는 얼굴을 찾지 않는다 — 미리보기와 셔터가 함께 얼굴 보정 없이", () => {
-  expect(faceBeautyReady()).toBe(false);
   expect(trackFaces(document.createElement("video"))).toBeNull();
   expect(detectFaces(document.createElement("canvas"))).toBeNull();
 });

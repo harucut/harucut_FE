@@ -18,7 +18,7 @@ import {
   resolveComposeFrame,
   SystemFrameMissingError,
 } from "@/lib/fourcutCompose";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 import { ComposeFailedError } from "@/lib/composeApi";
 import { filterColor } from "@/lib/frameFilters";
 

@@ -30,10 +30,4 @@ describe("selection helpers", () => {
     const result = toggleIndexInSlots(full, 4);
     expect(result).toEqual(full);
   });
-
-  // 커스텀 개수로 슬롯을 만들 때도 모두 null 초기화여야 합니다.
-  it("creates empty slots with custom count", () => {
-    const slots = createEmptySlots(2);
-    expect(slots).toEqual([null, null]);
-  });
 });

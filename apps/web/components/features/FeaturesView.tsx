@@ -2,14 +2,16 @@ import Link from "next/link";
 import { PRICING_VISIBLE } from "@/constants/company";
 import { ArrowRight } from "lucide-react";
 import { FramePreview } from "@/components/frame/FramePreview";
+import { MarketingCtaBand } from "@/components/layout/MarketingCtaBand";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { MarketingNav } from "@/components/layout/MarketingNav";
 import { TapeStrip } from "@/components/ui/TapeStrip";
+import { MARKETING_ACCENT } from "@/constants/colors";
 import { DEMO_DECORATED_THEME } from "@/constants/demoTheme";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 
 // STUDIO 마케팅 스테이지는 랜딩과 같은 딥다크 고정.
-const ACCENT = "#C8F135";
+const ACCENT = MARKETING_ACCENT;
 
 // 슬롯 넉 장에 서로 다른 사진이 들어간다(constants/demoPhotos.ts 주석 참고).
 const DEMO_IMAGES = DEMO_PHOTOS;
@@ -275,25 +277,7 @@ export function FeaturesView() {
       ) : null}
 
       {/* CTA — 랜딩과 같은 그린 블록 */}
-      <section className="mx-auto max-w-290 px-7 pb-22.5 pt-14">
-        <div
-          className="flex flex-wrap items-center justify-between gap-5 rounded-3xl px-10 py-9"
-          style={{ background: ACCENT }}
-        >
-          <h2
-            className="text-[30px] font-extrabold tracking-[-1px]"
-            style={{ color: "#141803" }}
-          >
-            오늘 하루, 네 컷으로 남겨볼까요?
-          </h2>
-          <Link
-            href="/login"
-            className="hc-button-neutral inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-7 text-[15px] font-extrabold"
-          >
-            시작하기 <ArrowRight className="h-4.75 w-4.75" />
-          </Link>
-        </div>
-      </section>
+      <MarketingCtaBand title="오늘 하루, 네 컷으로 남겨볼까요?" />
 
       <MarketingFooter tone="dark" />
     </main>
