@@ -235,6 +235,12 @@ export function LandingView() {
             >
               기능 자세히 보기 <ArrowRight className="h-4 w-4" />
             </Link>
+            <Link
+              href="/frame-maker"
+              className="mt-4 flex w-fit items-center gap-1.5 text-[15px] font-bold text-white hover:opacity-80"
+            >
+              네컷 프레임 만들기 <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
 
           {/* 같은 프레임·같은 사진, 프레임 꾸미기만 다르게 — 실제 렌더러로 그린 대비 */}
