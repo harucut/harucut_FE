@@ -269,6 +269,20 @@ describe("LoginPage 로그인 실패 안내", () => {
     expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-describedby");
   });
 
+  it.each<[string, () => unknown]>([
+    ["서버가 모르는 코드로 거절", () => new ApiRequestError({ status: 500, code: "ZZZ-999", apiMessage: "boom" })],
+    ["코드 없는 실패(빈 응답 등)", () => new Error("empty response")],
+  ])("%s 이면 비밀번호 탓으로 말하지 않는다", async (_label, makeError) => {
+    mockLoginWithEmail.mockRejectedValue(makeError());
+
+    submitLogin({ email: LOGIN_EMAIL, password: LONG_PASSWORD });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("로그인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    expect(alert).not.toHaveTextContent("비밀번호");
+    expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("거절된 뒤에는 단추가 다시 눌리고, 들여보내지도 체험 상태를 바꾸지도 않는다", async () => {
     reject("AUTH-001", 401);
     useGuestTrialStore.setState({ accessMode: "guest" });

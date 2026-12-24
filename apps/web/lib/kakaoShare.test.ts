@@ -105,6 +105,11 @@ describe("SDK 받기", () => {
     const { loadKakaoSdk } = await load("js-key");
 
     await expect(loadKakaoSdk()).resolves.toBeNull();
+
+    // 한 번 실패했다고 새로고침 전까지 굳지 않는다 — 다음에 부르면 다시 초기화해 본다.
+    sdk.init.mockImplementation(() => undefined);
+    await expect(loadKakaoSdk()).resolves.toBe(sdk);
+    expect(sdk.init).toHaveBeenCalledTimes(2);
   });
 
   it("받지 못하면 null 이고, 다음에 부르면 다시 받으러 간다", async () => {

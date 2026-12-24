@@ -310,8 +310,8 @@ describe("브라우저에서 주소로 내려받기", () => {
 
     await expect(downloadFromUrl("https://cdn.example/result.jpg?sig=1", "우리 넷.jpg")).resolves.toBeUndefined();
 
-    expect(global.fetch).toHaveBeenCalledWith("https://cdn.example/result.jpg?sig=1", { method: "GET" });
-    expect(clicks).toEqual([{ href: "https://cdn.example/result.jpg?sig=1", download: "우리 넷.jpg", rel: "noopener", attached: true }]);
+    expect(global.fetch).toHaveBeenCalledWith("https://cdn.example/result.jpg?sig=1", { credentials: "omit", referrerPolicy: "no-referrer" });
+    expect(clicks).toEqual([{ href: "https://cdn.example/result.jpg?sig=1", download: "우리 넷.jpg", rel: "noreferrer", attached: true }]);
     expect(document.querySelector("a")).toBeNull();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });

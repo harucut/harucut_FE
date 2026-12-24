@@ -12,6 +12,7 @@ import {
 import { applyFilterPixels, type FourcutFilterId } from "@/lib/frameFilters";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import { buildDownloadFilename, getImageExtension } from "@/lib/fourcutOutput";
+import { clickDownloadLink, fetchSignedPhoto } from "@/lib/share";
 
 export type FrameLayout = {
   totalWidth: number;
@@ -59,16 +60,6 @@ export async function downloadBlob(blob: Blob, filename: string) {
   window.addEventListener("pagehide", () => URL.revokeObjectURL(url), { once: true });
 }
 
-function triggerDownloadLink(url: string, filename: string) {
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-}
-
 export async function downloadFromUrl(url: string, filename: string) {
   // 앱 셸 안이면 주소만 넘긴다 — 네이티브가 직접 내려받아 사진첩에 넣는다.
   // 웹이 fetch 로 받아 base64 로 쪼개 보내는 것보다 훨씬 싸다.
@@ -79,7 +70,8 @@ export async function downloadFromUrl(url: string, filename: string) {
   }
 
   try {
-    const res = await fetch(url, { method: "GET" });
+    // 서명 주소는 그 자체가 받을 권한이다 — 이 화면 주소(Referer)와 쿠키를 저장소에 싣지 않는다.
+    const res = await fetchSignedPhoto(url);
     if (!res.ok) {
       throw new Error(`download failed: ${res.status}`);
     }
@@ -88,7 +80,7 @@ export async function downloadFromUrl(url: string, filename: string) {
     const extension = getImageExtension(blob.type, url);
     await downloadBlob(blob, extension ? buildDownloadFilename(filename, extension) : filename);
   } catch {
-    triggerDownloadLink(url, filename);
+    clickDownloadLink(url, filename);
   }
 }
 

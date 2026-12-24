@@ -185,7 +185,8 @@ function LoginPageContent() {
       // 실패 원인은 하나가 아니다 — 가입되지 않은 계정(AUTH-020), 이메일 미인증(AUTH-004),
       // 네트워크 장애까지 전부 "비밀번호가 틀렸다"로 말하면
       // 사용자는 맞는 비밀번호를 계속 다시 친다. 서버 코드에 맞는 문구를 쓴다.
-      const message = getUserFacingApiErrorMessage(error, "이메일 또는 비밀번호가 올바르지 않아요.");
+      // 코드를 모르는 실패(서버 오류·빈 응답)도 비밀번호 탓으로 말하지 않는다 — 틀린 비밀번호는 AUTH-001 문구가 말한다.
+      const message = getUserFacingApiErrorMessage(error, LOGIN_FAILED_MESSAGE);
       // 칸에서 생긴 오류는 그 칸을 빨갛게 하고 문장도 칸 아래에 둔다. 위쪽 상자는 칸과 상관없는 것(서버 연결 등)만 쓴다.
       switch (getApiErrorDetails(error).code) {
         case "AUTH-001":
@@ -307,6 +308,9 @@ function LoginPageContent() {
     </AuthPageShell>
   );
 }
+
+/** 서버가 이유(코드)를 알려 주지 않은 실패에 쓰는 한 줄. 비밀번호 탓으로 말하지 않는다. */
+const LOGIN_FAILED_MESSAGE = "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
 export default function LoginPage() {
   return (
