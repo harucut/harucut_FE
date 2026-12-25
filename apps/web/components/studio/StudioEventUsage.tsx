@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FEATURE_LABEL } from "@/components/admin/adminShared";
-import { formatMonthDayTime } from "@/components/studio/studioFormat";
+import { formatMonthDayTime } from "@/lib/studio/eventTime";
 import type { EventUsage } from "@/lib/studio/usageApi";
 import { Sentences } from "@/components/ui/Sentences";
 

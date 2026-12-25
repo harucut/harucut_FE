@@ -39,11 +39,8 @@ export function getSafeRedirectPath(candidate: string | null | undefined) {
   return target;
 }
 
-export function resolveRedirectTarget(
-  candidate: string | null | undefined,
-  fallback: string = "/home",
-) {
-  return getSafeRedirectPath(candidate) ?? fallback;
+export function resolveRedirectTarget(candidate: string | null | undefined) {
+  return getSafeRedirectPath(candidate) ?? "/home";
 }
 
 export function buildPathWithRedirect(

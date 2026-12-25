@@ -304,3 +304,134 @@ describe("탈퇴요청 계정", () => {
     expect(window.alert).not.toHaveBeenCalled();
   });
 });
+
+/*
+  세션을 지우는 요청(DELETE /api/client/logout)이 실패해도 그 뒤의 일은 그대로 한다.
+  지우기가 안 됐다고 화면이 「확인하는 중」에 멈추면 사용자는 갈 곳이 없다.
+*/
+describe("세션 지우기가 실패해도 멈추지 않는다", () => {
+  beforeEach(() => {
+    mockDelete.mockRejectedValue(new Error("network"));
+  });
+
+  it("탈퇴 계정 — 이유와 문의처를 그대로 보여 준다", async () => {
+    window.sessionStorage.setItem("social-login-provider", "kakao");
+    mockGet.mockResolvedValue(statusOf("DELETED"));
+
+    render(<OAuthCallbackPage />);
+
+    expect(
+      await screen.findByText(sentenceText("이용이 제한된 계정이에요. 고객센터로 문의해 주세요.")),
+    ).toBeInTheDocument();
+    expect(mockDelete).toHaveBeenCalledWith("/api/client/logout");
+    expect(screen.getByRole("link", { name: "로그인으로 돌아가기" })).toHaveAttribute("href", "/login");
+    expect(window.sessionStorage.getItem("social-login-provider")).toBeNull();
+  });
+
+  it("자격증명 거부(401) — 그대로 로그인 화면으로 돌려보낸다", async () => {
+    window.sessionStorage.setItem("social-login-provider", "kakao");
+    mockConsumeSocialLoginRedirect.mockReturnValueOnce("/history");
+    mockGet.mockRejectedValue(new ApiRequestError({ status: 401, code: "AUTH-010" }));
+
+    render(<OAuthCallbackPage />);
+
+    await waitFor(() =>
+      expect(mockReplaceLocation).toHaveBeenCalledWith("/login?socialError=1&redirectTo=%2Fhistory"),
+    );
+    expect(mockDelete).toHaveBeenCalledWith("/api/client/logout");
+    expect(window.sessionStorage.getItem("social-login-provider")).toBeNull();
+  });
+
+  it("탈퇴요청 계정이 「로그아웃」을 고름 — 창을 닫고 제공자 기록을 지운다", async () => {
+    window.sessionStorage.setItem("social-login-provider", "kakao");
+    mockGet.mockResolvedValue(statusOf("DELETED_REQUESTED"));
+
+    render(<OAuthCallbackPage />);
+    await screen.findByRole("dialog", { name: "탈퇴를 취소할까요?" });
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+
+    await waitFor(() => expect(window.sessionStorage.getItem("social-login-provider")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mockReactivateAccount).not.toHaveBeenCalled();
+  });
+
+  it("복구 실패 — 이 화면에서 이유를 말하고 로그인으로 돌아갈 길을 준다", async () => {
+    mockGet.mockResolvedValue(statusOf("DELETED_REQUESTED"));
+    mockReactivateAccount.mockRejectedValue(new Error("network"));
+
+    render(<OAuthCallbackPage />);
+    await screen.findByRole("dialog", { name: "탈퇴를 취소할까요?" });
+    fireEvent.click(screen.getByRole("button", { name: "탈퇴 취소하기" }));
+
+    expect(
+      await screen.findByText(sentenceText("탈퇴 취소에 실패했어요. 잠시 후 다시 시도해 주세요.")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "로그인하지 못했어요" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인으로 돌아가기" })).toHaveAttribute("href", "/login");
+    // 문의처는 막힌 계정에만 붙는다.
+    expect(screen.queryByRole("link", { name: COMPANY.email })).toBeNull();
+  });
+});
+
+describe("탈퇴요청 계정 — 복구 뒤 왕복은 한 번만", () => {
+  // 두 번째 콜백에서도 탈퇴요청이면 같은 분기가 또 인가로 넘겨 브라우저가 무한히 왕복한다.
+  it("이미 한 번 다시 태웠는데도 탈퇴요청이면 인가로 넘기지 않고 다시 로그인해 달라고 한다", async () => {
+    window.sessionStorage.setItem("social-login-provider", "kakao");
+    window.sessionStorage.setItem("social-login-reactivated", "1");
+    mockGet.mockResolvedValue(statusOf("DELETED_REQUESTED"));
+    mockReactivateAccount.mockResolvedValue(undefined);
+
+    render(<OAuthCallbackPage />);
+    await screen.findByRole("dialog", { name: "탈퇴를 취소할까요?" });
+    fireEvent.click(screen.getByRole("button", { name: "탈퇴 취소하기" }));
+
+    expect(
+      await screen.findByText(sentenceText("탈퇴를 취소했어요. 다시 로그인해 주세요.")),
+    ).toBeInTheDocument();
+    expect(mockStartSocialLogin).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledWith("/api/client/logout");
+    // 표시도 같이 지운다 — 다음 로그인이 「이미 한 번 태웠다」로 시작하지 않게.
+    expect(window.sessionStorage.getItem("social-login-reactivated")).toBeNull();
+  });
+
+  it("처음 복구할 때는 표시를 남기고, 돌아갈 곳이 없으면 기본 화면을 들려 보낸다", async () => {
+    window.sessionStorage.setItem("social-login-provider", "google");
+    mockGet.mockResolvedValue(statusOf("DELETED_REQUESTED"));
+    mockReactivateAccount.mockResolvedValue(undefined);
+
+    render(<OAuthCallbackPage />);
+    await screen.findByRole("dialog", { name: "탈퇴를 취소할까요?" });
+    fireEvent.click(screen.getByRole("button", { name: "탈퇴 취소하기" }));
+
+    await waitFor(() => expect(mockStartSocialLogin).toHaveBeenCalledWith("google", "/home"));
+    expect(window.sessionStorage.getItem("social-login-reactivated")).toBe("1");
+    expect(screen.getByText(sentenceText("탈퇴를 취소했어요. 로그인을 마무리하는 중이에요."))).toBeInTheDocument();
+  });
+});
+
+describe("상태를 묻는 사이 화면을 떠난 경우", () => {
+  it("뒤늦게 온 탈퇴 계정 답으로 세션을 지우지 않는다", async () => {
+    let answer!: (value: unknown) => void;
+    mockGet.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+    const { unmount } = render(<OAuthCallbackPage />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => answer(statusOf("DELETED")));
+
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("뒤늦게 온 자격증명 거부로 세션을 지우거나 로그인으로 보내지 않는다", async () => {
+    let fail!: (reason: unknown) => void;
+    mockGet.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+
+    const { unmount } = render(<OAuthCallbackPage />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => fail(new ApiRequestError({ status: 401, code: "AUTH-010" })));
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockReplaceLocation).not.toHaveBeenCalled();
+  });
+});

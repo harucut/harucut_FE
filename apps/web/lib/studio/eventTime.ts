@@ -43,3 +43,11 @@ export function toLocalInputValue(serverValue: string | null | undefined): strin
   }).format(date);
   return text.replace(" ", "T");
 }
+
+/** 「11월 23일 오후 3:00」 — 브라우저 시간대. 날짜로 읽히지 않으면 null. */
+export function formatMonthDayTime(value: string): string | null {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+}

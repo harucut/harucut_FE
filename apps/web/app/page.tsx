@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { LandingView } from "@/components/landing/LandingView";
-import { COMPANY } from "@/constants/company";
+import { COMPANY, SITE_ORIGIN } from "@/constants/company";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -13,21 +13,21 @@ const siteJsonLd = {
   "@graph": [
     {
       "@type": "WebSite",
-      "@id": "https://www.harucut.com/#website",
+      "@id": `${SITE_ORIGIN}/#website`,
       name: "하루컷",
       alternateName: ["harucut", "harucut 하루컷", "harucut.com"],
-      url: "https://www.harucut.com/",
+      url: `${SITE_ORIGIN}/`,
       inLanguage: "ko",
-      publisher: { "@id": "https://www.harucut.com/#organization" },
+      publisher: { "@id": `${SITE_ORIGIN}/#organization` },
     },
     {
       "@type": "Organization",
-      "@id": "https://www.harucut.com/#organization",
+      "@id": `${SITE_ORIGIN}/#organization`,
       name: "하루컷",
       alternateName: ["harucut", "harucut 하루컷", "harucut.com"],
       legalName: COMPANY.name,
-      url: "https://www.harucut.com/",
-      logo: "https://www.harucut.com/icon-512.png",
+      url: `${SITE_ORIGIN}/`,
+      logo: `${SITE_ORIGIN}/icon-512.png`,
     },
   ],
 };

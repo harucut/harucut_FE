@@ -11,6 +11,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import MyPage from "@/app/mypage/page";
 import type { UserInfo } from "@/lib/api-types";
 import { listMyMedia } from "@/lib/userMediaApi";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 const mockGetMyUserInfo = jest.fn();
 
@@ -227,6 +228,17 @@ describe("약관 및 정책", () => {
     await renderWithPlanTier("BASIC");
 
     expect(document.getElementById("mypage-section-notif")).toBeNull();
+  });
+
+  it("알림 칸은 앱 셸 안에서는 있다", async () => {
+    enterShell();
+    try {
+      await renderWithPlanTier("BASIC");
+
+      expect(document.getElementById("mypage-section-notif")).not.toBeNull();
+    } finally {
+      leaveShell();
+    }
   });
 
   it("이용이 제한된 계정도 약관과 개인정보처리방침을 연다", async () => {

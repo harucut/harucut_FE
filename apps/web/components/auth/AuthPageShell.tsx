@@ -51,7 +51,7 @@ export function AuthPageShell({ title, description, children, footer, backHref =
               frameId="classic-4"
               images={DEMO_PHOTOS}
               borderColor="#0B0B0C"
-              className="h-full! w-auto!"
+              fit="height"
             />
           </div>
           <div
@@ -66,7 +66,7 @@ export function AuthPageShell({ title, description, children, footer, backHref =
               frameId="grid-4"
               images={DEMO_COUPLE_PHOTOS}
               borderColor="#0B0B0C"
-              className="h-full! w-auto!"
+              fit="height"
             />
           </div>
         </div>

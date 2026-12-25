@@ -322,7 +322,7 @@ DELETE /api/auth/user/files   { "keys": ["<합성에 쓰려던 원본 key>", ...
 
 ⚠️ 물어볼 때 **「결제가 닫혀 있어서(`PAYMENTS_ENABLED=false`) 일부러 열어 둔 것 아니냐」고
 말하지 말 것.** `PAYMENTS_ENABLED` 는 백엔드 설정이 아니라 우리 쪽 상수다
-(`packages/shared/src/company.ts:44`). 컨테이너 환경변수에는 그런 이름이 없다.
+(`packages/shared/src/company.ts:50`). 컨테이너 환경변수에는 그런 이름이 없다.
 
 **(b) 보관 *기간*을 알 방법이 없다.**
 `SubscriptionUsageResponse` 는 필드가 다섯인데 전부 프레임 **개수**다

@@ -124,7 +124,7 @@ E2E 를 돌릴 때는 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 가 켜져 있으면 인증 
 
 네 줄 전부 `pnpm check:contract` 한 번이면 다시 나오는 값이다 — 숫자가 의심되면 여기를
 읽지 말고 돌린다. **표의 숫자는 2026-09-02 의 값이다** — 그 뒤 행사·Studio·CMS 가 들어와
-`apps/web/app/api/**/route.ts` 만 134개다(2026-12-21). 다만 **엔드포인트 개수를 여기 적어 두면 그 자체가 낡는다** —
+`apps/web/app/api/**/route.ts` 만 131개다(2026-12-25, `git ls-files`). 다만 **엔드포인트 개수를 여기 적어 두면 그 자체가 낡는다** —
 `--show-required` 출력이 목록이다(8-28 에 15개였던 것이 9-01 에 16개가 됐다). 다섯 건이
 무엇이었고 어떻게 고쳤는지는
 [backend-contract.md 「이번에 고친 어긋남」](backend-contract.md) 5~9 번에 있다.

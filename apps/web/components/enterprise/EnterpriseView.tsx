@@ -122,7 +122,7 @@ export function EnterpriseView() {
                   theme={DEMO_WEDDING_THEME}
                   borderColor="#fafaf7"
                   imageLoading="eager"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
             </div>

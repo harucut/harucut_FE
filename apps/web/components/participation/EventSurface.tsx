@@ -98,10 +98,10 @@ export function useEventCopy(key: PageThemeCopyKey, fallback: string) {
  * 행사 문의처. 주최자가 적었을 때만 나온다. 사진을 못 받은 사람이 「담당자」가 누군지 몰라 막히지 않게
  * 실패·기간 지남·촬영 시간 아님 화면에 둔다. 일반 텍스트다.
  */
-export function EventContact({ className }: { className?: string }) {
+export function EventContact() {
   const contact = useEventCopy("contact", "").trim();
   if (!contact) return null;
-  return <p className={["break-keep text-[13px] leading-relaxed text-(--ev-muted)", className].filter(Boolean).join(" ")}>문의: {contact}</p>;
+  return <p className="break-keep text-[13px] leading-relaxed text-(--ev-muted)">문의: {contact}</p>;
 }
 
 /** 주최자 로고. 없으면 아무것도 그리지 않는다. 서명 URL 이라 Referer 를 보내지 않는다. */
@@ -163,21 +163,9 @@ export function EventButton({
 }
 
 /** 다른 화면으로 가는 주 동작. 모양은 EventButton 과 같다. */
-export function EventLinkButton({
-  href,
-  tone = "primary",
-  size = "lg",
-  className,
-  children,
-}: {
-  href: string;
-  tone?: keyof typeof BUTTON_TONE;
-  size?: keyof typeof BUTTON_SIZE;
-  className?: string;
-  children: ReactNode;
-}) {
+export function EventLinkButton({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className={useEventButtonClass(tone, size, className)}>
+    <Link href={href} className={useEventButtonClass("primary", "lg")}>
       {children}
     </Link>
   );
@@ -187,16 +175,9 @@ export function EventLinkButton({
  * 화면 아래에 붙는 주 동작 자리. 사람은 휴대폰을 한 손으로 들고 엄지로 누른다 — 위쪽 버튼은 닿지 않고,
  * 내용이 길어 스크롤해도 버튼을 잃지 않는다. 내용이 밑으로 들어갈 때는 바탕색으로 흐려진다.
  */
-export function EventActionBar({ className, children }: { className?: string; children: ReactNode }) {
+export function EventActionBar({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={[
-        "sticky bottom-0 z-10 mt-auto flex w-full flex-col gap-2.5 bg-linear-to-t from-(--ev-bg) from-85% to-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-8",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
-    >
+    <div className="sticky bottom-0 z-10 mt-auto flex w-full flex-col gap-2.5 bg-linear-to-t from-(--ev-bg) from-85% to-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
       {children}
     </div>
   );

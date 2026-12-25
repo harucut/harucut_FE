@@ -15,7 +15,7 @@ import { MEDIAPIPE_WASM_BASE } from "@/lib/canvas/personCutout";
   CPU 추론으로 얼굴 둘에 한 번 약 22ms(M4 데스크톱 기준). 폰 속도는 아직 재지 않았다.
 
   모델은 처음 촬영 화면에서 받는다(wasm 은 누끼와 같은 것, 모델 3.76MB). 받기 전이나 못 받으면 얼굴 보정 없이 찍는다 —
-  미리보기와 셔터가 같은 상태를 본다(faceBeautyReady).
+  미리보기와 셔터가 같은 상태를 본다.
 
   미리보기는 영상 모드(앞 프레임을 따라감)로, 셔터는 찍은 한 장을 그대로 본다(이미지 모드). 찍은 사진은 잘리고
   거울상이라 영상의 추적을 이어 쓰면 엉뚱한 곳을 본다 — 그래서 모델을 둘 만든다(모델 파일은 한 번만 받는다).
@@ -65,11 +65,6 @@ export function preloadFaceBeauty(): Promise<boolean> {
     return ready;
   })().catch(() => null);
   return loading.then(Boolean);
-}
-
-/** 얼굴 보정을 지금 쓸 수 있는가. 미리보기와 셔터가 같은 답을 본다. */
-export function faceBeautyReady() {
-  return ready !== null;
 }
 
 /** 미리보기 영상에서 얼굴을 찾는다(앞 프레임을 따라간다). 준비 전이면 null. */

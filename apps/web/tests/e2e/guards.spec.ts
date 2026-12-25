@@ -107,12 +107,21 @@ const guestBlockedRoutes = ["/history", "/theme"];
 for (const route of guestBlockedRoutes) {
   test(`redirects guests away from ${route}`, async ({ page }) => {
     await enableGuestContext(page);
-    await page.goto(route);
+    const response = await page.goto(route);
 
+    /*
+      프록시가 보낸 곳은 마지막 응답의 주소로 본다. `guestNotice` 는 화면이 뜨면 GuestTrialBridge 가 읽고
+      주소에서 걷어내므로, `page.url()` 을 기다리며 보면 이미 지워진 뒤일 수 있다(경로를 먼저 기다리는 사이에
+      지워져 6번에 1번꼴로 실패했다). 응답의 주소는 바뀌지 않는다.
+    */
+    const redirected = new URL(response!.url());
+    expect(redirected.pathname).toBe("/create");
+    expect(redirected.searchParams.get("guestNotice")).toBe("restricted");
+
+    // 쿼리가 실제로 읽혔다 — 안내가 뜨고, 주소는 /create 에 남고, 쓰고 난 쿼리는 걷힌다.
+    await expect(page.getByText("지금은 체험 기능만 이용할 수 있어요")).toBeVisible();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/create");
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get("guestNotice"))
-      .toBe("restricted");
+    await expect.poll(() => new URL(page.url()).searchParams.get("guestNotice")).toBeNull();
   });
 }
 

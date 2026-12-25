@@ -110,3 +110,46 @@ describe("칸 표시(markSlots)", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+/*
+  크기 맞춤. 기본은 프레임 종류가 정한 쪽(가로 4컷만 너비, 나머지는 높이)을 채운다.
+  `fit="height"` 는 종류와 상관없이 부모의 높이를 채우고 너비는 비율이 정한다 — 무대에 여러 종류를 같은 키로 세울 때 쓴다.
+  예전에는 호출부가 `h-full!`·`w-auto!` 를 className 으로 넘겨 기본값을 덮어썼다.
+*/
+describe("FramePreview 크기 맞춤", () => {
+  const BASE = "relative rounded-lg border bg-zinc-900/80 p-2";
+  const classesOf = (el: Element | null) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+
+  it.each([
+    ["classic-4", "h-full"],
+    ["grid-4", "h-full"],
+    ["polaroid-4", "h-full"],
+    ["wide-4", "w-full"],
+  ] as const)("기본: %s 는 %s", (frameId, full) => {
+    const { container } = render(<FramePreview frameId={frameId} />);
+
+    expect(classesOf(container.firstElementChild)).toEqual([...BASE.split(" "), full]);
+  });
+
+  it.each(["classic-4", "grid-4", "polaroid-4", "wide-4"] as const)('fit="height": %s 도 높이를 채우고 너비는 비율이 정한다', (frameId) => {
+    const { container } = render(<FramePreview frameId={frameId} fit="height" />);
+
+    const classes = classesOf(container.firstElementChild);
+    expect(classes).toEqual([...BASE.split(" "), "h-full", "w-auto"]);
+    // 너비를 채우는 클래스가 같이 남으면 스타일시트 순서에 따라 어느 쪽이 이길지 달라진다.
+    expect(classes).not.toContain("w-full");
+  });
+
+  it("호출부가 준 다른 클래스는 맞춤 뒤에 그대로 붙는다", () => {
+    const { container } = render(<FramePreview frameId="grid-4" fit="height" className="border-0! shadow-xl" />);
+
+    expect(classesOf(container.firstElementChild)).toEqual([...BASE.split(" "), "h-full", "w-auto", "border-0!", "shadow-xl"]);
+  });
+
+  it("자유 칸 프레임은 맞춤과 상관없이 경계에서 자른다", () => {
+    const cells = [0, 1, 2, 3].map((shotIndex) => ({ x: 10, y: 10 + shotIndex * 100, width: 80, height: 80, rotation: 0, shotIndex, shape: { type: "RECT" as const, cornerRadius: 0 } }));
+    const { container } = render(<FramePreview frameId="grid-4" fit="height" theme={{ frameId: "grid-4", components: [], cells } as never} />);
+
+    expect(classesOf(container.firstElementChild)).toEqual([...BASE.split(" "), "overflow-hidden", "h-full", "w-auto"]);
+  });
+});

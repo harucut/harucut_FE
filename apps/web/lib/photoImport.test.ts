@@ -13,7 +13,7 @@
  * 아래 단언은 **두 변을 다** 재고, 같이 지키는 것이 메모리 쪽 상한(한 장의 화소 수)이다.
  */
 import { MAX_CANVAS_EDGE } from "@/lib/canvas/canvasBudget";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { importPhotoFiles } from "@/lib/photoImport";
 
@@ -355,5 +355,42 @@ describe("importPhotoFiles 개수 상한", () => {
     expect(result.dataUrls).toHaveLength(5);
     expect(result.overLimitCount).toBe(0);
     expect(result.notice).toBeNull();
+  });
+});
+
+// 3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+describe("importPhotoFiles — 줄일 캔버스를 못 얻을 때", () => {
+  it("그 장은 읽지 못한 것으로 세고, 상한 자리를 먹지 않는다", async () => {
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, "getContext");
+    // 첫 장만 캔버스를 못 얻는다(메모리가 모자란 기기에서 큰 사진 한 장).
+    getContext.mockReturnValueOnce(null);
+
+    const result = await importPhotoFiles(
+      [photoFile("huge.jpg", 4000, 3000), photoFile("ok-1.jpg", 1200, 900), photoFile("ok-2.jpg", 1200, 900)],
+      { limit: 2 },
+    );
+
+    expect(result.dataUrls).toHaveLength(2);
+    expect(result.notice).toBe("1장은 읽지 못해 제외했어요.");
+    expect(result.overLimitCount).toBe(0);
+    expect(baked).toHaveLength(2);
+  });
+
+  it("형식으로 거른 것과 읽지 못한 것을 한 문구에 차례로 적는다", async () => {
+    const result = await importPhotoFiles([nonImageFile("clip.mp4"), undecodableFile("broken.heic"), photoFile("ok.jpg", 1200, 900)]);
+
+    expect(result.dataUrls).toHaveLength(1);
+    expect(result.notice).toMatch(/^1장은 지원하지 않는 형식이라 제외했어요\. .+ 1장은 읽지 못해 제외했어요\.$/);
+  });
+
+  it.each([[0], [-3]])("상한이 %d 이면 한 장도 열어 보지 않는다", async (limit) => {
+    const result = await importPhotoFiles([photoFile("a.jpg", 1200, 900), photoFile("b.jpg", 1200, 900)], { limit });
+
+    expect(result).toEqual({ dataUrls: [], notice: null, overLimitCount: 2 });
+    expect(baked).toHaveLength(0);
+  });
+
+  it("고른 파일이 없으면 빈 결과다", async () => {
+    await expect(importPhotoFiles([])).resolves.toEqual({ dataUrls: [], notice: null, overLimitCount: 0 });
   });
 });

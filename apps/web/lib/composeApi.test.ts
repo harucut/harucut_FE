@@ -252,6 +252,75 @@ describe("waitForCompose", () => {
   });
 });
 
+/*
+  2026-12-25 실행 흔적에서 한 번도 지나가지 않은 두 갈래.
+*/
+describe("waitForCompose — 시작 전 취소와 늦게 온 PENDING", () => {
+  it("이미 떠난 화면이면 조회를 한 번도 내지 않고 취소로 끝낸다", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const error = await waitForCompose(1, { intervalMs: 0, signal: controller.signal }).then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+
+    expect((error as Error).name).toBe("AbortError");
+    expect(error).not.toBeInstanceOf(ComposeTimeoutError);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it("조회 사이에 떠나면 다음 바퀴를 돌지 않는다", async () => {
+    const controller = new AbortController();
+    mockGet.mockImplementation(async () => {
+      controller.abort();
+      return envelope({ jobId: 1, status: "PENDING" });
+    });
+
+    const error = await waitForCompose(1, { intervalMs: 0, signal: controller.signal }).then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+
+    expect((error as Error).name).toBe("AbortError");
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("PENDING 응답이 총 상한을 넘겨 도착하면 간격을 더 기다리지 않고 바로 끊는다", async () => {
+    jest.useFakeTimers();
+    // 응답을 받는 사이 시계가 상한을 넘겼다(탭이 잠들었다 깬 경우). 요청 상한 타이머는 그동안 돌지 못했다.
+    mockGet.mockImplementation(async () => {
+      jest.setSystemTime(Date.now() + 6_000);
+      return envelope({ jobId: 1, status: "PENDING" });
+    });
+
+    const seen = watch(waitForCompose(1, { intervalMs: 60_000, timeoutMs: 5_000 }));
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(seen.error).toBeInstanceOf(ComposeTimeoutError);
+    expect((seen.error as Error).message).toBe("합성이 예상보다 오래 걸리고 있어요.");
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("늦게 왔어도 DONE 이면 결과를 돌려준다 — 끝난 합성을 시간 초과로 버리지 않는다", async () => {
+    jest.useFakeTimers();
+    mockGet.mockImplementation(async () => {
+      jest.setSystemTime(Date.now() + 6_000);
+      return envelope({ jobId: 1, status: "DONE", mediaId: 9 });
+    });
+
+    await expect(waitForCompose(1, { intervalMs: 0, timeoutMs: 5_000 })).resolves.toEqual({ jobId: 1, status: "DONE", mediaId: 9 });
+  });
+
+  it("조회가 상한·취소가 아닌 오류로 끝나면 그 오류를 그대로 던진다 — 다음 바퀴로 넘기지 않는다", async () => {
+    const failure = Object.assign(new Error("Request failed"), { status: 500 });
+    mockGet.mockRejectedValue(failure);
+
+    await expect(waitForCompose(1, { intervalMs: 0 })).rejects.toBe(failure);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("newIdempotencyKey", () => {
   it("서버 제약인 64자를 넘지 않는다", () => {
     expect(newIdempotencyKey().length).toBeLessThanOrEqual(64);

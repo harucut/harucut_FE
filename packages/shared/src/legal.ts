@@ -11,7 +11,7 @@
 
 import { COMPANY } from './company';
 
-export type LegalSection = {
+type LegalSection = {
   heading: string;
   paragraphs?: string[];
   bullets?: string[];

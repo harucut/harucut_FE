@@ -98,13 +98,6 @@ jest.mock("@/hooks/useRemoteFrameTheme", () => ({
   useRemoteFrameTheme: () => mockThemeData,
 }));
 
-jest.mock("@/lib/themeBackground", () => ({
-  resolveFrameBackgroundColor: (_theme: unknown, borderColor: string) =>
-    borderColor,
-  // 화면은 안 쓰지만 진짜 세션 스토어가 초깃값으로 읽는다.
-  DEFAULT_FRAME_BACKGROUND_COLOR: "#111827",
-}));
-
 jest.mock("@/lib/canvas/composeFrame", () => ({
   composeFrameImage: (...args: unknown[]) => mockComposeFramePng(...args),
   downloadBlob: jest.fn(),

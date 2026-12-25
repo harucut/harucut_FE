@@ -29,7 +29,7 @@ export type ActiveTerms = {
   content: string;
 };
 
-export type TermsConsentStatus = "AGREED" | "NEEDS_RECONSENT" | "NOT_AGREED";
+type TermsConsentStatus = "AGREED" | "NEEDS_RECONSENT" | "NOT_AGREED";
 
 export type MyTermsConsent = {
   code: string;

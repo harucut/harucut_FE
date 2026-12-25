@@ -217,6 +217,85 @@ describe("LoginPage 막힌 계정", () => {
   );
 });
 
+/**
+ * 서버가 로그인을 거절했을 때 어느 자리에 무엇을 말하는가.
+ * 칸에서 생긴 오류는 그 칸 아래에, 칸과 상관없는 것만 폼 위 상자에 둔다.
+ */
+describe("LoginPage 로그인 실패 안내", () => {
+  const { ApiRequestError } = jest.requireActual<typeof import("@/lib/clientApi")>("@/lib/clientApi");
+  const reject = (code: string, status: number) =>
+    mockLoginWithEmail.mockRejectedValue(new ApiRequestError({ status, code, apiMessage: "server says no" }));
+
+  it("비밀번호가 틀리면(AUTH-001) 비밀번호 칸 아래에 말하고 두 칸을 함께 빨갛게 한다", async () => {
+    reject("AUTH-001", 401);
+
+    submitLogin({ email: LOGIN_EMAIL, password: LONG_PASSWORD });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("이메일 또는 비밀번호가 올바르지 않아요.");
+    expect(screen.getByLabelText("비밀번호")).toHaveAttribute("aria-describedby", alert.id);
+    expect(screen.getByLabelText("비밀번호")).toHaveAttribute("aria-invalid", "true");
+    // 어느 쪽이 틀렸는지 서버가 말하지 않는다 — 이메일 칸도 빨갛게 하되 문장은 한 번만.
+    expect(screen.getByLabelText("이메일")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it.each([
+    ["AUTH-004", 403, "이메일 인증을 먼저 완료해 주세요."],
+    ["AUTH-020", 404, "가입되지 않은 계정이에요."],
+  ])("%s 는 이메일 칸 아래에 말하고 비밀번호 칸은 그대로 둔다", async (code, status, message) => {
+    reject(code, status);
+
+    submitLogin({ email: LOGIN_EMAIL, password: LONG_PASSWORD });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(screen.getByLabelText("이메일")).toHaveAttribute("aria-describedby", alert.id);
+    expect(screen.getByLabelText("이메일")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("칸과 상관없는 실패(서버 오류)는 폼 위 상자에 말하고 어느 칸도 빨갛게 하지 않는다", async () => {
+    reject("GEN-091", 500);
+
+    submitLogin({ email: LOGIN_EMAIL, password: LONG_PASSWORD });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요.");
+    expect(screen.getByLabelText("이메일")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("이메일")).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-describedby");
+  });
+
+  it.each<[string, () => unknown]>([
+    ["서버가 모르는 코드로 거절", () => new ApiRequestError({ status: 500, code: "ZZZ-999", apiMessage: "boom" })],
+    ["코드 없는 실패(빈 응답 등)", () => new Error("empty response")],
+  ])("%s 이면 비밀번호 탓으로 말하지 않는다", async (_label, makeError) => {
+    mockLoginWithEmail.mockRejectedValue(makeError());
+
+    submitLogin({ email: LOGIN_EMAIL, password: LONG_PASSWORD });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("로그인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    expect(alert).not.toHaveTextContent("비밀번호");
+    expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("거절된 뒤에는 단추가 다시 눌리고, 들여보내지도 체험 상태를 바꾸지도 않는다", async () => {
+    reject("AUTH-001", 401);
+    useGuestTrialStore.setState({ accessMode: "guest" });
+
+    submitLogin({ email: LOGIN_EMAIL, password: LONG_PASSWORD });
+
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "로그인" })).toBeEnabled();
+    expect(useGuestTrialStore.getState().accessMode).toBe("guest");
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+});
+
 /** 소셜 콜백이 `?error=` 로 끝나면 이 화면으로 돌려보낸다. alert 는 닫으면 사라져 폼 위에 남긴다. */
 describe("LoginPage 소셜 로그인 실패 안내", () => {
   it("socialError=1 로 오면 실패 이유를 폼 위에 띄운다", () => {

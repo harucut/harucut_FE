@@ -47,7 +47,7 @@ export const CLIENT_NETWORK_UNREACHABLE_CODE = 'CLIENT-004';
   대조에서 조용히 빠진다 — 검사기가 못 보는 항목이 표에 남는 쪽이 더 나쁘다.
 */
 
-export const API_ERROR_MESSAGES: Record<string, string> = {
+const API_ERROR_MESSAGES: Record<string, string> = {
   // ── 클라이언트 자체 코드 ──
   [CLIENT_REISSUE_UNAVAILABLE_CODE]:
     '일시적인 문제로 로그인 상태를 갱신하지 못했어요. 잠시 후 다시 시도해 주세요.',

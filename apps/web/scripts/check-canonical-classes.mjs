@@ -23,22 +23,8 @@ const require = createRequire(import.meta.url);
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = resolve(WEB, "../..");
 
-/** postcss 는 pnpm 에서 apps/web 에 hoist 되지 않을 수 있다. 몇 군데를 순서대로 시도한다. */
-function loadPostcss() {
-  const tries = [
-    () => require("postcss"),
-    () => createRequire(require.resolve("@tailwindcss/postcss/package.json"))("postcss"),
-    () => createRequire(require.resolve("next/package.json"))("postcss"),
-  ];
-  for (const t of tries) {
-    try {
-      return t();
-    } catch {}
-  }
-  throw new Error("postcss 를 찾지 못했다 — pnpm install 을 확인할 것.");
-}
-
-const postcss = loadPostcss();
+// postcss 는 apps/web 의 devDependency 다(예전에는 next 것을 빌려 썼다).
+const postcss = require("postcss");
 const tailwind = require("@tailwindcss/postcss");
 
 // ── 1. 저장소에서 임의값·임의속성 클래스를 모은다 ────────────────────────

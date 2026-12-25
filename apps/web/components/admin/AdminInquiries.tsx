@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { adminErrorMessage, formatDateTime } from "@/components/admin/adminShared";
+import { AdminListBody, adminErrorMessage, formatDateTime } from "@/components/admin/adminShared";
 import { useLoad } from "@/components/studio/studioShared";
 import { listInquiries, updateInquiry, type Inquiry, type InquiryStatus } from "@/lib/admin/cmsApi";
 import { Sentences } from "@/components/ui/Sentences";
@@ -47,104 +47,98 @@ export function AdminInquiries({ onStartContract }: { onStartContract: (inquiry:
     }
   };
 
-  if (error) {
-    return (
-      <p role="alert" className="text-[14px] text-(--hc-danger)">
-        <Sentences text={error} />
-      </p>
-    );
-  }
-  if (!items) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
-  if (items.length === 0) return <p className="text-[14px] text-(--hc-muted)">아직 문의가 없어요.</p>;
-
   return (
-    <div className="flex flex-col gap-3">
-      {notice ? (
-        <p role="alert" className="text-[13px] text-(--hc-danger)">
-          <Sentences text={notice} />
-        </p>
-      ) : null}
-      <ul className="flex flex-col gap-3">
-        {items.map((inquiry) => {
-          const note = notes[inquiry.inquiryId] ?? inquiry.assigneeNote ?? "";
-          return (
-            <li key={inquiry.inquiryId} className="hc-surface-card flex flex-col gap-3 rounded-2xl p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-[16px] font-bold">
-                  {inquiry.contactName}
-                  <span className="ml-2 text-[13px] font-normal text-(--hc-muted)">
-                    {inquiry.organizerType === "BUSINESS" ? "기업·단체" : "개인 행사"}
-                  </span>
-                </p>
-                <span className="text-[12px] text-(--hc-muted)">{formatDateTime(inquiry.createdAt)}</span>
-              </div>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
-                <dt className="text-(--hc-muted)">연락처</dt>
-                <dd className="break-all">
-                  {inquiry.email}
-                  {inquiry.phone ? ` · ${inquiry.phone}` : ""}
-                </dd>
-                <dt className="text-(--hc-muted)">참가 방식</dt>
-                <dd>
-                  {inquiry.channels
-                    .split(",")
-                    .map((c) => CHANNEL_LABEL[c.trim()] ?? c.trim())
-                    .join(" · ")}
-                </dd>
-                <dt className="text-(--hc-muted)">일정·인원</dt>
-                <dd>
-                  {inquiry.expectedDate ?? "-"} · {inquiry.expectedCount != null ? `${inquiry.expectedCount}명` : "-"}
-                </dd>
-              </dl>
-              <p className="whitespace-pre-wrap rounded-xl bg-(--hc-surface-well) p-3 text-[13px]">{inquiry.message}</p>
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-[13px]">
-                  상태
-                  <select
-                    value={inquiry.status}
-                    disabled={busy !== null}
-                    onChange={(e) => void save(inquiry, { status: e.target.value as InquiryStatus })}
-                    className="hc-input h-11 rounded-xl border px-2 text-[14px]"
-                  >
-                    {(Object.keys(STATUS_LABEL) as InquiryStatus[]).map((s) => (
-                      <option key={s} value={s}>
-                        {STATUS_LABEL[s]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => onStartContract(inquiry)}
-                  className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold"
-                >
-                  계약 만들기
-                </button>
-              </div>
-              <label className="flex flex-col gap-1 text-[13px]">
-                담당 메모
-                <textarea
-                  rows={2}
-                  maxLength={1000}
-                  value={note}
-                  onChange={(e) => setNotes((prev) => ({ ...prev, [inquiry.inquiryId]: e.target.value }))}
-                  className="hc-input rounded-xl border px-3 py-2 text-[14px]"
-                />
-              </label>
-              {notes[inquiry.inquiryId] !== undefined ? (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void save(inquiry, { assigneeNote: note })}
-                  className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
-                >
-                  {busy === inquiry.inquiryId ? "저장하는 중…" : "메모 저장"}
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <AdminListBody error={error} items={items} emptyText="아직 문의가 없어요.">
+      {(items) => (
+        <div className="flex flex-col gap-3">
+          {notice ? (
+            <p role="alert" className="text-[13px] text-(--hc-danger)">
+              <Sentences text={notice} />
+            </p>
+          ) : null}
+          <ul className="flex flex-col gap-3">
+            {items.map((inquiry) => {
+              const note = notes[inquiry.inquiryId] ?? inquiry.assigneeNote ?? "";
+              return (
+                <li key={inquiry.inquiryId} className="hc-surface-card flex flex-col gap-3 rounded-2xl p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-[16px] font-bold">
+                      {inquiry.contactName}
+                      <span className="ml-2 text-[13px] font-normal text-(--hc-muted)">
+                        {inquiry.organizerType === "BUSINESS" ? "기업·단체" : "개인 행사"}
+                      </span>
+                    </p>
+                    <span className="text-[12px] text-(--hc-muted)">{formatDateTime(inquiry.createdAt)}</span>
+                  </div>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+                    <dt className="text-(--hc-muted)">연락처</dt>
+                    <dd className="break-all">
+                      {inquiry.email}
+                      {inquiry.phone ? ` · ${inquiry.phone}` : ""}
+                    </dd>
+                    <dt className="text-(--hc-muted)">참가 방식</dt>
+                    <dd>
+                      {inquiry.channels
+                        .split(",")
+                        .map((c) => CHANNEL_LABEL[c.trim()] ?? c.trim())
+                        .join(" · ")}
+                    </dd>
+                    <dt className="text-(--hc-muted)">일정·인원</dt>
+                    <dd>
+                      {inquiry.expectedDate ?? "-"} · {inquiry.expectedCount != null ? `${inquiry.expectedCount}명` : "-"}
+                    </dd>
+                  </dl>
+                  <p className="whitespace-pre-wrap rounded-xl bg-(--hc-surface-well) p-3 text-[13px]">{inquiry.message}</p>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-1 text-[13px]">
+                      상태
+                      <select
+                        value={inquiry.status}
+                        disabled={busy !== null}
+                        onChange={(e) => void save(inquiry, { status: e.target.value as InquiryStatus })}
+                        className="hc-input h-11 rounded-xl border px-2 text-[14px]"
+                      >
+                        {(Object.keys(STATUS_LABEL) as InquiryStatus[]).map((s) => (
+                          <option key={s} value={s}>
+                            {STATUS_LABEL[s]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => onStartContract(inquiry)}
+                      className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold"
+                    >
+                      계약 만들기
+                    </button>
+                  </div>
+                  <label className="flex flex-col gap-1 text-[13px]">
+                    담당 메모
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={note}
+                      onChange={(e) => setNotes((prev) => ({ ...prev, [inquiry.inquiryId]: e.target.value }))}
+                      className="hc-input rounded-xl border px-3 py-2 text-[14px]"
+                    />
+                  </label>
+                  {notes[inquiry.inquiryId] !== undefined ? (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void save(inquiry, { assigneeNote: note })}
+                      className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
+                    >
+                      {busy === inquiry.inquiryId ? "저장하는 중…" : "메모 저장"}
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </AdminListBody>
   );
 }

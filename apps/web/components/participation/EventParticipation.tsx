@@ -8,6 +8,7 @@ import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { frameIdFromFrameType } from "@/lib/frameApi";
 import { uploadCaptureInput } from "@/lib/event/captureUpload";
+import { toConsentDecisions } from "@/lib/event/consentDecisions";
 import {
   forgetParticipant,
   readParticipant,
@@ -321,15 +322,7 @@ export function EventParticipation({ slug, initialEvent = null }: { slug: string
     setError(null);
     setBusy(true);
     try {
-      const { status } = await submitConsents(
-        session.token,
-        event.eventId,
-        event.consentItems.map((item) => ({
-          code: item.code,
-          version: item.version,
-          decision: decisions[item.code] ? "AGREED" : "DECLINED",
-        })),
-      );
+      const { status } = await submitConsents(session.token, event.eventId, toConsentDecisions(event.consentItems, decisions));
       if (status !== "ACTIVE") {
         setError("필수 안내에 동의하면 촬영할 수 있어요.");
         return;

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
 import { bffIdentityHeaders, clientIpFrom } from "@/lib/server/clientIp";
 import {
   adaptSetCookiesForRequest,
@@ -249,7 +250,7 @@ export function validatePublicId(id: string): NextResponse | null {
 
 /** 행사 slug(ADR-0007: 소문자·숫자·하이픈 3~40자). */
 export function validateEventSlug(slug: string): NextResponse | null {
-  return /^[a-z0-9-]{3,40}$/.test(slug) ? null : invalidId();
+  return EVENT_SLUG_PATTERN.test(slug) ? null : invalidId();
 }
 
 export function validateResourceId(id: string): NextResponse | null {

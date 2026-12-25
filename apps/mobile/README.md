@@ -25,6 +25,10 @@
 ```bash
 pnpm dev:mobile          # expo start
 pnpm android-dev:mobile  # expo run:android (개발 빌드)
+pnpm dev-client:mobile   # expo start --dev-client (기기에 깐 개발 빌드가 붙는 서버)
+pnpm android:mobile      # expo start --android (연결된 안드로이드 기기·에뮬레이터에서 바로 연다)
+pnpm --dir apps/mobile prebuild:release  # 스토어 빌드용 android/·ios/ 폴더를 만든다(.env 를 읽지 않는다)
+pnpm --dir apps/mobile export:release    # 릴리스 JS 번들을 dist-release/ 에 뽑아 본다(.env 를 읽지 않는다)
 ```
 
 브리지를 건드리면 `apps/web/lib/nativeBridge.ts` 와 **같은 커밋에서** 고친다 — 한 쌍이다.

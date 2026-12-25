@@ -13,6 +13,11 @@ export type FrameMedia = {
 
 type FramePreviewProps = {
   frameId: FrameId;
+  /**
+   * 어느 쪽을 부모에 맞추는가. 안 주면 프레임 종류가 정한 쪽이다(`FRAME_LAYOUTS[...].full` — 가로 4컷만 너비, 나머지는 높이).
+   * `"height"` 는 종류와 상관없이 부모의 높이를 채우고 너비는 비율이 정한다 — 키가 정해진 무대에 세울 때 쓴다.
+   */
+  fit?: "height";
   className?: string;
   media?: (FrameMedia | null)[];
   images?: (string | null)[];
@@ -31,6 +36,7 @@ type FramePreviewProps = {
 
 export function FramePreview({
   frameId,
+  fit,
   className = "",
   media,
   images,
@@ -54,7 +60,7 @@ export function FramePreview({
     // 회전한 자유 칸이 캔버스 밖으로 나오지 않게 경계에서 자른다 — 저장 미리보기 PNG(renderThemePreviewPng)와 같다.
     // 칸은 이 상자의 안쪽(padding box) 기준으로 놓이므로 잘리는 선이 곧 캔버스 경계다.
     freeCells ? "overflow-hidden" : "",
-    full,
+    fit === "height" ? "h-full w-auto" : full,
     className,
   ].join(" ");
 

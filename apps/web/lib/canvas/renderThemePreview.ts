@@ -7,23 +7,12 @@ import { loadImage } from "@/lib/canvas/loaders";
 import { drawCover, traceCellShape, withCell, type CellGeometry } from "@/lib/canvas/draw";
 import { drawThemeComponents, loadComponentImages } from "@/lib/canvas/themeOverlay";
 import { DEFAULT_CELL_RADIUS } from "@/lib/frameCells";
+import { toStoredHexColor } from "@/lib/hexColor";
 import type { ThemeBackground, ThemeExportJson } from "@/lib/types/themeEditor";
-
-function normalizeHexColor(input?: string) {
-  const cleaned = (input ?? "").trim().replace(/^#/, "");
-  const hex = cleaned.replace(/[^0-9a-fA-F]/g, "").slice(0, 6).toLowerCase();
-  if (hex.length === 3) {
-    return hex
-      .split("")
-      .map((c) => `${c}${c}`)
-      .join("");
-  }
-  return hex.padEnd(6, "0");
-}
 
 function getPreviewBackgroundColor(background?: ThemeBackground) {
   if (background?.type === "COLOR") {
-    return normalizeHexColor(background.value);
+    return toStoredHexColor(background.value);
   }
 
   return "111827";

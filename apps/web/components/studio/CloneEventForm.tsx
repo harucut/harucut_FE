@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { EVENT_SLUG_PATTERN } from "@/components/studio/studioFormat";
+import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { cloneEvent } from "@/lib/studio/photosApi";
 import type { StudioEvent } from "@/lib/studio/studioApi";
@@ -13,16 +13,17 @@ import { Sentences } from "@/components/ui/Sentences";
  */
 export function CloneEventForm({
   eventId,
-  defaultName,
+  sourceName,
   onCancel,
   onCloned,
 }: {
   eventId: string;
-  defaultName: string;
+  /** 복제할 행사의 이름. 새 이름 칸은 「… 복사본」으로 시작한다. 이름이 없는 초안이면 「행사 복사본」. */
+  sourceName: string | null | undefined;
   onCancel: () => void;
   onCloned: (event: StudioEvent) => void;
 }) {
-  const [name, setName] = useState(defaultName);
+  const [name, setName] = useState(`${sourceName ?? "행사"} 복사본`);
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -18,8 +18,8 @@ import {
   resolveComposeFrame,
   SystemFrameMissingError,
 } from "@/lib/fourcutCompose";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
-import { ComposeFailedError } from "@/lib/composeApi";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
+import { ComposeFailedError, ComposeTimeoutError } from "@/lib/composeApi";
 import { filterColor } from "@/lib/frameFilters";
 
 const mockListAllFrames = jest.fn();
@@ -774,5 +774,177 @@ describe("composeFourcutOnServer — 자유 사진 칸(P5)", () => {
     const sizes = canvasSizes();
     await compose({ remoteFrameId: 99 });
     expect(sizes).toEqual(Array(4).fill([1700, 1200]));
+  });
+});
+
+/*
+  아래는 2026-12-25 실행 흔적(jest 커버리지)에서 한 번도 지나가지 않은 갈래다. 완성 화면(app/create/result/page.tsx)과
+  비회원 인계(components/guest/GuestTrialBridge.tsx)가 이 판정으로 문구와 「다시 시도」를 정한다.
+*/
+describe("describeComposeFailure — 서버 응답 코드로 가르는 갈래", () => {
+  /** apiClient 가 던지는 모양(lib/clientApi.ts) — status·code 가 오류에 붙는다. */
+  const apiError = (status: number, code?: string) => Object.assign(new Error("Request failed"), { status, ...(code ? { code } : {}) });
+
+  it("쓸 수 있는 시스템 프레임이 없으면 다른 프레임을 고르게 한다 — 다시 눌러도 같다", () => {
+    expect(describeComposeFailure(new SystemFrameMissingError())).toEqual({
+      message: "이 프레임으로는 아직 저장할 수 없어요. 다른 프레임을 골라 주세요.",
+      retryable: false,
+    });
+  });
+
+  it("폴링 시간 초과는 다시 시도하되 새 작업으로 만들지 않는다 — 진행 중인 작업을 이어받는다", () => {
+    expect(describeComposeFailure(new ComposeTimeoutError())).toEqual({
+      message: "합성이 예상보다 오래 걸려요. 잠시 후 다시 시도해 주세요.",
+      retryable: true,
+    });
+  });
+
+  it.each([
+    ["GEN-002", 400],
+    ["GEN-003", 400],
+  ])("%s 는 프레임을 다시 저장하게 한다 — 다시 눌러도 같다", (code, status) => {
+    expect(describeComposeFailure(apiError(status, code))).toEqual({
+      message: "프레임에 넣은 스티커나 글자를 서버가 읽지 못했어요. 프레임 꾸미기에서 다시 저장한 뒤 시도해 주세요.",
+      retryable: false,
+    });
+  });
+
+  it.each([
+    ["GEN-031 (남의 프레임·없는 프레임)", apiError(400, "GEN-031")],
+    ["코드 없는 404", apiError(404)],
+    ["모르는 코드의 404", apiError(404, "FRAME-999")],
+  ])("%s 는 프레임을 다시 고르게 한다", (_label, error) => {
+    expect(describeComposeFailure(error)).toEqual({
+      message: "고른 프레임을 찾을 수 없어요. 프레임을 다시 골라 주세요.",
+      retryable: false,
+    });
+  });
+
+  it("요금제 코드(SUBS-*)는 그 코드의 문구를 쓰고 다시 시도하지 않는다", () => {
+    expect(describeComposeFailure(apiError(403, "SUBS-004"))).toEqual({
+      message: "이용 중인 구독이 없어요.",
+      retryable: false,
+    });
+  });
+
+  it.each([
+    ["문구표에 없는 SUBS-* 코드", apiError(400, "SUBS-999")],
+    ["코드 없는 403", apiError(403)],
+  ])("%s 는 요금제 폴백 문구를 쓴다", (_label, error) => {
+    expect(describeComposeFailure(error)).toEqual({
+      message: "지금 요금제로는 저장할 수 없어요.",
+      retryable: false,
+    });
+  });
+
+  it.each([
+    ["코드 없는 500", apiError(500), "이미지를 준비하지 못했어요. 다시 시도해 주세요."],
+    ["문구가 있는 서버 코드(GEN-091)", apiError(500, "GEN-091"), "서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요."],
+    ["일반 오류(업로드 중 네트워크 끊김)", new TypeError("Failed to fetch"), "이미지를 준비하지 못했어요. 다시 시도해 주세요."],
+    ["오류가 아닌 값", "boom", "이미지를 준비하지 못했어요. 다시 시도해 주세요."],
+    ["없음", undefined, "이미지를 준비하지 못했어요. 다시 시도해 주세요."],
+  ])("그 밖(%s)은 다시 시도할 수 있다", (_label, error, message) => {
+    expect(describeComposeFailure(error)).toEqual({ message, retryable: true });
+  });
+
+  it("갈래의 순서 — 400 대 검증 코드가 404 판정보다 먼저다", () => {
+    expect(describeComposeFailure(apiError(404, "GEN-002")).message).toBe(
+      "프레임에 넣은 스티커나 글자를 서버가 읽지 못했어요. 프레임 꾸미기에서 다시 저장한 뒤 시도해 주세요.",
+    );
+  });
+});
+
+describe("composeFourcutOnServer — 배경색을 보냈다가 거절당하면", () => {
+  const KEYS = [1, 2, 3, 4].map((n) => `uploads/users/me/fourcuts/sources/source-${n}.jpg`);
+  const apiError = (status: number, code: string) => Object.assign(new Error("Request failed"), { status, code });
+
+  beforeEach(() => {
+    mockListAllFrames.mockResolvedValue([{ frameId: 6, frameType: "CLASSIC", isSystem: true }]);
+  });
+
+  it("기본 프레임은 고른 색을 요청에 싣는다", async () => {
+    await compose({ backgroundColor: "#111827" });
+
+    expect(mockRequestCompose).toHaveBeenCalledTimes(1);
+    expect(mockRequestCompose).toHaveBeenCalledWith({ frameId: 6, sourceKeys: KEYS, idempotencyKey: "web-fixed-key", backgroundColor: "#111827" });
+  });
+
+  it.each(["GEN-002", "GEN-003"])("%s 면 같은 멱등키로 색만 빼고 한 번 더 보낸다 — 원본은 다시 올리지 않는다", async (code) => {
+    mockRequestCompose.mockRejectedValueOnce(apiError(400, code));
+
+    await expect(compose({ backgroundColor: "#111827" })).resolves.toEqual({ mediaId: 42 });
+
+    expect(mockRequestCompose.mock.calls.map(([body]) => body)).toEqual([
+      { frameId: 6, sourceKeys: KEYS, idempotencyKey: "web-fixed-key", backgroundColor: "#111827" },
+      { frameId: 6, sourceKeys: KEYS, idempotencyKey: "web-fixed-key" },
+    ]);
+    expect(mockUpload).toHaveBeenCalledTimes(4);
+  });
+
+  it("색을 뺀 요청까지 거절되면 그 오류를 그대로 던진다 — 세 번째는 없다", async () => {
+    const second = apiError(400, "GEN-003");
+    mockRequestCompose.mockRejectedValueOnce(apiError(400, "GEN-002")).mockRejectedValueOnce(second);
+
+    await expect(compose({ backgroundColor: "#111827" })).rejects.toBe(second);
+    expect(mockRequestCompose).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["요금제 거절", apiError(403, "SUBS-004")],
+    ["서버 오류", apiError(500, "GEN-091")],
+  ])("다른 실패(%s)는 다시 보내지 않고 그대로 던진다", async (_label, error) => {
+    mockRequestCompose.mockRejectedValueOnce(error);
+
+    await expect(compose({ backgroundColor: "#111827" })).rejects.toBe(error);
+    expect(mockRequestCompose).toHaveBeenCalledTimes(1);
+  });
+
+  it("색 없이 보낸 요청이 400 이면 다시 보내지 않는다", async () => {
+    const error = apiError(400, "GEN-002");
+    mockRequestCompose.mockRejectedValueOnce(error);
+
+    await expect(compose()).rejects.toBe(error);
+    expect(mockRequestCompose).toHaveBeenCalledTimes(1);
+  });
+
+  it("꾸민 프레임에는 색을 골랐어도 싣지 않는다 — 저장된 배경이 이미지면 400 이다", async () => {
+    await compose({ remoteFrameId: 99, backgroundColor: "#111827" });
+
+    expect(mockRequestCompose).toHaveBeenCalledWith({ frameId: 99, sourceKeys: KEYS, idempotencyKey: "web-fixed-key" });
+  });
+});
+
+describe("composeFourcutOnServer — 끝났는데 결과가 없으면", () => {
+  beforeEach(() => {
+    mockListAllFrames.mockResolvedValue([{ frameId: 6, frameType: "CLASSIC", isSystem: true }]);
+  });
+
+  it.each([
+    ["폴링이 mediaId 없는 DONE 을 주면", () => mockWaitForCompose.mockResolvedValueOnce({ jobId: 7, status: "DONE" })],
+    ["접수 응답이 mediaId 가 null 인 DONE 이면", () => mockRequestCompose.mockResolvedValueOnce({ jobId: 7, status: "DONE", mediaId: null })],
+  ])("%s 완성으로 넘기지 않고 던진다", async (_label, arrange) => {
+    arrange();
+
+    await expect(compose()).rejects.toThrow("compose finished without a mediaId");
+  });
+
+  it("그 오류는 다시 시도할 수 있는 일반 실패로 안내된다", () => {
+    expect(describeComposeFailure(new Error("compose finished without a mediaId"))).toEqual({
+      message: "이미지를 준비하지 못했어요. 다시 시도해 주세요.",
+      retryable: true,
+    });
+  });
+
+  it("폴링이 시간 초과로 끝나면 그 오류를 그대로 던진다", async () => {
+    const timeout = new ComposeTimeoutError();
+    mockWaitForCompose.mockRejectedValueOnce(timeout);
+
+    await expect(compose()).rejects.toBe(timeout);
+  });
+
+  it("쓸 프레임이 정해지지 않았으면(둘 다 없음) 원본을 올리기 전에 끊는다", async () => {
+    await expect(compose({ frameId: null })).rejects.toBeInstanceOf(SystemFrameMissingError);
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockRequestCompose).not.toHaveBeenCalled();
   });
 });

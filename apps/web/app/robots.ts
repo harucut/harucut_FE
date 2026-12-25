@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SITE_ORIGIN } from "@/constants/company";
 import { PROTECTED_PATHS } from "@/lib/protectedPaths";
 
 export default function robots(): MetadataRoute.Robots {
@@ -8,6 +9,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: [...PROTECTED_PATHS, "/api/", "/oauth2/"],
     },
-    sitemap: "https://www.harucut.com/sitemap.xml",
+    sitemap: `${SITE_ORIGIN}/sitemap.xml`,
   };
 }

@@ -83,12 +83,12 @@ function toEvent(data: EventPreviewData, captureOpen: boolean): PublicEvent {
  * 프레임 칸에 시험 사진을 넣은 완성 예시. 실제 참가자 사진을 쓰지 않는다(기획 R5 — 미리보기에는 시험 사진).
  * 칸 위 글자·스티커가 사진과 어떻게 겹치는지 여기서 보인다. 마지막 확인은 시험 촬영으로 한다.
  */
-function SamplePhoto({ frame, className }: { frame: EventFrameRef | null; className?: string }) {
+function SamplePhoto({ frame }: { frame: EventFrameRef | null }) {
   return (
     <FrameWithPhotos
       frame={frame ?? { layoutType: "CLASSIC" }}
       photos={DEMO_PHOTOS}
-      className={`rounded-xl bg-white shadow-[0_14px_34px_rgba(0,0,0,0.18)] ${className ?? ""}`}
+      className="rounded-xl bg-white shadow-[0_14px_34px_rgba(0,0,0,0.18)]"
       style={frameFitStyle(frame?.layoutType ?? "CLASSIC")}
     />
   );

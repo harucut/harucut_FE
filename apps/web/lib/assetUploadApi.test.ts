@@ -188,3 +188,179 @@ describe("toAssetFile 용량", () => {
     expect(sizes.length).toBeGreaterThan(1);
   });
 });
+
+/*
+  3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+*/
+describe("uploadAsset — 실패와 기본값", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 });
+  });
+
+  const png = () => new File(["png"], "sticker.png", { type: "image/png" });
+
+  it("빈 파일은 의도를 만들기 전에 막는다", async () => {
+    const empty = new File([], "empty.png", { type: "image/png" });
+    const failure = await uploadAsset({ file: empty, purpose: "FRAME_ASSET" }).catch((e) => e);
+    expect(failure).toBeInstanceOf(UploadValidationError);
+    expect(failure.message).toBe("빈 파일은 올릴 수 없어요.");
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  // 서버가 method·headers 를 안 실어 주면 PUT 과 파일의 형식으로 보낸다.
+  it("의도에 method·headers 가 없으면 PUT 과 파일 형식 헤더로 올린다", async () => {
+    const file = png();
+    mockPost
+      .mockResolvedValueOnce(ok({ assetId: "As1", uploadUrl: "https://s3.example.com/put?sig=x" }))
+      .mockResolvedValueOnce(ok({ assetId: "As1", status: "VERIFIED", key: "uploads/a.png" }));
+
+    await uploadAsset({ file, purpose: "FRAME_ASSET" });
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "https://s3.example.com/put?sig=x",
+      expect.objectContaining({ method: "PUT", headers: { "Content-Type": "image/png" }, body: file }),
+    );
+  });
+
+  it("서버가 정한 method 를 그대로 쓴다", async () => {
+    mockPost
+      .mockResolvedValueOnce(ok({ ...INTENT, method: "POST" }))
+      .mockResolvedValueOnce(ok({ assetId: "As1", status: "VERIFIED", key: "uploads/a.png" }));
+    await uploadAsset({ file: png(), purpose: "FRAME_ASSET" });
+    expect((global.fetch as jest.Mock).mock.calls[0][1]).toMatchObject({ method: "POST" });
+  });
+
+  it.each([403, 500])("S3 가 %d 을 주면 완료 확인을 부르지 않고 던진다", async (status) => {
+    mockPost.mockResolvedValueOnce(ok(INTENT));
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status });
+
+    const failure = await uploadAsset({ file: png(), purpose: "FRAME_ASSET" }).catch((e) => e);
+
+    expect(failure).not.toBeInstanceOf(UploadValidationError);
+    expect(failure.message).toBe(`S3 upload failed: ${status}`);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("의도 응답에 data 가 없으면 S3 로 보내지 않는다", async () => {
+    mockPost.mockResolvedValueOnce({ data: { code: "GEN-000", status: 200 } });
+    await expect(uploadAsset({ file: png(), purpose: "FRAME_ASSET" })).rejects.toThrow();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("확인된 자산에 조회 주소가 있으면 같이 돌려준다", async () => {
+    mockPost
+      .mockResolvedValueOnce(ok(INTENT))
+      .mockResolvedValueOnce(ok({ assetId: "As1", status: "VERIFIED", key: "uploads/a.png", url: "https://cdn.example.com/a.png?sig=1" }));
+    await expect(uploadAsset({ file: png(), purpose: "FRAME_ASSET" })).resolves.toEqual({
+      assetId: "As1",
+      key: "uploads/a.png",
+      url: "https://cdn.example.com/a.png?sig=1",
+    });
+  });
+
+  it.each([
+    ["REJECTED", "UNSUPPORTED_FORMAT"],
+    ["PENDING_UPLOAD", undefined],
+  ])("상태가 %s 이면 key 가 있어도 던지고, 거절 사유를 code 로 싣는다", async (status, rejectReason) => {
+    mockPost
+      .mockResolvedValueOnce(ok(INTENT))
+      .mockResolvedValueOnce(ok({ assetId: "As1", status, key: "uploads/a.png", ...(rejectReason ? { rejectReason } : {}) }));
+    const failure = await uploadAsset({ file: png(), purpose: "FRAME_ASSET" }).catch((e) => e);
+    expect(failure.message).toBe(`asset not verified: ${status}`);
+    expect(failure.code).toBe(rejectReason);
+  });
+
+  it("검증이 계속 붐비면 두 번 더 부른 뒤(세 번째 실패) 그대로 던진다", async () => {
+    jest.useFakeTimers();
+    mockPost.mockResolvedValueOnce(ok(INTENT)).mockRejectedValue(apiError("ASSET-006", 503));
+
+    const settled = uploadAsset({ file: png(), purpose: "FRAME_ASSET" }).catch((e) => e);
+    await jest.advanceTimersByTimeAsync(999);
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockPost).toHaveBeenCalledTimes(3);
+    await jest.advanceTimersByTimeAsync(2000);
+    const failure = await settled;
+
+    expect(mockPost).toHaveBeenCalledTimes(4);
+    expect(failure.code).toBe("ASSET-006");
+    jest.useRealTimers();
+  });
+
+  it("자산 번호는 경로에 인코딩해 싣는다", async () => {
+    mockPost
+      .mockResolvedValueOnce(ok({ ...INTENT, assetId: "As/1 ?" }))
+      .mockResolvedValueOnce(ok({ assetId: "As/1 ?", status: "VERIFIED", key: "uploads/a.png" }));
+    await uploadAsset({ file: png(), purpose: "FRAME_ASSET" });
+    expect(mockPost).toHaveBeenNthCalledWith(2, "/api/client/assets/As%2F1%20%3F/complete");
+  });
+});
+
+describe("toAssetFile — 다시 굽는 자리의 갈래", () => {
+  const stubCanvas = (blob: Blob | null, ctx: unknown = { drawImage: jest.fn() }) => {
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as CanvasRenderingContext2D);
+    return jest.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => cb(blob));
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockDecode.mockResolvedValue({ source: {} as CanvasImageSource, width: 10, height: 20 });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    // [파일명, MIME, 문구 끝 괄호]
+    ["broken.webp", "image/webp", "(image/webp)"],
+    ["broken.heic", "", "(broken.heic)"],
+  ])("캔버스를 못 얻으면 지원하지 않는 형식으로 던진다 — %s", async (name, type, tail) => {
+    const toBlob = stubCanvas(new Blob(["png"]), null);
+    const failure = await toAssetFile(new File(["x"], name, { type }), "FRAME_ASSET").catch((e) => e);
+    expect(failure).toBeInstanceOf(UploadValidationError);
+    expect(failure.message.endsWith(` ${tail}`)).toBe(true);
+    expect(toBlob).not.toHaveBeenCalled();
+  });
+
+  it("브라우저가 PNG 를 못 구우면(toBlob null) 지원하지 않는 형식으로 던진다", async () => {
+    stubCanvas(null);
+    await expect(toAssetFile(new File(["x"], "a.webp", { type: "image/webp" }), "FRAME_ASSET")).rejects.toBeInstanceOf(UploadValidationError);
+  });
+
+  it("풀 수 없는 그림의 문구 끝에는 MIME, 없으면 파일명을 적는다", async () => {
+    mockDecode.mockResolvedValue(null);
+    const withType = await toAssetFile(new File(["x"], "a.webp", { type: "image/webp" }), "FRAME_ASSET").catch((e) => e);
+    const withoutType = await toAssetFile(new File(["x"], "a.heic", { type: "" }), "FRAME_ASSET").catch((e) => e);
+    expect(withType.message.endsWith(" (image/webp)")).toBe(true);
+    expect(withoutType.message.endsWith(" (a.heic)")).toBe(true);
+  });
+
+  it.each([
+    ["sticker.webp", "sticker.png"],
+    ["my.photo.final.gif", "my.photo.final.png"],
+    // 확장자가 없으면 이름 전체가 몸통이다.
+    ["clipboard", "clipboard.png"],
+    [".hidden", ".hidden.png"],
+    // 몸통이 빈칸뿐이면 image 로 채운다.
+    ["  .webp", "image.png"],
+  ])("%j → %j, 수정 시각은 원본 그대로", async (name, expected) => {
+    stubCanvas(new Blob(["png"], { type: "image/png" }));
+    const converted = await toAssetFile(new File(["x"], name, { type: "image/webp", lastModified: 1_700_000_000_000 }), "FRAME_ASSET");
+    expect(converted.name).toBe(expected);
+    expect(converted.type).toBe("image/png");
+    expect(converted.lastModified).toBe(1_700_000_000_000);
+  });
+
+  it("그림 크기 그대로(정수로 내려) 캔버스를 잡는다", async () => {
+    mockDecode.mockResolvedValue({ source: {} as CanvasImageSource, width: 10.9, height: 0.4 });
+    const seen: Array<[number, number]> = [];
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: jest.fn() } as unknown as CanvasRenderingContext2D);
+    jest.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb) {
+      seen.push([this.width, this.height]);
+      cb(new Blob(["png"], { type: "image/png" }));
+    });
+    await toAssetFile(new File(["x"], "a.webp", { type: "image/webp" }), "FRAME_ASSET");
+    // 한 변이 1 보다 작아져도 1 로 잡는다.
+    expect(seen).toEqual([[10, 1]]);
+  });
+});

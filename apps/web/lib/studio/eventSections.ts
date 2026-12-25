@@ -1,3 +1,4 @@
+import { formatMonthDayTime } from "@/lib/studio/eventTime";
 import type { EventUsage } from "@/lib/studio/usageApi";
 
 /**
@@ -85,13 +86,6 @@ type ChecklistInput = {
   usage: EventUsage | undefined;
 };
 
-function formatLocal(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
 /** 게시 전 체크리스트 여섯 줄. 저장 전 입력값으로 계산한다 — 고치는 동안 바로 바뀐다. 서버 검사를 대신하지 않는다. */
 export function draftChecklist(input: ChecklistInput): ChecklistRow[] {
   const covered = new Set(input.frames.map((f) => f.layoutType));
@@ -112,7 +106,7 @@ export function draftChecklist(input: ChecklistInput): ChecklistRow[] {
         ? { state: "todo", detail: "종료가 시작보다 앞이에요" }
         : {
             state: "done",
-            detail: input.startsAt ? `${formatLocal(input.startsAt)} 시작` : "게시하면 바로 시작해요",
+            detail: input.startsAt ? `${formatMonthDayTime(input.startsAt) ?? input.startsAt} 시작` : "게시하면 바로 시작해요",
           };
 
   return [

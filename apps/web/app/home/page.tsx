@@ -279,7 +279,7 @@ function HeroPhoto({ loading, item }: { loading: boolean; item: UserMedia | null
           theme={DEMO_DECORATED_THEME}
           borderColor="#141416"
           slotColor="rgba(255,255,255,0.14)"
-          className="h-full! w-auto!"
+          fit="height"
         />
       </div>
     </div>

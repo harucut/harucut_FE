@@ -51,4 +51,4 @@
 - **생성:** 위 언어 + 평평한 `#FF00FF` 배경, 흰 다이컷 테두리, 피사체에 그 색 금지. 한글 스티커는 철자를 그대로 적어 주고 결과를 눈으로 확인한다.
 - **배경 지우기:** 생성기는 알파를 주지 않는다. 가장자리에서 들어가는 flood fill 로 키 색만 지운다(`min(r,b)-g` 가 큰 픽셀). 테두리에 갇힌 구멍은 키 색에 아주 가까운 픽셀을 씨앗으로 더한다. 경계의 섞인 색은 배경을 빼서 복원한다.
 - **검사:** 네 귀퉁이 alpha 0, 키 색 잔여 0 을 기계로 보고, 체커보드와 어두운 바탕에 깔아 눈으로 본다.
-- **넣기:** `public/stickers/NN-영문이름.png`(긴 변 1024px 이하, 팔레트 PNG) → `scripts/generate-stickers.mjs` 의 `LABELS` 에 한국어 이름 추가 → `pnpm generate:stickers`.
+- **넣기:** `apps/web/public/stickers/NN-영문이름.png`(긴 변 1024px 이하, 팔레트 PNG) → `apps/web/scripts/generate-stickers.mjs` 의 `LABELS` 에 한국어 이름 추가 → `pnpm --dir apps/web generate:stickers`(루트에는 이 스크립트가 없다).

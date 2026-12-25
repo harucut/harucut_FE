@@ -36,6 +36,17 @@ describe("게시 전 체크리스트", () => {
     ).toBe("todo");
   });
 
+  // 시작 시각은 입력 칸(datetime-local)의 값 그대로다. 읽히면 「월 일 시각」으로, 안 읽히면 적힌 글자 그대로 보인다.
+  it.each([
+    ["2026-11-02T18:00", "11월 2일 오후 6:00 시작"],
+    ["2026-01-09T09:05", "1월 9일 오전 9:05 시작"],
+    ["언젠가", "언젠가 시작"],
+    ["", "게시하면 바로 시작해요"],
+  ])("일정 줄: 시작 %p → %p", (startsAt, detail) => {
+    const row = draftChecklist({ ...READY, startsAt }).find((r) => r.key === "schedule");
+    expect(row).toMatchObject({ state: "done", detail });
+  });
+
   it("제목이나 본문이 빈 필수 동의는 세지 않고, 이용권은 없으면 미완이다", () => {
     expect(stateOf(draftChecklist({ ...READY, consents: [{ title: "사진", body: " ", required: true }] }), "consent")).toBe("todo");
     expect(stateOf(draftChecklist({ ...READY, usage: { composeQuota: 0, used: 0, reserved: 0, remaining: 0 } }), "entitlement")).toBe("todo");

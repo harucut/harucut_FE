@@ -91,3 +91,48 @@ describe("uploadCaptureInput", () => {
     expect(mockComplete).toHaveBeenCalledTimes(1);
   });
 });
+
+// 3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+describe("uploadCaptureInput — 서버가 덜 실어 준 의도", () => {
+  const originalFetch = global.fetch;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockComplete.mockResolvedValue({});
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("method·headers 가 없으면 헤더 없이 PUT 으로 올린다", async () => {
+    mockIntent.mockResolvedValue({ assetId: "asset-2", uploadUrl: "https://bucket.s3.amazonaws.com/uploads/y" });
+    const fetchMock = jest.fn(async () => new Response(null, { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(uploadCaptureInput(args)).resolves.toBe("asset-2");
+
+    const [target, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(target).toBe("https://bucket.s3.amazonaws.com/uploads/y");
+    expect(init.method).toBe("PUT");
+    expect([...(init.headers as Headers).keys()]).toEqual([]);
+    expect(init.body).toBe(photo);
+  });
+
+  it("서버가 정한 method 를 그대로 쓴다", async () => {
+    mockIntent.mockResolvedValue({ assetId: "asset-3", uploadUrl: "https://bucket.s3.amazonaws.com/uploads/z", method: "POST", headers: {} });
+    const fetchMock = jest.fn(async () => new Response(null, { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await uploadCaptureInput(args);
+    expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe("POST");
+  });
+
+  it("회선이 끊겨 PUT 이 던지면 CLIENT-004 로 바꾸고 complete 를 부르지 않는다", async () => {
+    mockIntent.mockResolvedValue({ assetId: "asset-4", uploadUrl: "https://bucket.s3.amazonaws.com/uploads/w" });
+    global.fetch = jest.fn(async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch;
+
+    const failure = await uploadCaptureInput(args).catch((e) => e);
+    expect(failure).toBeInstanceOf(ApiRequestError);
+    expect(failure.code).toBe("CLIENT-004");
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
+});

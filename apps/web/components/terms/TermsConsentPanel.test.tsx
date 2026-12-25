@@ -24,7 +24,7 @@ jest.mock("@/lib/termsApi", () => {
   };
 });
 
-/** 관리자가 추가한 선택 약관. 읽을 수단은 서버 본문뿐이다(`termsContentHref` 는 항상 null). */
+/** 관리자가 추가한 선택 약관. 읽을 수단은 서버 본문뿐이다(정적 화면 주소를 돌려주던 표는 걷어냈다 — lib/termsApi.ts). */
 const refundPolicy: MyTermsConsent = {
   code: "refund-policy",
   title: "환불 정책 동의",

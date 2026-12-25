@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatMonthDayTime } from "@/components/studio/studioFormat";
+import { formatMonthDayTime } from "@/lib/studio/eventTime";
 import { rememberStudioAccess } from "@/hooks/useStudioAccess";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { resolveMembership } from "@/lib/authSession";

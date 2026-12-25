@@ -1,10 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import {
-  isNativeShell,
-  nativeRequestNotificationPermission,
-} from "@/lib/nativeBridge";
+import { useState } from "react";
+import { useInNativeShell } from "@/hooks/useInNativeShell";
+import { nativeRequestNotificationPermission } from "@/lib/nativeBridge";
 import { registerPushDevice } from "@/lib/pushDevices";
 import { Sentences } from "@/components/ui/Sentences";
 
@@ -17,22 +15,15 @@ import { Sentences } from "@/components/ui/Sentences";
  *
  * 브라우저에서는 렌더하지 않는다 — WebView 밖에서는 셸이 없어 아무 일도 일어나지 않는다.
  *
- * 셸 여부는 `useSyncExternalStore` 로 읽는다. effect 에서 setState 하면 렌더가 한 번 더
- * 돌고(React Compiler 도 막는다), 서버 스냅샷을 false 로 두면 하이드레이션도 어긋나지 않는다.
- * 셸 여부는 앱이 켜진 뒤로 바뀌지 않으므로 구독은 빈 함수다.
+ * 셸 여부는 `useInNativeShell` 로 읽는다(hooks/useInNativeShell.ts — 왜 effect 가 아닌지도 거기).
  *
  * **약속하는 범위를 좁게 쓴다.** 이 알림은 웹이 완성 응답을 받은 뒤에 셸에 던지는
  * 로컬 알림이라(app/create/result/page.tsx), 앱을 완전히 벗어나면 OS 가 WebView 의 JS 를
  * 멈춰 아무것도 뜨지 않는다. 앱을 떠난 사이에도 알리려면 서버 푸시가 붙어야 하고,
  * 필요한 엔드포인트는 docs/app-shell-backend-requests.md 3번에 적어 뒀다.
  */
-const subscribeNever = () => () => {};
 export function NativeNotificationSetting() {
-  const inShell = useSyncExternalStore(
-    subscribeNever,
-    () => isNativeShell(),
-    () => false,
-  );
+  const inShell = useInNativeShell();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 

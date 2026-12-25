@@ -36,15 +36,16 @@ export function loadKakaoSdk(): Promise<KakaoSdk | null> {
   const key = kakaoJsKey();
   if (!key || typeof document === "undefined") return Promise.resolve(null);
   if (loading) return loading;
-  loading = new Promise<KakaoSdk | null>((resolve) => {
+  const attempt = new Promise<KakaoSdk | null>((resolve) => {
+    const fail = () => resolve(null);
     const ready = () => {
       const sdk = window.Kakao;
-      if (!sdk) return resolve(null);
+      if (!sdk) return fail();
       try {
         if (!sdk.isInitialized()) sdk.init(key);
         resolve(sdk);
       } catch {
-        resolve(null);
+        fail();
       }
     };
     if (window.Kakao) return ready();
@@ -54,13 +55,16 @@ export function loadKakaoSdk(): Promise<KakaoSdk | null> {
     script.crossOrigin = "anonymous";
     script.async = true;
     script.onload = ready;
-    script.onerror = () => {
-      loading = null; // 다음에 공유 창을 열 때 다시 시도한다.
-      resolve(null);
-    };
+    script.onerror = fail;
     document.head.appendChild(script);
   });
-  return loading;
+  loading = attempt;
+  // 못 쓰게 끝난 결과는 붙잡아 두지 않는다 — 다음에 공유 창을 열 때 다시 시도한다.
+  // (SDK 가 이미 있으면 위 약속이 만들어지는 도중에 끝나므로, 비우는 일은 대입 뒤에 한다.)
+  void attempt.then((sdk) => {
+    if (!sdk && loading === attempt) loading = null;
+  });
+  return attempt;
 }
 
 /** 이미 받아 둔 SDK 로 링크를 카카오톡에 보낸다. 누름 안에서 동기로 불러야 한다. 못 보냈으면 false. */

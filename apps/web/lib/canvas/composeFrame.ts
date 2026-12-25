@@ -12,6 +12,7 @@ import {
 import { applyFilterPixels, type FourcutFilterId } from "@/lib/frameFilters";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import { buildDownloadFilename, getImageExtension } from "@/lib/fourcutOutput";
+import { clickDownloadLink, fetchSignedPhoto } from "@/lib/share";
 
 export type FrameLayout = {
   totalWidth: number;
@@ -59,49 +60,27 @@ export async function downloadBlob(blob: Blob, filename: string) {
   window.addEventListener("pagehide", () => URL.revokeObjectURL(url), { once: true });
 }
 
-function triggerDownloadLink(url: string, filename?: string) {
-  const a = document.createElement("a");
-  a.href = url;
-  if (filename) {
-    a.download = filename;
-  }
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-}
-
-function filenameFromUrl(url: string) {
-  try {
-    const parsed = new URL(url);
-    return decodeURIComponent(parsed.pathname.split("/").pop() || "download");
-  } catch {
-    return "download";
-  }
-}
-
-export async function downloadFromUrl(url: string, filename?: string) {
-  const name = filename ?? filenameFromUrl(url);
-
+export async function downloadFromUrl(url: string, filename: string) {
   // 앱 셸 안이면 주소만 넘긴다 — 네이티브가 직접 내려받아 사진첩에 넣는다.
   // 웹이 fetch 로 받아 base64 로 쪼개 보내는 것보다 훨씬 싸다.
-  const native = await nativeSaveImageUrl(url, name);
+  const native = await nativeSaveImageUrl(url, filename);
   if (native) {
     if (!native.ok) throw new NativeSaveError(native);
     return;
   }
 
   try {
-    const res = await fetch(url, { method: "GET" });
+    // 서명 주소는 그 자체가 받을 권한이다 — 이 화면 주소(Referer)와 쿠키를 저장소에 싣지 않는다.
+    const res = await fetchSignedPhoto(url);
     if (!res.ok) {
       throw new Error(`download failed: ${res.status}`);
     }
 
     const blob = await res.blob();
     const extension = getImageExtension(blob.type, url);
-    await downloadBlob(blob, extension ? buildDownloadFilename(name, extension) : name);
+    await downloadBlob(blob, extension ? buildDownloadFilename(filename, extension) : filename);
   } catch {
-    triggerDownloadLink(url, filename);
+    clickDownloadLink(url, filename);
   }
 }
 
@@ -114,14 +93,16 @@ async function loadDrawables(sources: FrameSource[]): Promise<SlotDrawable[]> {
   );
 }
 
+type BackgroundDrawable = { image: HTMLImageElement; opacity: number };
+
 // IMAGE 배경(슬롯 뒤에 깔리는 배경)을 로드한다. 실패 시 null → 색 배경만 사용.
-async function loadBackgroundImage(theme: ThemeExportJson | null) {
+async function loadBackgroundImage(theme: ThemeExportJson | null): Promise<BackgroundDrawable | null> {
   if (!theme || theme.background?.type !== "IMAGE") return null;
   const url = theme.background.url;
   if (!url) return null;
 
   try {
-    return await loadImage(url);
+    return { image: await loadImage(url), opacity: theme.background.opacity ?? 1 };
   } catch {
     return null;
   }
@@ -135,7 +116,7 @@ function drawFrameOnce(
   outputFilter: FourcutFilterId,
   theme: ThemeExportJson | null,
   overlayImages: OverlayImageMap,
-  backgroundImage: HTMLImageElement | null,
+  background: BackgroundDrawable | null,
 ) {
   const { totalWidth, totalHeight, slots } = layout;
   // 보정은 사진을 그린 뒤 그 칸 픽셀에만 굽는다(미리보기와 같은 색 표, lib/frameFilters.ts).
@@ -145,11 +126,10 @@ function drawFrameOnce(
   ctx.fillRect(0, 0, totalWidth, totalHeight);
 
   // 배경 이미지를 색 배경 위, 슬롯(사진) 아래에 cover로 깐다.
-  if (backgroundImage) {
-    const bgOpacity =
-      theme?.background?.type === "IMAGE" ? theme.background.opacity ?? 1 : 1;
+  if (background) {
+    const backgroundImage = background.image;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, Math.max(0, bgOpacity));
+    ctx.globalAlpha = Math.min(1, Math.max(0, background.opacity));
     drawCover(
       ctx,
       backgroundImage,
@@ -161,9 +141,8 @@ function drawFrameOnce(
   }
 
   slots.forEach((slot, index) => {
+    // 칸 수와 사진 수가 같다는 것은 composeFrameImage 가 들어오자마자 확인한다.
     const drawable = drawables[index];
-    if (!drawable) return;
-
     const imageWidth = drawable.el.naturalWidth || drawable.el.width || 1;
     const imageHeight = drawable.el.naturalHeight || drawable.el.height || 1;
     drawCover(ctx, drawable.el, imageWidth, imageHeight, slot);
@@ -213,7 +192,7 @@ export async function composeFrameImage(opts: {
   if (outputScale !== 1) ctx.scale(outputScale, outputScale);
   const drawables = await loadDrawables(sources);
   const overlayImages = await loadComponentImages(theme?.components ?? []);
-  const backgroundImage = await loadBackgroundImage(theme);
+  const background = await loadBackgroundImage(theme);
 
   drawFrameOnce(
     ctx,
@@ -223,7 +202,7 @@ export async function composeFrameImage(opts: {
     outputFilter,
     theme,
     overlayImages,
-    backgroundImage,
+    background,
   );
 
   return canvasToBlob(canvas, opts.mimeType ?? "image/png", opts.quality);

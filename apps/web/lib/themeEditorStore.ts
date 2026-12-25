@@ -4,6 +4,7 @@ import { FREE_CELL_COUNT, cellsFromLayout, clampCell, swapShotIndex, type FreeCe
 import { create } from "zustand";
 import type { FrameId } from "@/constants/frames";
 import { DEFAULT_EDITOR_BACKGROUND_COLOR } from "@/constants/colors";
+import { toStoredHexColor } from "@/lib/hexColor";
 import { readableTextColorOn } from "@/lib/themeBackground";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { removeImageBackground } from "@/lib/backgroundRemoval";
@@ -91,21 +92,6 @@ type ImagePatch = Partial<
 };
 
 type UpdatePatch = TextPatch | ImagePatch;
-
-function normalizeHexColor(input: string) {
-  const cleaned = input.trim().replace(/^#/, "");
-  const hex = cleaned
-    .replace(/[^0-9a-fA-F]/g, "")
-    .slice(0, 6)
-    .toLowerCase();
-  if (hex.length === 3) {
-    return hex
-      .split("")
-      .map((c) => `${c}${c}`)
-      .join("");
-  }
-  return hex.padEnd(6, "0");
-}
 
 /**
  * 사진 자산을 갈아치우는 작업(누끼·저장 업로드)을 한 줄로 세운다.
@@ -541,7 +527,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     set((s) => {
       // 색을 고르면 배경 이미지는 해제한다.
       revokeBackground(s.background);
-      const normalized = normalizeHexColor(color);
+      const normalized = toStoredHexColor(color);
       return {
         // 색상 입력은 값이 바뀔 때마다 들어온다. 한 번 고르는 동안은 한 단계로 묶는다.
         ...record(s, "background-color"),
@@ -580,7 +566,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       revokeBackground(s.background);
       return {
         ...record(s),
-        background: { type: "COLOR", value: normalizeHexColor(s.backgroundColor) },
+        background: { type: "COLOR", value: toStoredHexColor(s.backgroundColor) },
         pendingBackgroundFile: null,
       };
     }),
@@ -1087,7 +1073,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       background.type === "COLOR"
         ? {
             type: "COLOR",
-            value: normalizeHexColor(backgroundColor),
+            value: toStoredHexColor(backgroundColor),
           }
         : background;
 
@@ -1153,7 +1139,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         },
         backgroundColor:
           data.background?.type === "COLOR"
-            ? normalizeHexColor(data.background.value)
+            ? toStoredHexColor(data.background.value)
             : DEFAULT_EDITOR_BACKGROUND_COLOR,
         pendingBackgroundFile: null,
         assets: {
@@ -1214,8 +1200,8 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         background: draft.background,
         backgroundColor:
           draft.background.type === "COLOR"
-            ? normalizeHexColor(draft.background.value)
-            : normalizeHexColor(draft.backgroundColor),
+            ? toStoredHexColor(draft.background.value)
+            : toStoredHexColor(draft.backgroundColor),
         pendingBackgroundFile,
         cellCutouts: normalizeCutouts(draft.cellCutouts),
         // 고정 레이아웃 초안에는 칸 키가 없다.

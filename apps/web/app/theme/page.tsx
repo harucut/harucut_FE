@@ -7,7 +7,7 @@ import { resolveFrameCapacity } from "@/components/frame/FrameCapacityMeter";
 import { FrameChooser } from "@/components/frame/FrameChooser";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useMyFrames } from "@/hooks/useMyFrames";
-import type { SubscriptionUsage } from "@/lib/api-types";
+import type { PlanTierCode, SubscriptionUsage } from "@/lib/api-types";
 import { useThemeSession } from "@/lib/themeSessionStore";
 import { getMyUserInfo, getSubscriptionUsage } from "@/lib/userApi";
 import { Sentences } from "@/components/ui/Sentences";
@@ -17,7 +17,7 @@ function ThemePageContent() {
   const { setFrameId, setRemoteFrameId, reset } = useThemeSession();
   const { frames, isLoading, error, refresh } = useMyFrames();
 
-  const [planTier, setPlanTier] = useState<"BASIC" | "PLUS" | "PRO" | null>(null);
+  const [planTier, setPlanTier] = useState<PlanTierCode | null>(null);
   const [usage, setUsage] = useState<SubscriptionUsage | null>(null);
   // 보관 한도·사용량은 서버 구독 사용량을 우선 쓰고, 미조회 시에만 목록 개수로 폴백한다.
   // (다운그레이드 초과분은 비활성 처리라 목록 길이가 실제 사용량보다 클 수 있다)
