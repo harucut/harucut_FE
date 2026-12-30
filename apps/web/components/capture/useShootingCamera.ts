@@ -453,11 +453,11 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     ctx.restore();
 
-    // 기본 보정(켜져 있으면). 화면 미리보기와 같은 셰이더다(lib/beautyGpu.ts). 못 그리면 원본 그대로 담는다.
-    if (isCaptureBeautyOn()) applyBeautyToCanvas(canvas);
-
     // 비트맵은 GPU 메모리를 잡는다. 8 연사면 금세 쌓이므로 그린 뒤 바로 놓아준다.
     if (source !== video && "close" in source) source.close();
+
+    // 기본 보정(켜져 있으면). 화면 미리보기와 같은 셰이더다(lib/beautyGpu.ts). 못 그리면 원본 그대로 담는다.
+    if (isCaptureBeautyOn()) await applyBeautyToCanvas(canvas);
 
     // toDataURL 은 메인 스레드에서 동기로 JPEG 을 인코딩한다. 촬영 한 장에 100ms 대가
     // 통째로 멈춰서, 8 연사 동안 카운트다운과 프리뷰가 눈에 띄게 끊겼다.
