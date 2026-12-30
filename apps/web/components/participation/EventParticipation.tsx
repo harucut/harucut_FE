@@ -115,6 +115,14 @@ function defaultFrameOf(event: PublicEvent) {
   return list.find((f) => f.isDefault) ?? list[0] ?? null;
 }
 
+/**
+ * 이 행사에서 더 찍을 수 없는 이유인가. 행사 마감(EVENT-001), 공간 정지(EVENT-006), 촬영 한도 소진·이용권 끝(ENT-002),
+ * 기능 권한 회수(ENT-004).
+ */
+function isCaptureClosed(code: string | undefined) {
+  return code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004";
+}
+
 /** 홈의 「만드는 중」 사진을 다시 묻는 간격과 횟수(5초 × 24 = 2분). */
 export const RESULT_POLL_MS = 5_000;
 const RESULT_POLL_LIMIT = 24;
@@ -1077,12 +1085,15 @@ export function CaptureAndSend({
   }, [onSessionEnded, onUnavailable, onConsentRequired, openRun, notify]);
 
   useEffect(() => {
+    // 화면을 떠난 뒤에 온 실패로 다음 화면(부스는 다음 손님)을 움직이지 않는다.
+    let left = false;
     void handlersRef.current.openRun().catch((cause) => {
+      if (left) return;
       const { status, code } = getApiErrorDetails(cause);
       if (status === 401) handlersRef.current.onSessionEnded();
       else if (code === "PART-002" && handlersRef.current.onConsentRequired) handlersRef.current.onConsentRequired();
-      // ENT-002: 이 행사의 촬영 한도를 다 썼거나 이용권이 끝났다. ENT-004: 기능 권한이 회수됐다. 찍기 전에 막는다(접수에서도 다시 본다).
-      else if (code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004") handlersRef.current.onUnavailable(cause);
+      // 찍기 전에 막는다(접수에서도 다시 본다).
+      else if (isCaptureClosed(code)) handlersRef.current.onUnavailable(cause);
       // 촬영 화면은 행사 화면을 덮는다. 오류는 개인 촬영과 같은 안내 창으로 알리고, 보낼 때 회차를 다시 연다.
       else
         handlersRef.current.notify({
@@ -1091,6 +1102,9 @@ export function CaptureAndSend({
           title: "촬영을 시작하지 못했어요",
         });
     });
+    return () => {
+      left = true;
+    };
   }, []);
 
   const hasShots = photos.length > 0;
@@ -1124,33 +1138,60 @@ export function CaptureAndSend({
     };
   }, []);
 
-  const send = async (retriedForNewRun = false) => {
+  // 진행 표시(sending)는 다음 렌더에야 버튼을 잠근다. 빨리 두 번 누르면 같은 사진이 두 번 올라가 두 장이 만들어졌다.
+  const sendingRef = useRef(false);
+  const send = async () => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    try {
+      await sendOnce();
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  const sendOnce = async (retriedForNewRun = false): Promise<void> => {
     setError(null);
     const chosen = selected.map((index) => (index == null ? null : (photos[index] ?? null)));
     if (chosen.some((photo) => photo === null)) return;
     const files = (chosen as string[]).map((photo, slot) => dataUrlToFile(photo, `shot-${slot + 1}.jpg`));
     try {
+      onProgress(`사진 올리는 중 (1/${SHOT_COUNT})`);
       if (!runRef.current) await openRun();
       const run = runRef.current!;
-      const sources: string[] = [];
-      for (let slot = 0; slot < SHOT_COUNT; slot += 1) {
-        if (!aliveRef.current) return;
-        const key = `${slot}:${selected[slot]}`;
-        let assetId = uploadedRef.current.get(key);
-        if (!assetId) {
-          onProgress(`사진 올리는 중 (${slot + 1}/${SHOT_COUNT})`);
-          assetId = await uploadCaptureInput({
-            token,
-            eventId: event.eventId,
-            captureRunId: run.captureRunId,
-            slotIndex: slot,
-            photo: files[slot],
-          });
-          uploadedRef.current.set(key, assetId);
+      // 이 회차의 기록이다. 새 회차가 열리면 ref 의 것이 바뀌므로 여기서 잡아 둔다.
+      const uploaded = uploadedRef.current;
+      const keyOf = (slot: number) => `${slot}:${selected[slot]}`;
+      const waiting = files.map((_, slot) => slot).filter((slot) => !uploaded.has(keyOf(slot)));
+      let done = SHOT_COUNT - waiting.length;
+      let failed = false;
+      const uploadNext = async () => {
+        while (waiting.length > 0 && !failed && aliveRef.current) {
+          const slot = waiting.shift()!;
+          try {
+            const assetId = await uploadCaptureInput({
+              token,
+              eventId: event.eventId,
+              captureRunId: run.captureRunId,
+              slotIndex: slot,
+              photo: files[slot],
+            });
+            uploaded.set(keyOf(slot), assetId);
+          } catch (cause) {
+            failed = true;
+            throw cause;
+          }
+          done += 1;
+          if (aliveRef.current && !failed && done < SHOT_COUNT) onProgress(`사진 올리는 중 (${done + 1}/${SHOT_COUNT})`);
         }
-        sources.push(assetId);
-      }
+      };
+      // 두 장씩 올린다. 서버의 사진 검증이 한꺼번에 둘까지라 넷을 같이 보내면 검증 대기로 되돌아온다.
+      // 하나가 실패해도 올리던 다른 장은 끝까지 기다린다 — 다시 보낼 때 그 장은 건너뛴다.
+      const results = await Promise.allSettled([uploadNext(), uploadNext()]);
       if (!aliveRef.current) return;
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+      const sources = files.map((_, slot) => uploaded.get(keyOf(slot))!);
       onProgress("사진을 만드는 중");
       // 비워 두면 싣지 않는다 — 서버는 프레임 그대로 만든다(공백만 보내면 PART-008 EMPTY). 서버와 같은 규칙으로 정리해 보낸다.
       const freeTextToSend = normalizeFreeText(freeText.text);
@@ -1172,17 +1213,17 @@ export function CaptureAndSend({
       onDone(accepted.resultToken, run, files);
     } catch (cause) {
       if (!aliveRef.current) return;
-      onProgress(null);
       const { status, code } = getApiErrorDetails(cause);
-      if (status === 401) return onSessionEnded();
-      if (code === "PART-002" && onConsentRequired) return onConsentRequired();
-      if (code === "PART-004" && onFrameRejected) return onFrameRejected();
-      if (code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004") return onUnavailable(cause);
       if (code === "PART-003" && !retriedForNewRun) {
         // 회차가 끝났다(유효시간 초과 등). 새 회차를 열고 같은 사진을 처음부터 올린다.
         runRef.current = null;
-        return send(true);
+        return sendOnce(true);
       }
+      onProgress(null);
+      if (status === 401) return onSessionEnded();
+      if (code === "PART-002" && onConsentRequired) return onConsentRequired();
+      if (code === "PART-004" && onFrameRejected) return onFrameRejected();
+      if (isCaptureClosed(code)) return onUnavailable(cause);
       setError(freeTextErrorMessage(cause) ?? participantErrorMessage(cause, "사진을 보내지 못했어요. 다시 시도해 주세요."));
     }
   };

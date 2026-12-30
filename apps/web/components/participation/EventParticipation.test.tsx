@@ -363,7 +363,31 @@ it("전송이 중간에 실패하면 다시 보낼 때 이미 올린 칸은 다�
   fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
 
   await waitFor(() => expect(mockPush).toHaveBeenCalled());
-  expect(mockUpload.mock.calls.map((c) => c[0].slotIndex)).toEqual([0, 1, 2, 2, 3]);
+  // 두 장씩 올린다. 실패한 칸(2)만 두 번이고 나머지는 한 번씩이다.
+  expect(mockUpload.mock.calls.map((c) => c[0].slotIndex).sort()).toEqual([0, 1, 2, 2, 3]);
+  // 올린 순서와 상관없이 칸 순서대로 보낸다 — 순서가 바뀌면 사진이 다른 칸에 들어간다.
+  expect(api.submitEventCompose.mock.calls[0][2].sourceAssetIds).toEqual(["asset-0", "asset-1", "asset-2", "asset-3"]);
+});
+
+it("빨리 두 번 눌러도 한 번만 보낸다", async () => {
+  storeSession();
+  api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
+  mockUpload.mockImplementation(async ({ slotIndex }: { slotIndex: number }) => `asset-${slotIndex}`);
+  render(<EventParticipation slug="wedding-1027" />);
+  fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
+  await waitFor(() => expect(api.startCaptureRun).toHaveBeenCalled());
+  await shootAll();
+
+  const sendButton = screen.getByRole("button", { name: "이 사진으로 만들기" });
+  act(() => {
+    // 한 묶음 안에서 두 번 — 첫 누름의 진행 표시가 버튼을 잠그기 전이다.
+    sendButton.click();
+    sendButton.click();
+  });
+
+  await waitFor(() => expect(mockPush).toHaveBeenCalled());
+  expect(mockUpload).toHaveBeenCalledTimes(4);
+  expect(api.submitEventCompose).toHaveBeenCalledTimes(1);
 });
 
 it("회차가 끝났으면(PART-003) 새 회차를 열고 처음부터 다시 올린다", async () => {

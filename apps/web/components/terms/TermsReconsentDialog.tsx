@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { TermsFullText } from "@/components/terms/TermsFullText";
 import { TermsTitle } from "@/components/terms/TermsTitle";
 import { useModalDialog } from "@/hooks/useModalDialog";
-import { clientApi } from "@/lib/clientApi";
 import {
-  getApiErrorDetails,
   getUserFacingApiErrorMessage,
 } from "@/lib/apiError";
 import {
@@ -14,7 +12,6 @@ import {
   submitTermsConsents,
   type MyTermsConsent,
 } from "@/lib/termsApi";
-import { unregisterPushDevice } from "@/lib/pushDevices";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
 
@@ -230,22 +227,20 @@ export function TermsReconsentDialog({ consents, onDone }: Props) {
     if (isSubmitting || isLoggingOut) return;
     setIsLoggingOut(true);
     setError(null);
-    // 푸시 해제는 쿠키가 있을 때 해야 한다(마이페이지와 같은 순서). 기한이 있고 실패를 삼키므로 출구를 막지 않는다.
-    await unregisterPushDevice();
     try {
-      await clientApi.delete("/api/client/logout");
+      // 모든 화면에 깔리는 창이라 나갈 때만 불러온다.
+      const { endDeviceSession } = await import("@/lib/deviceSession");
+      await endDeviceSession();
     } catch (err) {
       console.error(err);
-      if (getApiErrorDetails(err).status !== 401) {
-        setError(
-          getUserFacingApiErrorMessage(
-            err,
-            "로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.",
-          ),
-        );
-        setIsLoggingOut(false);
-        return;
-      }
+      setError(
+        getUserFacingApiErrorMessage(
+          err,
+          "로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        ),
+      );
+      setIsLoggingOut(false);
+      return;
     }
     // 공용 기기에 앞사람의 사진과 편집 초안을 남기지 않는다. 다만 이 화면의 유일한 출구라 저장소가 멈춰도 나가는 길은 막지 않는다.
     // 지우기는 삭제 표식을 먼저 남기므로, 끝까지 못 기다려도 다음 문서가 사진을 되살리지 않는다.

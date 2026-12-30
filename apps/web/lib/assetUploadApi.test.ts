@@ -53,13 +53,13 @@ describe("uploadAsset", () => {
       contentType: "PNG",
       filename: "sticker.png",
       fileSize: file.size,
-    });
+    }, { signal: expect.any(AbortSignal) });
     // 헤더는 서명에 들어 있다 — 하나라도 빼면 S3 가 403 이다.
     expect(global.fetch).toHaveBeenCalledWith(
       INTENT.uploadUrl,
       expect.objectContaining({ method: "PUT", headers: INTENT.headers, body: file }),
     );
-    expect(mockPost).toHaveBeenNthCalledWith(2, "/api/client/assets/As1/complete");
+    expect(mockPost).toHaveBeenNthCalledWith(2, "/api/client/assets/As1/complete", undefined, { signal: expect.any(AbortSignal) });
   });
 
   // 행사 테마의 로고·배경은 공간 자산이다 — 어느 공간인지 함께 보내야 그 공간의 게시 검사를 통과한다.
@@ -75,7 +75,7 @@ describe("uploadAsset", () => {
       filename: "logo.png",
       fileSize: file.size,
       workspaceId: "Ws1",
-    });
+    }, { signal: expect.any(AbortSignal) });
   });
 
   it("검증이 붐비면(ASSET-006) 잠시 뒤 완료 확인을 다시 부른다", async () => {
@@ -294,7 +294,7 @@ describe("uploadAsset — 실패와 기본값", () => {
       .mockResolvedValueOnce(ok({ ...INTENT, assetId: "As/1 ?" }))
       .mockResolvedValueOnce(ok({ assetId: "As/1 ?", status: "VERIFIED", key: "uploads/a.png" }));
     await uploadAsset({ file: png(), purpose: "FRAME_ASSET" });
-    expect(mockPost).toHaveBeenNthCalledWith(2, "/api/client/assets/As%2F1%20%3F/complete");
+    expect(mockPost).toHaveBeenNthCalledWith(2, "/api/client/assets/As%2F1%20%3F/complete", undefined, { signal: expect.any(AbortSignal) });
   });
 });
 

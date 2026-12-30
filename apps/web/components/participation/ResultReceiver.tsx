@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreparedPhotoFile } from "@/hooks/usePreparedPhotoFile";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
@@ -73,8 +74,6 @@ export function ResultReceiver() {
   const [justTaken, setJustTaken] = useState<{ photos?: Blob[]; frame?: EventFrameRef } | null>(null);
   // 자동 확인을 멈춘 뒤에만 사람에게 다시 확인하라고 한다. 돌고 있는 동안의 버튼은 누를 이유가 없다.
   const [pollGaveUp, setPollGaveUp] = useState(false);
-  // 공유 시트는 누른 직후에만 열린다. 받아 두지 않으면 서명 URL 왕복 뒤 브라우저가 거절한다.
-  const preparedFileRef = useRef<{ token: string; file: File } | null>(null);
   const requestRef = useRef<AbortController | null>(null);
   const pollRef = useRef<number | null>(null);
   const pollStartedRef = useRef(0);
@@ -94,7 +93,6 @@ export function ResultReceiver() {
       setPollGaveUp(false);
       setCopied(false);
       setCopyFailed(false);
-      preparedFileRef.current = null;
       // 토큰이 없거나 바뀌면 앞 행사의 이름을 탭 제목에 남기지 않는다.
       document.title = "사진 받기";
       // 방금 촬영에서 넘어왔으면 서버를 기다리지 않고 그 행사의 모습으로 「만드는 중」을 바로 보여 준다.
@@ -173,33 +171,19 @@ export function ResultReceiver() {
     currentTokenRef.current = token;
   }, [token]);
 
-  // 사진이 나오면 미리 받아 둔다. 공유 시트가 되는 기기(주로 휴대폰)에서만 — 다른 기기에는 필요 없다.
+  // 사진이 나오면 미리 받아 둔다. 공유 시트는 누른 직후에만 열려서, 서명 주소를 다녀온 뒤에는 브라우저가 거절한다.
+  // 다른 결과로 바뀌면 화면이 「불러오는 중」으로 돌아가 주소가 비고, 앞 사진 파일도 함께 비워진다.
   const readyImageUrl = view.kind === "ready" && view.result.status === "DONE" ? (view.result.imageUrl ?? null) : null;
   const readyEventName = view.kind === "ready" ? view.result.eventName : "";
-  useEffect(() => {
-    if (!readyImageUrl || !token || typeof navigator.canShare !== "function") return;
-    const controller = new AbortController();
-    void fetch(readyImageUrl, { credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal })
-      .then((response) => (response.ok ? response.blob() : null))
-      .then((blob) => {
-        if (!blob || controller.signal.aborted) return;
-        preparedFileRef.current = {
-          token,
-          file: new File([blob], `${readyEventName || "행사 사진"}.jpg`, { type: blob.type || "image/jpeg" }),
-        };
-      })
-      // 저장소가 교차 출처 읽기를 막으면 받아 두지 못한다. 저장 버튼이 링크로 받는다.
-      .catch(() => {});
-    return () => controller.abort();
-  }, [readyImageUrl, readyEventName, token]);
+  const filename = `${readyEventName || "행사 사진"}.jpg`;
+  const preparedFile = usePreparedPhotoFile(readyImageUrl, filename);
 
   const onDownload = async () => {
     if (!token) return;
     const requested = token;
     setSaveNotice(null);
-    const prepared = preparedFileRef.current;
-    if (prepared?.token === requested) {
-      const shared = await sharePhotoFile(prepared.file);
+    if (preparedFile) {
+      const shared = await sharePhotoFile(preparedFile);
       if (shared) {
         setSaveNotice(saveImageMessage(shared));
         return;
@@ -209,7 +193,7 @@ export function ResultReceiver() {
     try {
       const { url } = await getResultDownload(requested);
       if (currentTokenRef.current !== requested) return;
-      const saved = await saveImageFromSignedUrl(url, `${readyEventName || "행사 사진"}.jpg`);
+      const saved = await saveImageFromSignedUrl(url, filename);
       if (currentTokenRef.current !== requested) return;
       setSaveNotice(saveImageMessage(saved));
     } catch (error) {

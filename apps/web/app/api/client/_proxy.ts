@@ -127,6 +127,12 @@ function isCrossSiteRequest(req: Request) {
   return origin !== null && origin !== getRequestUrl(req).origin;
 }
 
+/**
+ * 백엔드 한 번을 기다리는 상한. 화면의 상한(`DEFAULT_REQUEST_DEADLINE_MS` 30초)보다 짧아야 화면이 먼저 끊지 않고
+ * 우리가 준 502(CLIENT-003)를 읽는다. 백엔드에서 가장 오래 기다리는 사진 검증(20초)보다는 길다.
+ */
+const UPSTREAM_TIMEOUT_MS = 25_000;
+
 export async function forward(
   req: Request,
   options: ProxyOptions,
@@ -175,6 +181,7 @@ export async function forward(
   */
   Object.assign(headers, bffIdentityHeaders(req.headers));
 
+  const timeout = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
   let upstream: Response;
   try {
     upstream = await fetch(upstreamUrl, {
@@ -187,6 +194,8 @@ export async function forward(
         다른 곳으로 돌려보내면 fetch 가 같은 헤더를 실은 채 그리로 간다. 백엔드 API 는 3xx 를 주지 않으니 오면 장애로 본다.
       */
       redirect: "error",
+      // 화면을 떠난 조회는 백엔드에서도 끊는다. 바꾸는 요청은 끊지 않는다 — 이미 닿았으면 끝까지 가야 결과가 하나다.
+      signal: options.method === "GET" ? AbortSignal.any([timeout, req.signal]) : timeout,
     });
   } catch {
     return buildProxyErrorResult(502, "CLIENT-003", "Failed to reach backend server.");
