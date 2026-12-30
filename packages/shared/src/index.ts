@@ -60,7 +60,6 @@ export {
 } from './shell-origin';
 export {
   APP_LOGIN_CALLBACK,
-  appLoginIntentPath,
   appLoginProviderOf,
   appLoginStartUrl,
   appLoginWebUrl,

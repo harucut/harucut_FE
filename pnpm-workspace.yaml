@@ -1,3 +1,12 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# 새로 올라온 버전은 7일 묵힌 뒤에만 받는다. 요즘 npm 공급망 공격은 악성 버전을 올린 뒤 며칠 안에 들통나 내려간다.
+# 급한 보안 수정은 버전을 콕 집어 예외로 둔다 — 7일이 지나면 그 줄을 지운다.
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - expo-iap@6.8.2
+  - node-forge@1.5.0
+  - minimatch@11.0.25
+  - '@isaacs/nonrecursive-glob-match@1.1.13'

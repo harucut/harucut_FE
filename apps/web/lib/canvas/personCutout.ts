@@ -55,7 +55,7 @@ import type { ImageSegmenter } from "@mediapipe/tasks-vision";
  */
 
 /** 실측한 버전. 올릴 때는 기기에서 다시 재고 위 표의 숫자를 갱신한다. */
-const MEDIAPIPE_VERSION = "1.0.1";
+const MEDIAPIPE_VERSION = "1.5.0";
 
 /**
  * wasm 과 모델을 어디서 받나 — 지금은 **CDN**, 자체 호스팅으로 바꿀 여지를 env 로 열어 둔다.

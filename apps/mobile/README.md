@@ -1,13 +1,11 @@
 # Harucut Mobile
 
 웹을 그대로 띄우는 **WebView 셸**이다. 자기 화면을 그리지 않는다(ADR-0003).
-라우트는 하나다.
+화면은 하나고 라우터가 없다.
 
 | 파일 | 하는 일 |
 |---|---|
-| `app/_layout.tsx` | 안전영역 provider 와 헤더 없는 Stack |
-| `app/index.tsx` | 유일한 라우트 — 셸을 띄운다 |
-| `app/+native-intent.tsx` | 앱 로그인 콜백(`harucut://oauth2/callback`)으로 라우터가 이동하지 않게 막는다 |
+| `index.tsx` | 진입점 — 세로로 잠그고 안전영역 provider 안에 셸을 띄운다 |
 | `components/harucut-web-shell.tsx` | WebView, 안전영역, 상태바 색, 하드웨어 뒤로가기, 외부 링크 |
 | `lib/native-bridge.ts` | 웹이 보내는 요청 처리(사진첩 저장·공유·햅틱·알림·카메라 권한·화면 방향·푸시 토큰) |
 | `lib/app-login.ts` | 구글·Apple 로그인을 시스템 브라우저로 연다 |
