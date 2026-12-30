@@ -1167,6 +1167,7 @@ export function CaptureAndSend({
       return { resultToken, files: submission.files };
     } catch (cause) {
       if (getApiErrorDetails(cause).code !== "PART-009") throw cause;
+      let blocked: unknown = null;
       for (const earlier of submissionsRef.current) {
         if (earlier === submission) continue;
         try {
@@ -1175,11 +1176,13 @@ export function CaptureAndSend({
         } catch (earlierCause) {
           // 서버가 거절한 것은 받아들여진 접수가 아니다. 다음 것을 묻는다. 다만 자격이 끝났거나(401) 지금 답할 수 없다는
           // 것(429·5xx·무응답)은 거절이 아니라서 그대로 알린다.
-          const { status } = getApiErrorDetails(earlierCause);
+          const { status, code } = getApiErrorDetails(earlierCause);
           if (!status || status === 401 || status === 429 || status >= 500) throw earlierCause;
+          // 그사이 회차가 끝났거나(PART-003) 동의·프레임·행사가 바뀌었으면, 남은 접수까지 묻고 나서 그 이유를 알린다.
+          if (code === "PART-002" || code === "PART-003" || code === "PART-004" || isCaptureClosed(code)) blocked ??= earlierCause;
         }
       }
-      throw cause;
+      throw blocked ?? cause;
     }
   };
 
