@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { SingleFieldDialog } from "@/components/ui/SingleFieldDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 export type ManagedFrameVersion = {
   frameVersionId: number;
@@ -146,7 +147,7 @@ export function FrameVersionManager({
                       onClick={() => void submitRestore(version)}
                       className="h-11 shrink-0 rounded-full border border-(--hc-border) px-3 text-[13px] font-semibold disabled:opacity-50"
                     >
-                      {busy === version.frameVersionId ? "되돌리는 중…" : "되돌리기"}
+                      {busy === version.frameVersionId ? <Busy>되돌리는 중</Busy> : "되돌리기"}
                     </button>
                   ) : (
                     <button
@@ -178,7 +179,7 @@ export function FrameVersionManager({
               initialValue=""
               maxLength={200}
               submitLabel="회수"
-              submittingLabel="회수하는 중"
+              submittingLabel="회수 중"
               destructive
               saving={busy === target.frameVersionId}
               error={dialogError}

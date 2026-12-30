@@ -15,11 +15,12 @@ const DEMO_IMAGES = DEMO_PHOTOS;
 
 // 스티커 실물 — 30종 중 성격이 다른 것들만 골라 노출(에셋 자체가 브랜드 언어).
 const SHOWCASE_STICKERS = [
-  "22-hearts",
-  "09-chalkak",
-  "08-camera",
-  "10-oneulne",
-  "23-sparkle",
+  // 크기를 함께 적어 그림이 늦게 와도 줄이 움직이지 않는다.
+  { name: "22-hearts", width: 1024, height: 774 },
+  { name: "09-chalkak", width: 1024, height: 851 },
+  { name: "08-camera", width: 883, height: 679 },
+  { name: "10-oneulne", width: 1024, height: 674 },
+  { name: "23-sparkle", width: 822, height: 728 },
 ];
 
 // 부스에서 못 하는 것 = 하루컷이 파는 것. 요금제 유료 행과 1:1로 맞춘 세 축.
@@ -108,13 +109,15 @@ function AxisVisual({ index }: { index: number }) {
         </div>
         {/* 스티커 실물 — 붙이기 전 상태 그대로 흩뿌려 놓는다. */}
         <div className="flex flex-wrap items-center justify-center gap-4">
-          {SHOWCASE_STICKERS.map((name, i) => (
+          {SHOWCASE_STICKERS.map(({ name, width, height }, i) => (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={name}
               // 메뉴의 「기능」 링크를 미리 불러올 때 스티커 5장(약 670KB)까지 받지 않게 한다.
               loading="lazy"
               src={`/stickers/${name}.png`}
+              width={width}
+              height={height}
               alt=""
               aria-hidden
               className="h-14 w-auto object-contain drop-shadow-lg sm:h-16"

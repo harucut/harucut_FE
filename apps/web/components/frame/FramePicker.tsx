@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Check } from "lucide-react";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import { FRAME_CONFIGS, type FrameId } from "@/constants/frames";
 import { FramePreview } from "@/components/frame/FramePreview";
 import { DEFAULT_FRAME_BACKGROUND_COLOR } from "@/lib/themeBackground";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type FramePickerLayoutMode = "carousel" | "grid";
 
@@ -163,10 +164,10 @@ export function FramePickerConfirm({
 }: {
   onConfirm: () => void;
   confirmDisabled?: boolean;
-  confirmLabel?: string;
+  confirmLabel?: ReactNode;
   /** 넘어갈 수 없는 까닭(촬영 전 확인 — 저장한 프레임·사진 불러오기의 회원 확인, app/create). 단추 바로 위 한 줄이다. */
   notice?: string | null;
-  /** 넘어가기 전에 확인하는 중 — 단추가 「확인 중…」으로 잠긴다. */
+  /** 넘어가기 전에 확인하는 중 — 단추가 「확인 중」으로 잠긴다. */
   busy?: boolean;
 }) {
   return (
@@ -182,7 +183,7 @@ export function FramePickerConfirm({
         onClick={onConfirm}
         className="hc-button-primary inline-flex h-14 w-full items-center justify-center rounded-full px-5 text-[16px] font-extrabold disabled:cursor-not-allowed disabled:opacity-50 md:h-12 md:w-auto md:min-w-50 md:px-6 md:text-[15px]"
       >
-        {busy ? "확인 중…" : confirmLabel}
+        {busy ? <Busy>확인 중</Busy> : confirmLabel}
       </button>
     </div>
   );

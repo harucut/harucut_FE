@@ -21,6 +21,7 @@ import { blobToDataUrl } from "@/lib/canvas/loaders";
 import { STICKERS } from "@/constants/stickers.generated";
 import { Sentences } from "@/components/ui/Sentences";
 import { SegmentButton } from "@/components/ui/SegmentButton";
+import { Spinner } from "@/components/ui/Busy";
 
 /**
  * 프레임 위에 얹을 것을 고른다.
@@ -191,10 +192,8 @@ function PictureTab() {
           "
           title="사진 올리기"
         >
-          <ImagePlus aria-hidden className="size-5" />
-          <span className="text-[12px] font-semibold">
-            {isUploading ? "올리는 중" : "내 사진"}
-          </span>
+          {isUploading ? <Spinner className="size-5 border-2" /> : <ImagePlus aria-hidden className="size-5" />}
+          <span className="text-[12px] font-semibold">{isUploading ? "올리는 중" : "내 사진"}</span>
         </button>
 
         {photos.map((photo) => {
@@ -226,7 +225,7 @@ function PictureTab() {
               </button>
 
               {isProcessing ? (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[rgba(6,20,10,0.5)] px-2 text-center text-[11px] font-medium text-white">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[rgba(6,20,10,0.68)] px-2 text-center text-[11px] font-medium text-white">
                   누끼를 정리하는 중이에요.
                 </div>
               ) : null}
@@ -251,7 +250,7 @@ function PictureTab() {
                   className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[rgba(255,255,255,0.24)] bg-[rgba(6,20,10,0.72)] px-2 py-1 text-[11px] font-medium text-white backdrop-blur hover:bg-[rgba(6,20,10,0.82)] disabled:opacity-50"
                   title="누끼 제거"
                 >
-                  <Scissors className="h-3 w-3" />
+                  {isProcessing ? <Spinner className="size-3 border-2" /> : <Scissors className="h-3 w-3" />}
                   <span>{isProcessing ? "처리 중" : "누끼"}</span>
                 </button>
 
@@ -335,6 +334,7 @@ function TextTab() {
         <span>폰트 크기</span>
         <input
           type="number"
+          inputMode="numeric"
           min={12}
           max={420}
           value={fontSize}

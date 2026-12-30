@@ -303,8 +303,14 @@ body {
     button[class~="h-9"][class~="w-9"],
     a[class~="h-8"][class~="w-8"],
     a[class~="h-9"][class~="w-9"],
-    a[class~="h-11"][class~="w-11"] {
+    a[class~="h-11"][class~="w-11"],
+    /* 아이콘 하나뿐인 것은 크기 이름과 상관없이 폭도 44px 를 지킨다(2026-12-30). */
+    button:has(> svg:only-child),
+    a[aria-label]:has(> svg:only-child) {
       min-width: 44px;
+    }
+    a[aria-label]:has(> svg:only-child) {
+      min-height: 44px;
     }
 
     /*
@@ -373,6 +379,18 @@ body {
   background: color-mix(in srgb, var(--ev-card) 92%, transparent);
   border-radius: 1rem;
   padding: 1.25rem;
+}
+/* 패널까지는 필요 없는 짧은 글(머리줄 · 안내 한 줄 · 오류)의 스크림. 역시 배경 그림이 있을 때만 켜진다. */
+.ev-surface[data-has-bg] .ev-scrim {
+  background: color-mix(in srgb, var(--ev-card) 90%, transparent);
+  border-radius: 0.875rem;
+  padding: 0.5rem 0.75rem;
+}
+/* 아래 단추 자리의 스크림은 화면 끝까지 잇는다. 여백 안쪽만 칠하면 그림 위에 네모가 떠 보인다. */
+.ev-surface[data-has-bg] .ev-actionbar {
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
+  width: auto;
 }
 /*
   촬영 무대. 카메라 앱처럼 행사 색과 무관하게 어둡다 — 밝은 면 위의 프리뷰는 액자처럼 보이고, 셔터와 게이지가

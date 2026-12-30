@@ -27,6 +27,7 @@ import {
   type PhotoStatus,
 } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_FILTERS: Array<{ value: PhotoStatus | ""; label: string }> = [
   { value: "", label: "전체" },
@@ -420,7 +421,7 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
               onClick={() => void (items.length > 0 ? refreshLoaded() : loadFirst(filter))}
               className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
             >
-              다시 시도
+              {loading ? <Busy>불러오는 중</Busy> : "다시 시도"}
             </button>
           </div>
         ) : null}
@@ -513,7 +514,7 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
             onClick={() => void loadMore()}
             className="hc-button-secondary h-11 self-center rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
           >
-            {loading ? "불러오는 중…" : "더 보기"}
+            {loading ? <Busy>불러오는 중</Busy> : "더 보기"}
           </button>
         ) : null}
 
@@ -564,7 +565,7 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
           title="이 사진을 지울까요?"
           description="사진함에서 바로 빠지고, 참가자가 받은 결과 링크로도 더 받을 수 없어요. 되돌릴 수 없어요."
           confirmLabel="지우기"
-          runningLabel="지우는 중…"
+          runningLabel="지우는 중"
           running={busy === confirm.photoId}
           destructive
           onClose={() => setConfirm(null)}

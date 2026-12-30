@@ -10,6 +10,7 @@ import {
   type AdminWorkspaceItem,
 } from "@/lib/admin/cmsApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const EVENT_STATUS_LABEL: Record<AdminEventItem["status"], string> = {
   DRAFT: "초안",
@@ -87,7 +88,7 @@ export function AdminSearchField(props: Props) {
           onClick={() => void run()}
           className="hc-button-secondary h-11 shrink-0 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
         >
-          {busy ? "찾는 중…" : "찾기"}
+          {busy ? <Busy>찾는 중</Busy> : "찾기"}
         </button>
       </div>
       {error ? (

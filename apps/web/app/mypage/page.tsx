@@ -50,6 +50,7 @@ import {
 } from "@/lib/userApi";
 import { listMyMediaPage } from "@/lib/userMediaApi";
 import { listMyFrames } from "@/lib/remoteFrameApi";
+import { Busy, Spinner } from "@/components/ui/Busy";
 
 /**
  * 화면 맨 위 한 줄짜리 알림.
@@ -499,7 +500,7 @@ export default function MyPage() {
             aria-label="프로필 이미지 올리는 중"
             className="absolute inset-0 grid place-items-center rounded-full bg-black/55"
           >
-            <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+            <Spinner className="size-5 border-2 text-white" />
           </div>
         ) : null}
       </div>
@@ -685,8 +686,14 @@ export default function MyPage() {
         disabled={isSubmitting}
         className="hc-button-secondary flex h-11 w-full items-center justify-center gap-2 rounded-full border text-[13px] font-semibold disabled:opacity-50"
       >
-        <LogOut className="h-4 w-4" />
-        로그아웃
+        {isSubmitting && !exitOpen ? (
+          <Busy>로그아웃 중</Busy>
+        ) : (
+          <>
+            <LogOut className="h-4 w-4" />
+            로그아웃
+          </>
+        )}
       </button>
       <button
         type="button"
@@ -898,7 +905,7 @@ export default function MyPage() {
             blocked ? " 복구해도 이용 제한은 그대로예요." : ""
           }`}
           confirmLabel="탈퇴 신청"
-          runningLabel="탈퇴 신청 중…"
+          runningLabel="탈퇴 신청 중"
           destructive
           running={isSubmitting}
           onClose={() => setExitOpen(false)}

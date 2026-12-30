@@ -17,6 +17,7 @@ import {
 } from "@/lib/studio/accessApi";
 import type { WorkspaceRole } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const ROLES: WorkspaceRole[] = ["OWNER", "ADMIN", "OPERATOR", "DESIGNER", "VIEWER"];
 
@@ -178,7 +179,7 @@ export function StudioMembers({
                     }
                     className="h-11 rounded-full px-3 text-(--hc-danger) disabled:opacity-50"
                   >
-                    초대 취소
+                    {busy === inv.invitationId ? <Busy>취소 중</Busy> : "초대 취소"}
                   </button>
                 </li>
               ))}
@@ -209,7 +210,7 @@ export function StudioMembers({
               onClick={() => void issue()}
               className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
             >
-              {busy === "invite" ? "만드는 중…" : "초대 링크 만들기"}
+              {busy === "invite" ? <Busy>만드는 중</Busy> : "초대 링크 만들기"}
             </button>
           </div>
 
@@ -228,7 +229,7 @@ export function StudioMembers({
           title={`${confirm.member.name}님을 소유자로 바꿀까요?`}
           description="소유자는 이 공간의 모든 것을 바꿀 수 있어요. 나를 포함한 다른 소유자의 역할을 바꾸거나 내보낼 수도 있어요."
           confirmLabel="소유자로 바꾸기"
-          runningLabel="바꾸는 중…"
+          runningLabel="바꾸는 중"
           running={busy === confirm.member.userId}
           onClose={() => setConfirm(null)}
           onConfirm={async () => {
@@ -245,7 +246,7 @@ export function StudioMembers({
               : "이 공간의 행사를 더 운영할 수 없고, 행사 사진 권한도 함께 사라져요."
           }
           confirmLabel={confirm.kind === "leave" ? "나가기" : "내보내기"}
-          runningLabel="처리하는 중…"
+          runningLabel="처리 중"
           running={busy === confirm.member.userId}
           destructive
           onClose={() => setConfirm(null)}
@@ -296,7 +297,7 @@ export function LeaveWorkspaceButton({ workspaceId, onLeft }: { workspaceId: str
           title="이 공간에서 나갈까요?"
           description="맡은 행사를 더 운영할 수 없어요. 다시 들어오려면 초대를 받아야 해요."
           confirmLabel="나가기"
-          runningLabel="처리하는 중…"
+          runningLabel="처리 중"
           running={running}
           destructive
           onClose={() => setConfirming(false)}

@@ -23,6 +23,7 @@ import {
 } from "@/lib/studio/studioApi";
 import { useThemeSession } from "@/lib/themeSessionStore";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 export function layoutName(layout: EventLayout) {
   return getFrameConfig(frameIdFromFrameType(layout)).name;
@@ -126,7 +127,7 @@ export function WorkspaceFrameList({
                       onClick={() => void publish(frame)}
                       className="h-11 rounded-full border border-(--hc-border) px-3 text-[13px] font-semibold transition hover:border-(--hc-border-strong) disabled:opacity-50"
                     >
-                      {publishing === frame.frameId ? "발행하는 중…" : latest ? "새 버전 발행" : "발행하기"}
+                      {publishing === frame.frameId ? <Busy>발행 중</Busy> : latest ? "새 버전 발행" : "발행하기"}
                     </button>
                   </span>
                 )}

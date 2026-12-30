@@ -75,6 +75,8 @@ import {
   type PickableFrameVersion,
   type StudioEvent,
 } from "@/lib/studio/studioApi";
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 
 /** 저장·게시 알림이 바에 머무는 시간. 실패 알림은 다음 동작까지 남는다. */
@@ -193,6 +195,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
   const origin = useOrigin();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [form, setForm] = useState<Form | null>(null);
+  const { typing, watch } = useCheckOnLeave();
   const [busy, setBusy] = useState<StudioBusy>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [conflict, setConflict] = useState<{ currentVersion: number | null } | null>(null);
@@ -511,7 +514,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
           })
       : null;
   const noEntitlement = usage !== undefined && !usage.entitlement && !usageError;
-  const slugInvalid = !slugLocked && !EVENT_SLUG_PATTERN.test(form.slug);
+  const slugInvalid = !slugLocked && !EVENT_SLUG_PATTERN.test(form.slug) && typing !== "eventSlug";
 
   // 목차. 고칠 곳에는 점을 찍는다 — 게시 전 체크리스트(초안)와 게시 위반에서 온다.
   const attention = new Set<StudioSectionId>([
@@ -651,7 +654,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
                   dirty ? "hc-button-primary" : "border border-(--hc-border)"
                 }`}
               >
-                {busy === "save" ? "저장하는 중…" : themeUploading ? "이미지 올리는 중…" : "설정 저장"}
+                {busy === "save" ? <Busy>저장 중</Busy> : themeUploading ? <Busy>이미지 올리는 중</Busy> : "설정 저장"}
               </button>
             ) : null}
             {canPublish ? (
@@ -777,6 +780,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
               e.preventDefault();
               trySave();
             }}
+            {...watch}
           >
             <fieldset disabled={!editable || busy !== null} className="flex min-w-0 flex-col gap-8">
               {themeOnly ? null : (
@@ -987,7 +991,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
                         onChange={(e) => update({ retentionDays: e.target.value })}
                       />
                     </Field>
-                    {mismatchCopy ? (
+                    {mismatchCopy && typing !== "resultRetentionDays" ? (
                       <div role="status" className="flex max-w-[65ch] flex-col items-start gap-2 rounded-2xl border border-(--hc-danger-border) p-3 text-[13px]">
                         <p>{mismatchCopy}</p>
                         {fixConsentDays ? (
@@ -1174,7 +1178,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
               onClick={() => void act("publish")}
               className="hc-button-primary h-11 flex-1 rounded-full text-[14px] font-semibold disabled:opacity-50"
             >
-              {busy === "publish" ? "게시하는 중…" : "이대로 게시"}
+              {busy === "publish" ? <Busy>게시 중</Busy> : "이대로 게시"}
             </button>
           </div>
         </StudioSheet>
@@ -1202,7 +1206,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
           title="촬영을 끝낼까요?"
           description="새 참가와 촬영을 더 받지 않아요. 이미 찍은 사진은 보관 기간 동안 결과 링크로 받을 수 있어요."
           confirmLabel="촬영 종료"
-          runningLabel="끝내는 중…"
+          runningLabel="끝내는 중"
           running={busy === "close-capture"}
           destructive
           onClose={() => setConfirmClose(false)}

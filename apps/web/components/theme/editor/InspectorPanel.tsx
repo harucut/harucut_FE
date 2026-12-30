@@ -8,6 +8,7 @@ import { isBlankSourceComponent } from "@/lib/frameApi";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import type { EditorComponent, TextStyleJson } from "@/lib/types/themeEditor";
 import { Sentences } from "@/components/ui/Sentences";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 type OpacityStyle = { opacity?: number };
 
@@ -106,6 +107,8 @@ export const InspectorPanel = memo(function InspectorPanel() {
           <label key={field} className="flex flex-col gap-1 text-xs text-(--hc-muted)">
             {label}
             <input type="number" step={10} disabled={active.locked}
+              // 위치는 음수도 된다. 아이폰 숫자 키패드에는 빼기가 없어 너비·높이에만 띄운다.
+              inputMode={field === "width" || field === "height" ? "numeric" : undefined}
               min={field === "width" || field === "height" ? 1 : undefined}
               value={Math.round(active[field])}
               onChange={(e) => {
@@ -160,7 +163,8 @@ function TextInspector({
   // 서버는 컴포넌트 source 를 빈 값으로 받지 않는다(minLength 1). 그래서 글자를 지운
   // 레이어는 저장 요청에서 빠진다(판정은 lib/frameApi.ts 의 isBlankSourceComponent — 안내와 필터가 같은 함수를 본다). 지우는 것 자체를 막으면 고쳐 쓰지도
   // 못하므로, 막는 대신 사라질 것을 미리 알린다.
-  const isBlank = isBlankSourceComponent(c);
+  const { typing, watch } = useCheckOnLeave();
+  const isBlank = isBlankSourceComponent(c) && typing === null;
   const blankHintId = `text-source-hint-${c.id}`;
 
   return (
@@ -171,7 +175,7 @@ function TextInspector({
         읽혀 같은 문장을 두 번 듣는다. 이름은 "텍스트", 설명은 경고 하나로 나눈다.
         들여쓰기(4.25rem)는 Row 의 라벨 칸(w-14) + gap-3 만큼이라 입력칸에 줄이 맞는다.
       */}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" {...watch}>
         <Row label="텍스트">
           <input
             value={c.source}

@@ -41,6 +41,7 @@ import { sharedPhotoTitle } from "@/lib/mediaShareLink";
 import { useRemoteFrameTheme } from "@/hooks/useRemoteFrameTheme";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 // 비회원이 로그인으로 넘어갈 때 쓰는 경로. 로그인 후 /home에서 보관해 둔 결과물을 자동 저장한다.
 const GUEST_LOGIN_HANDOFF_PATH = buildPathWithRedirect("/login", "/home");
@@ -873,8 +874,8 @@ export default function ShootResultPage() {
   */
   const saveContent = (
     <>
-      <Download aria-hidden className="size-4.5" strokeWidth={2.2} />
-      {isDownloadingImage ? "저장 중" : "사진 저장"}
+      {isDownloadingImage ? null : <Download aria-hidden className="size-4.5" strokeWidth={2.2} />}
+      {isDownloadingImage ? <Busy>저장 중</Busy> : "사진 저장"}
     </>
   );
 
@@ -1069,7 +1070,7 @@ export default function ShootResultPage() {
                 disabled={isHandingOffToLogin}
                 className="hc-button-secondary flex h-12 w-full items-center justify-center rounded-full border text-[14px] font-bold disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {isHandingOffToLogin ? "결과 보관 중…" : "로그인하고 보관하기"}
+                {isHandingOffToLogin ? <Busy>결과 보관 중</Busy> : "로그인하고 보관하기"}
               </button>
             ) : null}
 

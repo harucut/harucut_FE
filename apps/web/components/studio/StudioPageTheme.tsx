@@ -22,6 +22,8 @@ import {
 } from "@/lib/event/pageTheme";
 import type { EntitlementFeature } from "@/lib/studio/usageApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 const COLOR_LABEL: Record<PageThemeColorKey, string> = {
   bg: "바탕",
@@ -160,6 +162,7 @@ export function StudioPageTheme({
   /** 색 견본 카드를 그릴지. 행사 화면은 실제 화면 미리보기가 따로 있어 끈다. 공간·프로젝트 기본값 편집에는 그것뿐이다. */
   showSample?: boolean;
 }) {
+  const { typing, watch } = useCheckOnLeave();
   // 자산 ID → 짧은 조회 URL. 칸이 아니라 ID 로 기억해야, 다시 불러온 테마의 로고·배경이 바뀌면 옛 그림을 쓰지 않는다.
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const requestedRef = useRef(new Set<string>());
@@ -300,10 +303,10 @@ export function StudioPageTheme({
             <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
             세부 색 바꾸기
           </summary>
-          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4" {...watch}>
             {PAGE_THEME_COLOR_KEYS.map((key) => {
               const typed = value.colors?.[key] ?? "";
-              const invalid = typed !== "" && !isHexColor(typed);
+              const invalid = typed !== "" && !isHexColor(typed) && typing !== `themeColor-${key}`;
               return (
                 <label key={key} className="flex flex-col gap-1 text-[13px]">
                   {COLOR_LABEL[key]}
@@ -416,7 +419,7 @@ export function StudioPageTheme({
               </span>
             ) : null}
             <label className="hc-button-secondary flex h-11 cursor-pointer items-center justify-center self-start rounded-full px-4 text-[13px] font-semibold">
-              {uploading === field ? "올리는 중…" : value[field] ? `${label} 바꾸기` : `${label} 올리기`}
+              {uploading === field ? <Busy>올리는 중</Busy> : value[field] ? `${label} 바꾸기` : `${label} 올리기`}
               <input
                 type="file"
                 name={field}

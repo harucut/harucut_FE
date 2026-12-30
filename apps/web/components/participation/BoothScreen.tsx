@@ -36,6 +36,7 @@ import { toConsentDecisions } from "@/lib/event/consentDecisions";
 import { RESULT_FAILED_RETAKE_COPY, pageThemeCopy } from "@/lib/event/pageTheme";
 import type { CaptureRun, EventFrameRef, PublicEvent, ResultStatus } from "@/lib/event/types";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 현장 부스 `/booth`(기획 R5 4절 「부스의 등록과 한 팀의 이용 과정」, ADR-0007 §7).
@@ -358,7 +359,7 @@ export function BoothScreen() {
             <EventLogo className="h-[clamp(2.25rem,5vmin,3.5rem)] w-auto max-w-[40vw] shrink-0 object-contain" />
             {/* 대기 화면은 행사 이름이 크게 나온다. 손님이 이용 중일 때만 작게 둔다. */}
             {phase.kind === "idle" ? null : (
-              <h1 className="min-w-0 truncate text-[clamp(1rem,2.4vmin,1.5rem)] font-bold">{eventName}</h1>
+              <h1 className="ev-scrim min-w-0 truncate text-[clamp(1rem,2.4vmin,1.5rem)] font-bold">{eventName}</h1>
             )}
           </div>
           {/* 운영자가 준비할 때만 보인다. 손님 앞에 띄울 버튼이 아니다. */}
@@ -370,7 +371,7 @@ export function BoothScreen() {
           ) : null}
         </header>
 
-        {error ? <p role="alert" className="text-[clamp(1rem,2.2vmin,1.25rem)] font-semibold text-(--ev-danger)"><Sentences text={error} /></p> : null}
+        {error ? <p role="alert" className="ev-scrim text-[clamp(1rem,2.2vmin,1.25rem)] font-semibold text-(--ev-danger)"><Sentences text={error} /></p> : null}
         {warning ? (
           <p
             role="status"
@@ -382,13 +383,13 @@ export function BoothScreen() {
 
         {phase.kind === "checking" ? (
           <p role="status" className="flex flex-1 items-center justify-center text-[clamp(1rem,2.4vmin,1.5rem)] text-(--ev-muted)">
-            부스를 준비하고 있어요…
+            <span className="ev-scrim">부스를 준비하고 있어요…</span>
           </p>
         ) : null}
 
         {phase.kind === "unavailable" ? (
           <p role="alert" className="flex flex-1 items-center justify-center break-keep text-center text-[clamp(1.125rem,3vmin,2rem)] font-semibold text-(--ev-muted)">
-            <Sentences text={phase.message} />
+            <span className="ev-scrim"><Sentences text={phase.message} /></span>
           </p>
         ) : null}
 
@@ -554,7 +555,7 @@ export function BoothIdleView({
             ) : null}
             {blocked ? <p role="alert" className="break-keep text-[clamp(1rem,2.4vmin,1.5rem)] font-semibold text-(--ev-danger)"><Sentences text={blocked} /></p> : null}
             <EventButton size="booth" disabled={busy || Boolean(blocked)} aria-busy={busy} onClick={onStart}>
-              {busy ? "잠시만요…" : "사진 찍기"}
+              {busy ? <Busy>잠시만요</Busy> : "사진 찍기"}
             </EventButton>
           </>
         ) : (
@@ -822,7 +823,7 @@ function PairingForm({ initialCode, busy, onSubmit }: { initialCode: string; bus
         />
       </label>
       <EventButton type="submit" size="xl" disabled={code.trim().length < 8 || busy} aria-busy={busy}>
-        {busy ? "잠시만요…" : "연결"}
+        {busy ? <Busy>잠시만요</Busy> : "연결"}
       </EventButton>
       <PersonalSessionNotice />
     </form>
@@ -882,7 +883,7 @@ function PersonalSessionNotice() {
         }}
         className="h-11 rounded-full border border-(--ev-border) px-4 text-[14px] font-bold disabled:opacity-60"
       >
-        {leaving ? "로그아웃 중…" : "로그아웃"}
+        {leaving ? <Busy>로그아웃 중</Busy> : "로그아웃"}
       </button>
     </div>
   );

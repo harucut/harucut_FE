@@ -47,7 +47,7 @@ export function BrandMark({
     <Link
       href={href}
       aria-label={label}
-      className="inline-flex items-center gap-2.5 transition-opacity hover:opacity-90"
+      className="inline-flex items-center gap-2.5 max-sm:min-w-11 transition-opacity hover:opacity-90"
     >
       <HieutMark />
       {/* 폰(640px 미만)에서는 언제나 마크만 둔다(2026-11-09). 이름은 링크의 aria-label 이 읽는다. */}

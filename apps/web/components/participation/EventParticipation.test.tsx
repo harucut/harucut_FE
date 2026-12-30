@@ -256,7 +256,7 @@ describe("사진 고르기", () => {
     await toSelect();
     await shootAll();
     fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
-    await screen.findByText(/사진 올리는 중/);
+    expect(await screen.findByRole("button", { name: /사진 올리는 중/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^1번 사진 선택 해제/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^5번 사진/ })).toBeDisabled();
   });
@@ -656,6 +656,8 @@ describe("참가자 자유 문구(D06)", () => {
   it("글자 수를 넘으면 보내지 않고 이유를 알린다", async () => {
     await readyToSend();
     fireEvent.change(screen.getByRole("textbox", { name: "사진에 넣을 문구" }), { target: { value: "열한글자가넘는문구예요" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.blur(screen.getByRole("textbox", { name: "사진에 넣을 문구" }));
     expect(screen.getByRole("alert")).toHaveTextContent("10자까지 쓸 수 있어요.");
     expect(screen.getByRole("button", { name: "이 사진으로 만들기" })).toBeDisabled();
   });

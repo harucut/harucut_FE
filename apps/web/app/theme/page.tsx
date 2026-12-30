@@ -11,6 +11,7 @@ import type { PlanTierCode, SubscriptionUsage } from "@/lib/api-types";
 import { useThemeSession } from "@/lib/themeSessionStore";
 import { getMyUserInfo, getSubscriptionUsage } from "@/lib/userApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 function ThemePageContent() {
   const router = useRouter();
@@ -97,10 +98,10 @@ function ThemePageContent() {
           isLoading={isLoading}
           error={error}
           onRefresh={refresh}
-          // 라벨은 "불러오는 중…"인데 버튼은 눌렸다. 눌러도 조용히 빠져나가서, 목록이
+          // 라벨은 "불러오는 중"인데 버튼은 눌렸다. 눌러도 조용히 빠져나가서, 목록이
           // 늦게 오는 날에는 아무 반응 없는 버튼이 됐다. 상태와 라벨을 맞춘다.
           confirmDisabled={editing ? false : isLoading || isAtCapacity}
-          confirmLabel={editing ? "수정하기" : isLoading ? "불러오는 중…" : isAtCapacity ? "저장 공간을 확인해 주세요" : "새 프레임 만들기"}
+          confirmLabel={editing ? "수정하기" : isLoading ? <Busy>불러오는 중</Busy> : isAtCapacity ? "저장 공간을 확인해 주세요" : "새 프레임 만들기"}
           onSelectionChange={({ remoteFrameId }) => setEditingFrameId(remoteFrameId)}
           showAllSavedFrames
           onConfirm={({ frameId, remoteFrameId }) => {

@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type Props = {
   /** 다이얼로그 제목. 무엇을 바꾸는지 말한다. */
@@ -152,7 +153,7 @@ export function SingleFieldDialog({
               destructive ? "border border-(--hc-danger-border) bg-(--hc-danger-soft-bg) text-(--hc-danger)" : "hc-button-primary"
             }`}
           >
-            {saving ? submittingLabel : submitLabel}
+            {saving ? <Busy>{submittingLabel}</Busy> : submitLabel}
           </button>
         </div>
       </form>

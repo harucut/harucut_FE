@@ -5,6 +5,7 @@ import { useInNativeShell } from "@/hooks/useInNativeShell";
 import { nativeRequestNotificationPermission } from "@/lib/nativeBridge";
 import { registerPushDevice } from "@/lib/pushDevices";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 앱에서만 보이는 알림 설정.
@@ -60,7 +61,7 @@ export function NativeNotificationSetting() {
         disabled={busy}
         className="hc-button-secondary h-11 self-start rounded-full border px-6 text-[13px] font-semibold disabled:opacity-50"
       >
-        {busy ? "여는 중" : "알림 켜기"}
+        {busy ? <Busy>여는 중</Busy> : "알림 켜기"}
       </button>
       {notice ? (
         <p className="text-[12px] font-medium text-(--hc-muted)">{notice}</p>

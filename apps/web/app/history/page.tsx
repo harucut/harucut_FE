@@ -45,6 +45,7 @@ import { isReversedRange, useMediaSearch } from "@/hooks/useMediaSearch";
 import { mergeMedia, usePagedMedia } from "@/hooks/usePagedMedia";
 import { PhotoShareSheet } from "@/components/share/PhotoShareSheet";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 type ViewMode = "grid" | "calendar";
 
@@ -1039,6 +1040,8 @@ function SearchBar({
     const timer = window.setTimeout(() => onSearch(value.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [value, onSearch]);
+  const { typing, watch } = useCheckOnLeave();
+  const showReversed = rangeReversed && typing === null;
   const dateClass = (invalid: boolean) =>
     // .hc-input 의 테두리색이 유틸리티보다 앞서므로 빨강은 !important 로 얹는다.
     `hc-input h-11 min-w-0 flex-1 rounded-xl border px-2 text-[13px] tabular-nums ${
@@ -1067,7 +1070,7 @@ function SearchBar({
           className="hc-input h-11 min-w-0 flex-1 rounded-xl border px-3 text-[15px]"
         />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2" {...watch}>
         <span className="shrink-0 text-[13px] font-semibold text-(--hc-muted)">기간</span>
         <input
           type="date"
@@ -1075,8 +1078,8 @@ function SearchBar({
           max={endDate || undefined}
           onChange={(event) => onChangeStart(event.target.value)}
           aria-label="시작일"
-          aria-invalid={rangeReversed || undefined}
-          className={dateClass(rangeReversed)}
+          aria-invalid={showReversed || undefined}
+          className={dateClass(showReversed)}
         />
         <span className="text-[13px] text-(--hc-muted)">~</span>
         <input
@@ -1085,8 +1088,8 @@ function SearchBar({
           min={startDate || undefined}
           onChange={(event) => onChangeEnd(event.target.value)}
           aria-label="종료일"
-          aria-invalid={rangeReversed || undefined}
-          className={dateClass(rangeReversed)}
+          aria-invalid={showReversed || undefined}
+          className={dateClass(showReversed)}
         />
         {startDate || endDate ? (
           <button
@@ -1346,7 +1349,7 @@ function CalendarView({
               ) : null}
               <span
                 aria-hidden
-                className="absolute inset-0 bg-linear-to-b from-black/45 to-transparent to-45%"
+                className="absolute inset-0 bg-linear-to-b from-black/70 via-black/45 via-25% to-transparent to-55%"
               />
               <span
                 aria-hidden

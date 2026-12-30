@@ -16,6 +16,7 @@ import {
 } from "@/lib/admin/cmsApi";
 import { parseAssetTitle } from "@/lib/serverAssets";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 시스템 프레임 발행. 시스템 기본 프레임은 프레임마다 한 번 발행해야 행사에서 고를 수 있다.
@@ -86,7 +87,7 @@ export function AdminFrames() {
                   onClick={() => void publish(frame)}
                   className="h-11 shrink-0 rounded-full border border-(--hc-border) px-4 text-[13px] font-semibold transition hover:border-(--hc-border-strong) disabled:opacity-50"
                 >
-                  {busy === frame.frameId ? "발행하는 중…" : "발행"}
+                  {busy === frame.frameId ? <Busy>발행 중</Busy> : "발행"}
                 </button>
               </div>
               <FrameVersionManager

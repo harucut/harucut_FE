@@ -16,6 +16,8 @@ import {
 import type { BrandDefaults } from "@/lib/studio/projectsApi";
 import type { ConsentItem, EventLayout, FrameRef } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 /** 켬·끔·정하지 않음(위 단계·서버 기본값을 따름). */
 type Tri = "" | "on" | "off";
@@ -112,6 +114,7 @@ export function StudioBrandDefaults({
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<KindNoticeValue | null>(null);
 
+  const { typing, watch } = useCheckOnLeave();
   const retentionInvalid =
     draft.retentionDays.trim() !== "" && parseWholeNumber(draft.retentionDays, 1) === undefined;
   const dirty = JSON.stringify(patchOf(draft)) !== JSON.stringify(patchOf(saved));
@@ -254,19 +257,19 @@ export function StudioBrandDefaults({
           ) : null}
         </fieldset>
 
-        <label className="flex flex-col gap-1 text-[13px] font-semibold">
+        <label className="flex flex-col gap-1 text-[13px] font-semibold" {...watch}>
           결과 보관 일수
           <input
             type="number"
             min={1}
             inputMode="numeric"
             placeholder="정하지 않음"
-            aria-invalid={retentionInvalid || undefined}
+            aria-invalid={(retentionInvalid && typing === null) || undefined}
             value={draft.retentionDays}
             onChange={(e) => set({ retentionDays: e.target.value })}
             className="hc-input h-11 w-40 rounded-xl border px-3 text-[14px] font-normal"
           />
-          {retentionInvalid ? (
+          {retentionInvalid && typing === null ? (
             <span className="text-[12px] font-normal text-(--hc-danger)">
               1 이상의 정수로 적어 주세요.
             </span>
@@ -326,7 +329,7 @@ export function StudioBrandDefaults({
         disabled={!dirty || busy || uploading || retentionInvalid}
         className="hc-button-primary h-11 self-start rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
       >
-        {busy ? "저장하는 중…" : uploading ? "이미지 올리는 중…" : "기본값 저장"}
+        {busy ? <Busy>저장 중</Busy> : uploading ? <Busy>이미지 올리는 중</Busy> : "기본값 저장"}
       </button>
     </form>
   );

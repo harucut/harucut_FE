@@ -135,7 +135,7 @@ export function MarketingFooter({
 
         <nav
           aria-label="푸터 바로가기"
-          className={`mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] font-semibold ${linkText}`}
+          className={`mt-5 flex flex-wrap items-center gap-x-3 text-[13px] font-semibold ${linkText}`}
         >
           {FOOTER_LINKS.map((item, index) => (
             <Fragment key={item.href}>
@@ -143,8 +143,8 @@ export function MarketingFooter({
               <Link
                 href={item.href}
                 // "기능"처럼 두 글자짜리 라벨은 22px 밖에 안 돼 손가락으로 겨냥이 안 됐다.
-                // 밑줄 위치를 지키면서 최소 폭만 확보한다.
-                className="min-w-11 justify-center text-center underline underline-offset-4 transition"
+                // 밑줄 위치를 지키면서 누르는 면만 44px 로 넓힌다.
+                className="min-h-11 min-w-11 justify-center text-center underline underline-offset-4 transition"
               >
                 {item.label}
               </Link>

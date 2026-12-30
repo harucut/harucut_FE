@@ -40,6 +40,7 @@ import {
   VERIFICATION_EXPIRED_MESSAGE,
 } from "./_hooks/useEmailVerification";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type SignupFieldName = Extract<
   AuthFieldName,
@@ -49,6 +50,16 @@ type SignupFieldName = Extract<
 type SignupErrors = Partial<Record<SignupFieldName, string | null>> & {
   common?: string | null;
   consent?: string | null;
+};
+
+/** 다음 칸으로 넘어갈 때 하는 검사. 보낼 때도 같은 함수로 다시 본다. */
+const FIELD_CHECKS: Partial<Record<AuthFieldName, (value: string, input: HTMLInputElement) => string | null>> = {
+  password: validatePassword,
+  confirmPassword: (value, input) => {
+    const password = input.form ? new FormData(input.form).get("password") : null;
+    return password && password !== value ? "비밀번호가 서로 일치하지 않습니다." : null;
+  },
+  username: (value) => validateUsername(value.trim()),
 };
 
 function SignupPageContent() {
@@ -338,6 +349,7 @@ function SignupPageContent() {
             autoComplete={field.autoComplete}
             required
             error={errors[field.name]}
+            check={FIELD_CHECKS[field.name]}
           />
         ))}
 
@@ -355,7 +367,7 @@ function SignupPageContent() {
           disabled={isSubmitting}
           className="hc-button-ink inline-flex h-12 items-center justify-center rounded-full text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isSubmitting ? "가입 중…" : "회원가입"}
+          {isSubmitting ? <Busy>가입 중</Busy> : "회원가입"}
         </button>
       </form>
     </AuthPageShell>

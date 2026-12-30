@@ -23,7 +23,7 @@ export function WithdrawalRecoveryDialog({ running, onKeep, onRecover }: Props) 
       title="탈퇴를 취소할까요?"
       description="탈퇴를 신청한 계정이에요. 취소하면 지금처럼 하루컷을 쓸 수 있어요."
       confirmLabel="탈퇴 취소하기"
-      runningLabel="취소하는 중"
+      runningLabel="취소 중"
       cancelLabel="로그아웃"
       running={running}
       onClose={onKeep}

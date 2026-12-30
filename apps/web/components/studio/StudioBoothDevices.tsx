@@ -17,6 +17,7 @@ import {
   type BoothDevice,
 } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_LABEL: Record<BoothDevice["status"], string> = {
   PENDING_PAIRING: "연결 대기",
@@ -281,7 +282,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
                         }
                         className="h-11 rounded-full border border-(--hc-border) px-3 text-[13px] font-semibold disabled:opacity-50"
                       >
-                        {device.status === "ACTIVE" ? "다른 기기로 바꾸기" : "코드 다시 받기"}
+                        {device.status === "ACTIVE" ? "다른 기기로 바꾸기" : busy === device.deviceId ? <Busy>받는 중</Busy> : "코드 다시 받기"}
                       </button>
                       <button
                         type="button"
@@ -353,7 +354,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
             disabled={!nameOk || busy !== null}
             className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
           >
-            {busy === "add" ? "추가하는 중…" : "기기 추가"}
+            {busy === "add" ? <Busy>추가 중</Busy> : "기기 추가"}
           </button>
           {!nameOk ? <p className="w-full text-[12px] text-(--hc-muted)">기기 이름을 적으면 추가할 수 있어요.</p> : null}
         </form>
@@ -372,7 +373,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
               : "새 연결 코드를 받아요. 새 기기에서 그 코드를 입력하는 순간 지금 연결된 기기는 끊겨요."
           }
           confirmLabel={confirm.kind === "revoke" ? "해제" : "새 코드 받기"}
-          runningLabel="처리하는 중…"
+          runningLabel="처리 중"
           running={busy === confirm.device.deviceId}
           destructive={confirm.kind === "revoke"}
           onClose={() => setConfirm(null)}

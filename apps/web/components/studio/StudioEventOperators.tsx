@@ -11,6 +11,7 @@ import {
   type EventOperation,
 } from "@/lib/studio/accessApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 행사 운영자 배정(ADR-0009 §3, P3-2). OWNER·ADMIN 이 공간의 운영 담당(OPERATOR)에게 이 행사의 운영 권한을 준다.
@@ -104,7 +105,7 @@ export function StudioEventOperators({
                 onClick={() => void save(operator.userId)}
                 className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
               >
-                {busy === operator.userId ? "저장하는 중…" : "저장"}
+                {busy === operator.userId ? <Busy>저장 중</Busy> : "저장"}
               </button>
             ) : null}
           </li>

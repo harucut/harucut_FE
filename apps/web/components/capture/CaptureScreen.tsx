@@ -280,10 +280,14 @@ export function CaptureScreen({
                 셔터로 3번째 컷을 찍는 순간 둘 다 key 3 이 되어 React 가 지난 숫자를 지우지 못하고 새 숫자와 겹쳐 남겼다(2026-11-30).
               */}
               {isShooting && countdown != null ? (
+                // 밝은 배경에서도 숫자가 읽히게 뒤를 은은하게 어둡힌다. 숫자와 달리 초마다 깜빡이지 않는다.
+                <span aria-hidden className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.42),rgba(0,0,0,0.12)_45%,transparent_75%)]" />
+              ) : null}
+              {isShooting && countdown != null ? (
                 <span
                   key={`count-${countdown}`}
                   aria-hidden
-                  className="hc-count-tick pointer-events-none absolute inset-0 z-10 grid place-items-center font-bold leading-none tabular-nums text-white/80 [text-shadow:0_2px_18px_rgba(0,0,0,0.35)]"
+                  className="hc-count-tick pointer-events-none absolute inset-0 z-10 grid place-items-center font-bold leading-none tabular-nums text-white/90 [text-shadow:0_2px_18px_rgba(0,0,0,0.45)]"
                   style={{ fontSize: countSize }}
                 >
                   {countdown}

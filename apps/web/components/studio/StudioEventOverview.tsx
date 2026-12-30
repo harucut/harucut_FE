@@ -9,6 +9,7 @@ import type { ViolationGroup } from "@/lib/studio/publishViolations";
 import type { EventAction, StudioEvent } from "@/lib/studio/studioApi";
 import type { EventUsage } from "@/lib/studio/usageApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 export type StudioBusy = null | "save" | EventAction;
 
@@ -36,7 +37,7 @@ export function RunButton({
         primary ? "hc-button-primary" : "border border-(--hc-border) enabled:hover:border-(--hc-border-strong)"
       }`}
     >
-      {busy === action ? "처리하는 중…" : children}
+      {busy === action ? <Busy>처리 중</Busy> : children}
     </button>
   );
 }

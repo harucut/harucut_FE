@@ -29,6 +29,7 @@ import {
   resolveRedirectTarget,
 } from "@/lib/redirect";
 import type { AuthFieldName } from "@/components/auth/authFields";
+import { Busy } from "@/components/ui/Busy";
 
 type LoginFieldName = Extract<AuthFieldName, "email" | "password">;
 
@@ -222,7 +223,12 @@ function LoginPageContent() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form
+        onSubmit={handleSubmit}
+        // 둘 중 어느 쪽이 틀렸는지 모른다. 한 칸을 고치면 두 칸의 빨강을 함께 걷는다.
+        onChange={() => setErrors((prev) => (prev.credentials ? {} : prev))}
+        className="flex flex-col gap-4"
+      >
         {searchParams.get("joined") === "1" && !errors.common ? (
           <p role="status" className="hc-feedback rounded-xl border px-3.5 py-2.5 text-[13px]">
             <Sentences text="가입이 끝났어요. 방금 만든 계정으로 로그인해 주세요." />
@@ -266,6 +272,7 @@ function LoginPageContent() {
             placeholder={field.placeholder}
             required
             error={errors[field.name as LoginFieldName]}
+            check={field.name === "email" ? (value) => validateEmail(value.trim()) : undefined}
             invalid={Boolean(errors.credentials)}
           />
         ))}
@@ -290,7 +297,7 @@ function LoginPageContent() {
           disabled={isSubmitting}
           className="hc-button-ink inline-flex h-12 items-center justify-center rounded-full text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isSubmitting ? "로그인 중…" : "로그인"}
+          {isSubmitting ? <Busy>로그인 중</Busy> : "로그인"}
         </button>
 
         {/* 비회원 체험 — 로그인 바로 아래. 가입 없이 촬영을 먼저 체험할 수 있게.

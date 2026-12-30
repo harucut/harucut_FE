@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { getEventPhotoDownload, type Photo } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 원본 주소(5분)를 이만큼만 다시 쓴다. 넘으면 새로 받는다. */
 const FULL_URL_TTL_MS = 4 * 60_000;
@@ -172,7 +173,7 @@ export function EventPhotoViewer({
                   onClick={() => onDownload(photo)}
                   className="h-11 flex-1 rounded-full bg-white text-[14px] font-semibold text-black transition disabled:opacity-50"
                 >
-                  저장
+                  {busy && !covered ? <Busy>저장 중</Busy> : "저장"}
                 </button>
               ) : null}
               {canDelete ? (

@@ -13,6 +13,7 @@ import {
   type PhotoExport,
 } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 묶기를 시작했다는 답이 화면 아래 띠에 머무는 시간. */
 const BAR_NOTICE_MS = 6_000;
@@ -134,7 +135,7 @@ export function StudioPhotoExports({
           onClick={() => void create({ photoIds: selectedIds }, "selected")}
           className={`h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50 ${selecting ? "hc-button-primary" : "hc-button-secondary"}`}
         >
-          고른 사진 묶어 받기 ({selectedIds.length})
+          {busy === "selected" ? <Busy>묶는 중</Busy> : `고른 사진 묶어 받기 (${selectedIds.length})`}
         </button>
         {selecting ? null : (
           <button
@@ -143,7 +144,7 @@ export function StudioPhotoExports({
             onClick={() => void create({ filter: narrowed }, "all")}
             className="h-11 rounded-full border border-(--hc-border) px-4 text-[13px] font-semibold transition enabled:hover:border-(--hc-border-strong) disabled:opacity-50"
           >
-            {Object.keys(narrowed).length > 0 ? "이 조건의 사진 전체 묶어 받기" : "완성된 사진 전체 묶어 받기"}
+            {busy === "all" ? <Busy>묶는 중</Busy> : Object.keys(narrowed).length > 0 ? "이 조건의 사진 전체 묶어 받기" : "완성된 사진 전체 묶어 받기"}
           </button>
         )}
       </div>
@@ -158,7 +159,7 @@ export function StudioPhotoExports({
       {notice && !barNotice ? <KindNotice notice={notice} /> : null}
       {loadError ? <ExportLoadError message={loadError} label="목록 다시 불러오기" onRetry={() => void load()} /> : null}
 
-      <ExportList exports={exports} busy={busy !== null} onDownload={(item) => void download(item)} />
+      <ExportList exports={exports} busy={busy} onDownload={(item) => void download(item)} />
     </section>
   );
 }

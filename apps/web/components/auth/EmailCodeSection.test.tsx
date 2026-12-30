@@ -53,7 +53,7 @@ describe("보내기 전", () => {
   it("보내는 중에는 다시 누를 수 없다", () => {
     setup({ isSending: true });
 
-    expect(screen.getByRole("button", { name: "전송 중…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "전송 중" })).toBeDisabled();
   });
 
   it("이메일을 치면 값과 변경 알림을 함께 넘긴다", () => {
@@ -119,7 +119,7 @@ describe("코드를 보낸 뒤", () => {
   it("확인 중에는 다시 누를 수 없다", () => {
     setup({ ...sent, code: "VJG4K4", isVerifying: true });
 
-    expect(screen.getByRole("button", { name: "확인 중…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "확인 중" })).toBeDisabled();
   });
 
   // 서버 코드는 영숫자 대문자다. 보이는 것만 대문자로 바꾸면 소문자로 친 사람은 다른 값을 보낸다.

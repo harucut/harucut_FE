@@ -229,9 +229,11 @@ export function PhotoShareSheet({ open, onClose, mediaId, title, thumbnailSrc, p
             src={thumbnailSrc}
             alt=""
             referrerPolicy="no-referrer"
-            className="size-14 shrink-0 rounded-xl object-cover object-top"
+            className="size-14 shrink-0 rounded-xl bg-(--hc-surface-muted) object-cover object-top"
           />
-        ) : null}
+        ) : (
+          <span aria-hidden className="size-14 shrink-0 rounded-xl bg-(--hc-surface-muted)" />
+        )}
         <div className="min-w-0">
           <p className="text-[12px] text-(--hc-muted)">하루컷</p>
           <p className="truncate text-[15px] font-bold">{title}</p>

@@ -288,6 +288,8 @@ it("잘못 적은 금액·한도는 알리고 계약을 만들지 않는다", as
   fill(form, /^끝/, "2026-12-31T23:59");
   fill(form, /합성 한도/, "500");
   fill(form, /금액/, "-1000");
+  expect(within(form).queryByText("0 이상의 정수로 적어 주세요.")).not.toBeInTheDocument();
+  fireEvent.blur(within(form).getByLabelText(/금액/));
   expect(within(form).getAllByText("0 이상의 정수로 적어 주세요.").length).toBeGreaterThan(0);
   expect(within(form).getByRole("button", { name: "초안으로 만들기" })).toBeDisabled();
 
@@ -388,6 +390,7 @@ it("기업 총량에서 행사에 배분하고, 배분량을 바꾸며, 넘치�
   const form = screen.getByRole("form", { name: "행사에 배분" });
   fill(form, /행사 ID/, "Ev3");
   fill(form, /배분량/, "0");
+  fireEvent.blur(within(form).getByLabelText(/배분량/));
   expect(within(form).getByText("1 이상의 정수로 적어 주세요.")).toBeInTheDocument();
   expect(within(form).getByRole("button", { name: "배분하기" })).toBeDisabled();
   fill(form, /배분량/, "200");

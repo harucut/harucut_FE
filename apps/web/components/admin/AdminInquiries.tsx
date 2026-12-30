@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AdminListBody, adminErrorMessage, formatDateTime } from "@/components/admin/adminShared";
 import { KindNotice, useLoad, type KindNoticeValue } from "@/components/studio/studioShared";
 import { listInquiries, updateInquiry, type Inquiry, type InquiryStatus } from "@/lib/admin/cmsApi";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   NEW: "새 문의",
@@ -144,7 +145,7 @@ export function AdminInquiries({ onStartContract }: { onStartContract: (inquiry:
                     onClick={() => void save(inquiry, { assigneeNote: note })}
                     className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold aria-disabled:opacity-50"
                   >
-                    {busy?.id === inquiry.inquiryId && !busy.status ? "저장하는 중…" : "메모 저장"}
+                    {busy?.id === inquiry.inquiryId && !busy.status ? <Busy>저장 중</Busy> : "메모 저장"}
                   </button>
                 ) : null}
                 {busy?.id === inquiry.inquiryId && busy.status ? (

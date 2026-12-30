@@ -36,6 +36,7 @@ import {
 import { withRequestDeadline } from "@/lib/requestDeadline";
 import { toServerDateTime } from "@/lib/studio/eventTime";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_LABEL: Record<ContractStatus, string> = {
   DRAFT: "초안",
@@ -265,7 +266,7 @@ export function AdminContracts({
         onOpen={() => setFormOpen(true)}
         onClose={() => setFormOpen(false)}
         onSubmit={() => void create()}
-        submitLabel={creating ? "만드는 중…" : "초안으로 만들기"}
+        submitLabel={creating ? <Busy>만드는 중</Busy> : "초안으로 만들기"}
         submitDisabled={!canCreate || creating}
         notice={notice?.at === "form" ? <KindNotice notice={notice} /> : null}
       >
@@ -385,7 +386,7 @@ export function AdminContracts({
                     onClick={() => void verifyPayment(contract)}
                     className="hc-button-secondary h-11 self-start rounded-full px-4 font-semibold disabled:opacity-50"
                   >
-                    {verifying === contract.contractId ? "확인하는 중…" : "결제 다시 확인"}
+                    {verifying === contract.contractId ? <Busy>확인 중</Busy> : "결제 다시 확인"}
                   </button>
                 ) : null}
                 {TRANSITIONS[contract.status].length > 0 ? (
@@ -440,7 +441,7 @@ export function AdminContracts({
           title={pending.to.title}
           description={pending.to.description}
           confirmLabel={pending.to.label}
-          runningLabel="바꾸는 중…"
+          runningLabel="바꾸는 중"
           running={running}
           destructive={pending.to.destructive}
           onClose={() => setPending(null)}

@@ -34,6 +34,8 @@ import { AuditLogList } from "@/components/audit/AuditLogList";
 import { PERMISSION_LABEL, isThemeOnlyAccess, listMyEvents, listWorkspaceAuditLogs, type MyEvent } from "@/lib/studio/accessApi";
 import { getMyUserInfo } from "@/lib/userApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 /** 행사는 조직 공간에만 만든다 — 개인 공간은 회원 탈퇴 때 통째로 지워진다(백엔드 fork #15, R5 14절). */
 function organizationsOf(workspaces: Workspace[]) {
@@ -609,7 +611,7 @@ function CreateWorkspaceCard({ onCreated }: { onCreated: (workspace: Workspace) 
           disabled={!name.trim() || busy}
           className="hc-button-primary h-11 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
         >
-          {busy ? "만드는 중…" : "시작하기"}
+          {busy ? <Busy>만드는 중</Busy> : "시작하기"}
         </button>
         {!name.trim() ? <p className="text-[12px] text-(--hc-muted)">이름을 적으면 시작할 수 있어요.</p> : null}
       </div>
@@ -631,7 +633,8 @@ function CreateEventCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const slugOk = EVENT_SLUG_PATTERN.test(slug);
-  const slugProblem = slug !== "" && !slugOk;
+  const { typing, watch } = useCheckOnLeave();
+  const slugProblem = slug !== "" && !slugOk && typing !== "newEventSlug";
 
   return (
     <form
@@ -676,7 +679,7 @@ function CreateEventCard({
           placeholder="예: 민지 ♥ 준호 결혼식"
         />
       </label>
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5" {...watch}>
         <label htmlFor="studio-new-slug" className="text-[13px] font-semibold">
           참가 주소
         </label>
@@ -713,7 +716,7 @@ function CreateEventCard({
           disabled={!name.trim() || !slugOk || busy}
           className="hc-button-primary h-11 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
         >
-          {busy ? "만드는 중…" : "행사 만들기"}
+          {busy ? <Busy>만드는 중</Busy> : "행사 만들기"}
         </button>
         {!name.trim() || !slugOk ? <p className="text-[12px] text-(--hc-muted)">행사 이름과 참가 주소를 적으면 만들 수 있어요.</p> : null}
       </div>

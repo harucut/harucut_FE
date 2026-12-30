@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/components/admin/adminShared";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import type { AuditLogItem, AuditLogPage } from "@/lib/auditLog";
+import { Busy } from "@/components/ui/Busy";
 
 const ACTION_LABEL: Record<string, string> = {
   EVENT_CREATED: "행사를 만들었어요",
@@ -143,7 +144,7 @@ export function AuditLogList({
               </p>
               {item.detail ? (
                 <details className="text-[12px] text-(--hc-muted)">
-                  <summary className="flex min-h-9 cursor-pointer items-center">자세히</summary>
+                  <summary className="flex min-h-11 cursor-pointer items-center">자세히</summary>
                   <p className="break-all font-mono leading-relaxed">{item.detail}</p>
                 </details>
               ) : null}
@@ -158,7 +159,7 @@ export function AuditLogList({
           onClick={() => void loadMore()}
           className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
         >
-          {loadingMore ? "불러오는 중…" : "더 보기"}
+          {loadingMore ? <Busy>불러오는 중</Busy> : "더 보기"}
         </button>
       ) : null}
     </div>

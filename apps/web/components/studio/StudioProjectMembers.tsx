@@ -13,6 +13,7 @@ import {
 } from "@/lib/studio/accessApi";
 import { listProjectMembers, putProjectMember, removeProjectMember } from "@/lib/studio/projectsApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type Grant = { operations: EventOperation[]; permissions: EventPermission[] };
 
@@ -132,7 +133,7 @@ export function StudioProjectMembers({ projectId, workspaceId }: { projectId: st
                   }
                   className="hc-button-primary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
                 >
-                  {busy === operator.userId ? "저장하는 중…" : "저장"}
+                  {busy === operator.userId ? <Busy>저장 중</Busy> : "저장"}
                 </button>
               ) : null}
               {member ? (

@@ -227,7 +227,7 @@ export function LandingView() {
             </Link>
             <Link
               href="/frame-maker"
-              className="mt-4 flex w-fit items-center gap-1.5 text-[15px] font-bold text-white hover:opacity-80"
+              className="mt-1.5 flex min-h-11 w-fit items-center gap-1.5 text-[15px] font-bold text-white hover:opacity-80"
             >
               네컷 프레임 만들기 <ArrowRight className="h-4 w-4" />
             </Link>

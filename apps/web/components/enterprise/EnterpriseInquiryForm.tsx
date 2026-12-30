@@ -4,10 +4,12 @@ import { useMemo, useState } from "react";
 import { Mail, Send } from "lucide-react";
 import { withJosa } from "@harucut/shared";
 import { parseWholeNumber } from "@/components/studio/studioFormat";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 import { COMPANY } from "@/constants/company";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { INQUIRY_MESSAGE_MAX, submitInquiry, type InquiryRequest } from "@/lib/inquiryApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const TEXT_FIELDS = [
   { id: "org", label: "단체·회사 이름", placeholder: "예: 하루컷 팬미팅 준비위원회", required: true, maxLength: 100, type: "text" },
@@ -60,6 +62,8 @@ export function EnterpriseInquiryForm() {
   ];
   const emailInvalid = values.email.trim() !== "" && !EMAIL.test(values.email.trim());
   const canSend = missing.length === 0 && !emailInvalid;
+  const { typing, watch } = useCheckOnLeave();
+  const showEmailError = emailInvalid && typing !== "email";
 
   const message = useMemo(() => {
     const lines = [
@@ -132,7 +136,7 @@ export function EnterpriseInquiryForm() {
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {TEXT_FIELDS.map((field) => (
-          <label key={field.id} className="flex min-w-0 flex-col gap-1.5">
+          <label key={field.id} className="flex min-w-0 flex-col gap-1.5" {...watch}>
             <span className="text-[12px] font-bold text-(--hc-text)">
               {field.label}
               {field.required ? (
@@ -142,14 +146,19 @@ export function EnterpriseInquiryForm() {
               )}
             </span>
             <input
+              name={field.id}
               type={field.type}
               value={values[field.id]}
               onChange={(event) => setValues((prev) => ({ ...prev, [field.id]: event.target.value }))}
               placeholder={field.placeholder}
               required={field.required}
               maxLength={field.maxLength}
-              className="hc-input h-11 w-full rounded-xl border px-3.5 text-[14px]"
+              aria-invalid={(field.id === "email" && showEmailError) || undefined}
+              className={`hc-input h-11 w-full rounded-xl border px-3.5 text-[14px] ${field.id === "email" && showEmailError ? "border-(--hc-danger)" : ""}`}
             />
+            {field.id === "email" && showEmailError ? (
+              <span role="alert" className="text-[12px] text-(--hc-danger)">이메일 주소를 확인해 주세요.</span>
+            ) : null}
           </label>
         ))}
         <label className="flex min-w-0 flex-col gap-1.5">
@@ -254,8 +263,8 @@ export function EnterpriseInquiryForm() {
           disabled={!canSend || sending}
           className="hc-button-primary inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-extrabold transition disabled:opacity-40 sm:flex-1"
         >
-          <Send aria-hidden className="h-4 w-4" />
-          {sending ? "보내는 중…" : "문의 남기기"}
+          {sending ? null : <Send aria-hidden className="h-4 w-4" />}
+          {sending ? <Busy>보내는 중</Busy> : "문의 남기기"}
         </button>
         <a
           href={canSend ? mailtoHref : undefined}
@@ -274,11 +283,9 @@ export function EnterpriseInquiryForm() {
       </div>
 
       <p role="status" className="text-[12px] leading-[1.6] text-(--hc-muted)">
-        <Sentences text={emailInvalid
-          ? "이메일 주소를 확인해 주세요."
-          : canSend
-            ? `${COMPANY.hours} 안에 연락드려요. 메일이 편하면 ${COMPANY.email} 로 보내 주셔도 돼요.`
-            : `${withJosa(missing.join(", "), "을/를")} 채우면 문의를 남길 수 있어요.`} />
+        <Sentences text={missing.length === 0
+          ? `${COMPANY.hours} 안에 연락드려요. 메일이 편하면 ${COMPANY.email} 로 보내 주셔도 돼요.`
+          : `${withJosa(missing.join(", "), "을/를")} 채우면 문의를 남길 수 있어요.`} />
       </p>
     </form>
   );

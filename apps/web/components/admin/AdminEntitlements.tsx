@@ -31,6 +31,7 @@ import {
 } from "@/lib/admin/cmsApi";
 import { toServerDateTime } from "@/lib/studio/eventTime";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_LABEL: Record<Entitlement["status"], string> = { ACTIVE: "유효", REVOKED: "회수됨" };
 
@@ -170,7 +171,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
         onOpen={() => setFormOpen(true)}
         onClose={() => setFormOpen(false)}
         onSubmit={() => void grant()}
-        submitLabel={busy ? "주는 중…" : "이용권 주기"}
+        submitLabel={busy ? <Busy>주는 중</Busy> : "이용권 주기"}
         submitDisabled={!canGrant || busy}
         notice={notice?.at === "form" ? <KindNotice notice={notice} /> : null}
       >
@@ -320,7 +321,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                           disabled={busy || quotaOf(alloc.quota) === null || (alloc.mode === "allocate" && !alloc.eventId.trim())}
                           className="hc-button-primary h-11 rounded-full px-4 font-semibold disabled:opacity-50"
                         >
-                          {busy ? "저장하는 중…" : alloc.mode === "allocate" ? "배분하기" : "바꾸기"}
+                          {busy ? <Busy>저장 중</Busy> : alloc.mode === "allocate" ? "배분하기" : "바꾸기"}
                         </button>
                         <button type="button" disabled={busy} onClick={() => setAllocating(null)} className="h-11 rounded-full px-4">
                           그만두기
@@ -362,7 +363,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                           onClick={() => void revoke()}
                           className="h-11 rounded-full border border-(--hc-danger-border) bg-(--hc-danger-soft-bg) px-4 font-semibold text-(--hc-danger) disabled:opacity-50"
                         >
-                          {busy ? "회수하는 중…" : "회수하기"}
+                          {busy ? <Busy>회수 중</Busy> : "회수하기"}
                         </button>
                         <button type="button" disabled={busy} onClick={() => setRevoking(null)} className="h-11 rounded-full px-4">
                           그만두기

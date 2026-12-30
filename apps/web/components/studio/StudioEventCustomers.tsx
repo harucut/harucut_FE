@@ -19,6 +19,7 @@ import {
 } from "@/lib/studio/accessApi";
 import { STUDIO_TIMEZONE } from "@/lib/studio/eventTime";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 function inviteExpiry(iso: string) {
   const date = new Date(iso);
@@ -215,7 +216,7 @@ export function StudioEventCustomers({
           }
           className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
         >
-          {busy === "invite" ? "만드는 중…" : "고객 초대 링크 만들기"}
+          {busy === "invite" ? <Busy>만드는 중</Busy> : "고객 초대 링크 만들기"}
         </button>
         {issued ? (
           <IssuedInviteLink
@@ -231,7 +232,7 @@ export function StudioEventCustomers({
           title="이 초대를 취소할까요?"
           description={`${describeInvitation(cancelling)}. 보낸 링크로 더 들어올 수 없어요.`}
           confirmLabel="초대 취소"
-          runningLabel="취소하는 중…"
+          runningLabel="취소 중"
           cancelLabel="그대로 두기"
           running={busy === cancelling.invitationId}
           destructive
@@ -262,7 +263,7 @@ export function StudioEventCustomers({
               : "이 행사 사진을 더 보거나 내려받을 수 없어요. 다시 주려면 새로 초대해야 해요."
           }
           confirmLabel="권한 회수"
-          runningLabel="처리하는 중…"
+          runningLabel="처리 중"
           running={busy === String(confirm.grantId)}
           destructive
           onClose={() => setConfirm(null)}

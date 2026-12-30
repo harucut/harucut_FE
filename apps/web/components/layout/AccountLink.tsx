@@ -13,7 +13,7 @@ export function AccountLink() {
     <Link
       href="/mypage"
       aria-label="마이페이지"
-      className="grid h-10.5 w-10.5 place-items-center rounded-full border border-(--hc-border) bg-(--hc-surface) text-(--hc-text) transition hover:border-(--hc-border-strong)"
+      className="grid size-11 place-items-center rounded-full border border-(--hc-border) bg-(--hc-surface) text-(--hc-text) transition hover:border-(--hc-border-strong)"
     >
       <User aria-hidden className="h-5 w-5" />
     </Link>

@@ -23,6 +23,7 @@ import { getNativeSaveErrorMessage, NativeSaveError } from "@/lib/nativeBridge";
 import { detectInAppBrowser } from "@/lib/externalBrowser";
 import { copyText, saveImageFromSignedUrl, saveImageMessage, sharePhotoFile, shareOrCopyLink } from "@/lib/share";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 결과 토큰 문법(32바이트 base64url 이 43자). 그 밖의 fragment 는 토큰으로 보내지 않는다. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -258,20 +259,20 @@ export function ResultReceiver() {
         ) : null}
 
         {view.kind === "reading" || view.kind === "loading" ? (
-          <p role="status" className="text-[15px] text-(--ev-muted)">
+          <p role="status" className="ev-scrim text-[15px] text-(--ev-muted)">
             사진을 준비하고 있어요…
           </p>
         ) : null}
 
         {view.kind === "no-token" ? (
-          <p role="alert" className="break-keep text-[16px] leading-relaxed text-(--ev-muted)">
+          <p role="alert" className="ev-readable break-keep text-[16px] leading-relaxed text-(--ev-muted)">
             <Sentences text="받은 링크를 다시 열어 주세요. 링크 끝부분이 빠지면 사진을 찾을 수 없어요. 그래도 안 되면 행사 담당자에게 문의해 주세요." />
           </p>
         ) : null}
 
         {view.kind === "error" ? (
           <div className="flex flex-col gap-3">
-            <p role="alert" className="break-keep text-[16px] font-semibold leading-relaxed text-(--ev-danger)">
+            <p role="alert" className="ev-readable break-keep text-[16px] font-semibold leading-relaxed text-(--ev-danger)">
               <Sentences text={view.message} />
             </p>
             {view.retryable && token ? (
@@ -311,7 +312,7 @@ export function ResultReceiver() {
         ) : null}
 
         {view.kind === "ready" && view.result.status === "DONE" && eventPath ? (
-          <Link href={eventPath} className="flex min-h-11 items-center justify-center text-[14px] font-semibold text-(--ev-muted) underline underline-offset-4">
+          <Link href={eventPath} className="ev-scrim flex min-h-11 items-center justify-center text-[14px] font-semibold text-(--ev-muted) underline underline-offset-4">
             한 번 더 찍기
           </Link>
         ) : null}
@@ -324,7 +325,7 @@ export function ResultReceiver() {
               </p>
             ) : null}
             <EventButton onClick={() => void onDownload()} disabled={downloading} aria-busy={downloading}>
-              {downloading ? "준비 중…" : "사진 저장"}
+              {downloading ? <Busy>준비 중</Busy> : "사진 저장"}
             </EventButton>
           </EventActionBar>
         ) : null}
@@ -389,7 +390,7 @@ function ResultBody({
 
   if (result.status === "EXPIRED") {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="ev-readable flex flex-col gap-2">
         <p role="status" className="break-keep text-[16px] leading-relaxed text-(--ev-muted)">
           <Sentences text={expired} />
         </p>
@@ -399,7 +400,7 @@ function ResultBody({
   }
   if (result.status === "FAILED") {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="ev-readable flex flex-col gap-2">
         <p role="alert" className="break-keep text-[16px] font-semibold leading-relaxed text-(--ev-danger)">
           <Sentences text={failed} />
         </p>
@@ -410,10 +411,10 @@ function ResultBody({
   if (result.status === "PENDING") {
     return (
       <div className="flex flex-col items-center gap-4">
-        <div aria-hidden className="flex h-[52svh] w-full items-center justify-center [container-type:size]">
+        <div aria-hidden className="flex h-[56svh] w-full items-center justify-center [container-type:size]">
           <DevelopingPhoto frame={justTaken?.frame} photos={justTaken?.photos} />
         </div>
-        <p role="status" className="break-keep text-center text-[15px] leading-relaxed text-(--ev-muted)">
+        <p role="status" className="ev-scrim break-keep text-center text-[15px] leading-relaxed text-(--ev-muted)">
           <Sentences text={composing} />
         </p>
       </div>
@@ -425,18 +426,21 @@ function ResultBody({
       {result.imageUrl || result.thumbnailUrl ? (
         // 짧은 서명 URL 이라 next/image 최적화 경로로 보내지 않는다(서버가 주소를 받아 가면 로그에 남는다).
         // 원본을 먼저 쓴다 — 썸네일은 긴 변 512px 라 세로 4컷이면 폭이 170px 로, 참가자가 자기 사진을 처음 보는 순간이 뿌옇다.
-        // 높이를 묶어 「사진 저장」이 첫 화면 안에 들어오게 한다.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={result.imageUrl ?? result.thumbnailUrl ?? undefined}
-          alt="완성된 사진 미리보기"
-          referrerPolicy="no-referrer"
-          fetchPriority="high"
-          className={`mx-auto max-h-[56svh] w-auto max-w-full rounded-xl object-contain shadow-[0_14px_34px_rgba(0,0,0,0.18)] ${waited ? "ev-develop" : ""}`}
-        />
+        // 높이를 묶어 「사진 저장」이 첫 화면 안에 들어오게 한다. 상자는 사진이 오기 전부터 같은 크기다 — 비율을 미리
+        // 모르고, 늦게 온 사진이 아래 단추를 밀면 누르려던 것을 놓친다. 만드는 동안의 상자와도 같다.
+        <div className="flex h-[56svh] items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={result.imageUrl ?? result.thumbnailUrl ?? undefined}
+            alt="완성된 사진 미리보기"
+            referrerPolicy="no-referrer"
+            fetchPriority="high"
+            className={`max-h-full max-w-full rounded-xl shadow-[0_14px_34px_rgba(0,0,0,0.18)] ${waited ? "ev-develop" : ""}`}
+          />
+        </div>
       ) : null}
       {untilText ? (
-        <p className="text-center text-[13px] text-(--ev-muted)">{untilText}까지 받을 수 있어요.</p>
+        <p className="ev-scrim self-center text-center text-[13px] text-(--ev-muted)">{untilText}까지 받을 수 있어요.</p>
       ) : null}
     </div>
   );

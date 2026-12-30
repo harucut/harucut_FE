@@ -13,6 +13,7 @@ import {
   type Project,
 } from "@/lib/studio/projectsApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 프로젝트와 브랜드 기본값(ADR-0009 §2, P3-1). 조직 공간 OWNER·ADMIN 만 쓴다.
@@ -98,7 +99,7 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
           disabled={!newName.trim() || busy !== null}
           className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
         >
-          {busy === "create" ? "만드는 중…" : "프로젝트 만들기"}
+          {busy === "create" ? <Busy>만드는 중</Busy> : "프로젝트 만들기"}
         </button>
       </form>
 
@@ -135,8 +136,8 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
                       onChange={(e) => setRenaming({ projectId: project.projectId, name: e.target.value })}
                       className="hc-input h-11 min-w-0 flex-1 rounded-xl border px-3 text-[14px]"
                     />
-                    <button type="submit" disabled={busy !== null} className="h-11 rounded-full px-3 text-[13px] font-semibold">
-                      저장
+                    <button type="submit" disabled={busy !== null} className="h-11 rounded-full px-3 text-[13px] font-semibold disabled:opacity-50">
+                      {busy === project.projectId ? <Busy>저장 중</Busy> : "저장"}
                     </button>
                     <button type="button" onClick={() => setRenaming(null)} className="h-11 rounded-full px-3 text-[13px]">
                       취소

@@ -161,6 +161,8 @@ describe("프리셋", () => {
     render(<Harness />);
     const input = screen.getByLabelText("바탕 색 값");
     fireEvent.change(input, { target: { value: "#12" } });
+    expect(input).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(input);
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("#RRGGBB 로 적어 주세요.")).toBeInTheDocument();
   });

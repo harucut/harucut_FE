@@ -51,6 +51,7 @@ import {
   type ServerDraftStatus,
 } from "@/components/theme/editor/useServerFrameDraft";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 서버 초안 상태 줄. 빈 문자열이면 아무것도 띄우지 않는다. */
 const SERVER_DRAFT_STATUS_TEXT: Record<ServerDraftStatus, string> = {
@@ -865,7 +866,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
                 disabled={isSaving || isLoadingFrame || hasRemoteLoadFailure}
                 className="hc-button-primary inline-flex h-11 items-center rounded-full px-5 text-[13px] font-extrabold disabled:opacity-50"
               >
-                {isSaving ? "저장 중…" : remoteFrameId ? "수정 저장" : "저장"}
+                {isSaving ? <Busy>저장 중</Busy> : remoteFrameId ? "수정 저장" : "저장"}
               </button>
             }
           />
@@ -971,7 +972,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
               disabled={isDeleting || isSaving}
               className="inline-flex h-11 items-center rounded-full px-4 text-[13px] font-semibold text-(--hc-danger) transition hover:bg-(--hc-surface-well) disabled:opacity-50"
             >
-              {isDeleting ? "삭제 중…" : "이 프레임 삭제"}
+              {isDeleting ? <Busy>삭제 중</Busy> : "이 프레임 삭제"}
             </button>
           </div>
         ) : null}
@@ -1002,7 +1003,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           title="이 프레임을 지울까요?"
           description="지운 프레임은 되돌릴 수 없어요."
           confirmLabel="지우기"
-          runningLabel="지우는 중…"
+          runningLabel="지우는 중"
           running={isDeleting}
           destructive
           onClose={() => setIsDeleteConfirmOpen(false)}
@@ -1122,7 +1123,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
                 disabled={isSaving}
                 className="hc-button-primary rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-50"
               >
-                {isSaving ? "저장 중…" : remoteFrameId ? "수정 저장" : "저장"}
+                {isSaving ? <Busy>저장 중</Busy> : remoteFrameId ? "수정 저장" : "저장"}
               </button>
             </div>
           </div>

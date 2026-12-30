@@ -148,7 +148,7 @@ describe("로그아웃", () => {
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
 
     await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: "로그아웃" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "로그아웃 중" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "회원 탈퇴" })).toBeDisabled();
 
     await act(async () => finish());

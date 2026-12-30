@@ -61,6 +61,7 @@ import { safeAssetUrl } from "@/lib/event/pageTheme";
 import { FreeTextComposer, type FreeTextValue } from "@/components/participation/FreeTextComposer";
 import { FrameWithPhotos, frameFitStyle, rotatedPhotos } from "@/components/participation/FrameWithPhotos";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 개인 휴대폰 참가 `/e/{slug}`(기획 R5 4절, ADR-0007 §5).
@@ -422,22 +423,24 @@ export function EventParticipation({ slug, initialEvent = null }: { slug: string
         {step.kind === "loading" ? (
           <>
             <h1 className="sr-only">{eventName}</h1>
-            <p role="status" className="text-[15px] text-(--ev-muted)">행사 정보를 불러오고 있어요…</p>
+            <p role="status" className="ev-scrim text-[15px] text-(--ev-muted)">행사 정보를 불러오고 있어요…</p>
           </>
         ) : null}
 
         {step.kind === "unavailable" ? (
           <div className="flex flex-1 flex-col justify-center gap-3 pb-[40svh]">
-            <EventTitle>{eventName}</EventTitle>
-            <p role="alert" className="text-[16px] leading-relaxed text-(--ev-muted)"><Sentences text={step.message} /></p>
+            <div className="ev-readable flex flex-col gap-3">
+              <EventTitle>{eventName}</EventTitle>
+              <p role="alert" className="text-[16px] leading-relaxed text-(--ev-muted)"><Sentences text={step.message} /></p>
+            </div>
           </div>
         ) : null}
 
         {error ? (
-          <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)"><Sentences text={error} /></p>
+          <p role="alert" className="ev-scrim text-[14px] font-semibold text-(--ev-danger)"><Sentences text={error} /></p>
         ) : null}
         {notice ? (
-          <p role="status" className="text-[14px] font-semibold"><Sentences text={notice} /></p>
+          <p role="status" className="ev-scrim text-[14px] font-semibold"><Sentences text={notice} /></p>
         ) : null}
 
         {step.kind === "intro" && event ? (
@@ -597,7 +600,7 @@ export function IntroStep({ event, frames, busy, onJoin }: { event: PublicEvent;
       <EventActionBar>
         {event.captureOpen ? (
           <EventButton onClick={onJoin} disabled={busy} aria-busy={busy}>
-            {busy ? "잠시만요…" : "참여하기"}
+            {busy ? <Busy>잠시만요</Busy> : "참여하기"}
           </EventButton>
         ) : null}
         {event.captureOpen ? (
@@ -660,7 +663,7 @@ export function ConsentStep({
       </ul>
       <EventActionBar>
         <EventButton size={booth ? "booth" : "lg"} disabled={missingRequired || busy} aria-busy={busy} onClick={() => onSubmit(checked)}>
-          {busy ? "잠시만요…" : "동의하고 계속"}
+          {busy ? <Busy>잠시만요</Busy> : "동의하고 계속"}
         </EventButton>
       </EventActionBar>
     </section>
@@ -713,7 +716,7 @@ export function HomeStep({
       </div>
       {hasResults ? (
         <div className="flex flex-col gap-2.5">
-          <h2 className="text-[16px] font-bold">이 행사에서 만든 사진</h2>
+          <h2 className="ev-scrim self-start text-[16px] font-bold">이 행사에서 만든 사진</h2>
           <ul className="flex flex-col gap-2.5">
             {results.map((job, index) => {
               // 기한이 지난 사진은 받을 수 없다. 누르면 실패할 버튼을 두지 않고 지났다고 말한다.
@@ -724,8 +727,11 @@ export function HomeStep({
                 {job.thumbnailUrl ? (
                   // 짧은 서명 URL 이라 next/image 로 보내지 않는다. Referer 도 보내지 않는다.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={job.thumbnailUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-14 shrink-0 rounded-lg object-cover" />
-                ) : null}
+                  <img src={job.thumbnailUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-14 shrink-0 rounded-lg bg-(--ev-bg) object-cover" />
+                ) : (
+                  // 아직 사진이 없어도 자리는 잡아 둔다. 완성되면 글이 옆으로 밀리지 않는다.
+                  <span aria-hidden className="size-14 shrink-0 rounded-lg bg-(--ev-bg)" />
+                )}
                 <span className="min-w-0 flex-1 text-[14px] font-semibold">
                   {index + 1}번째 사진 · {expired ? "받을 수 있는 기간이 지났어요" : job.status === "DONE" ? "완성" : job.status === "PENDING" ? "만드는 중" : "실패"}
                   {/* 실패 코드가 있으면 무엇을 하면 되는지 말해 준다(원본 없음 → 다시 찍기 등). */}
@@ -772,7 +778,7 @@ export function HomeStep({
         </div>
       ) : null}
       {optionalItems.length > 0 ? (
-        <details className="text-[13px] text-(--ev-muted)">
+        <details className="ev-scrim text-[13px] text-(--ev-muted)">
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">선택 동의 철회</summary>
           <ul className="flex flex-col gap-2 pb-2">
             {optionalItems.map((item) => (
@@ -936,7 +942,7 @@ export function CameraProblem({
           {copied ? "링크를 복사했어요. Safari나 Chrome에 붙여 넣어 주세요" : "링크 복사"}
         </EventButton>
       )}
-      {copied === false ? <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)"><Sentences text="복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요." /></p> : null}
+      {copied === false ? <p role="alert" className="ev-scrim text-[14px] font-semibold text-(--ev-danger)"><Sentences text="복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요." /></p> : null}
       {onLeave ? (
         <EventButton tone="quiet" size="md" onClick={onLeave}>
           {leaveLabel ?? "뒤로"}
@@ -1313,7 +1319,7 @@ export function CaptureAndSend({
 
   return (
     <section className="ev-step flex flex-1 flex-col gap-4">
-      <div className="flex min-h-11 items-center gap-2">
+      <div className="ev-scrim flex min-h-11 items-center gap-2">
         <button
           type="button"
           onClick={retakeAll}
@@ -1326,12 +1332,13 @@ export function CaptureAndSend({
         <h2 className={`font-extrabold tracking-[-0.01em] ${booth ? "text-[clamp(1.5rem,4vmin,2.5rem)]" : "text-[18px]"}`}>사진 선택</h2>
       </div>
       {error ? (
-        <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)">
+        <p role="alert" className="ev-scrim text-[14px] font-semibold text-(--ev-danger)">
           <Sentences text={error} />
         </p>
       ) : null}
       {sending ? (
-        <p role="status" className="text-center text-[15px] font-semibold text-(--ev-muted)">
+        // 화면에서는 아래 단추가 같은 말을 한다. 위에 줄을 끼우면 사진이 밀린다.
+        <p role="status" className="sr-only">
           <Sentences text={sending} />
         </p>
       ) : null}
@@ -1346,7 +1353,7 @@ export function CaptureAndSend({
           stacked={!booth}
           emptyStateText="찍은 사진이 없어요. 다시 찍어 주세요."
           incompleteButtonLabel="4장을 골라 주세요"
-          nextButtonLabel="이 사진으로 만들기"
+          nextButtonLabel={sending ? <Busy>{sending}</Busy> : "이 사진으로 만들기"}
           nextDisabled={Boolean(sending) || freeTextBlocked}
           onToggleSelect={(index) => setSelected((prev) => toggleIndexInSlots(prev, index))}
           onNext={() => void send()}
@@ -1375,7 +1382,7 @@ export function CaptureAndSend({
       </div>
       {/* 회선이 멈춰도 나갈 길이 있다. 찍은 사진을 잃으니 한 번 더 눌러야 나간다. */}
       {onLeave ? (
-        <button type="button" onClick={leave} className="mx-auto flex min-h-11 items-center px-3 text-[14px] font-semibold text-(--ev-muted)">
+        <button type="button" onClick={leave} className="ev-scrim mx-auto flex min-h-11 items-center px-3 text-[14px] font-semibold text-(--ev-muted)">
           {leaveText}
         </button>
       ) : null}

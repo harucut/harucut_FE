@@ -6,6 +6,7 @@ import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import type { EntitlementTerms } from "@/lib/admin/cmsApi";
 import type { EntitlementFeature } from "@/lib/studio/usageApi";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 export const FEATURE_LABEL: Record<EntitlementFeature, string> = {
   CUSTOM_THEME: "행사 화면 디자인",
@@ -105,27 +106,32 @@ export function describeTerms(terms: EntitlementTerms) {
 
 /** 계약과 수동 부여가 같은 이용권 조건을 쓴다(백엔드 EntitlementTerms). */
 export function TermsFields({ value, onChange }: { value: TermsDraft; onChange: (next: TermsDraft) => void }) {
-  const number = (key: Exclude<keyof TermsDraft, "features">, label: string, required = false, min = 0) => (
-    <label className="flex flex-col gap-1 text-[13px]">
+  const { typing, watch } = useCheckOnLeave();
+  const number = (key: Exclude<keyof TermsDraft, "features">, label: string, required = false, min = 0) => {
+    const wrong = typing !== key && isInvalidNumber(value[key], min);
+    return (
+    <label className="flex flex-col gap-1 text-[13px]" {...watch}>
       <span>
         {label}
         <FieldTag required={required} />
       </span>
       <input
         type="number"
+        name={key}
         min={min}
         inputMode="numeric"
         required={required}
-        aria-invalid={isInvalidNumber(value[key], min) || undefined}
+        aria-invalid={wrong || undefined}
         value={value[key]}
         onChange={(e) => onChange({ ...value, [key]: e.target.value })}
         className="hc-input h-11 rounded-xl border px-3 text-[14px]"
       />
-      {isInvalidNumber(value[key], min) ? (
+      {wrong ? (
         <span className="text-[12px] text-(--hc-danger)">{min > 0 ? `${min} 이상의 정수로 적어 주세요.` : INVALID_NUMBER_MESSAGE}</span>
       ) : null}
     </label>
-  );
+    );
+  };
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 text-[14px] font-semibold">이용권 조건</legend>
@@ -174,26 +180,29 @@ export function TextField({
   type?: "text" | "datetime-local" | "number";
   maxLength?: number;
   help?: string;
-  /** 칸 아래에 보일 입력 오류. 있으면 aria-invalid 도 건다. */
+  /** 칸 아래에 보일 입력 오류. 있으면 aria-invalid 도 건다. 치는 동안에는 숨기고 칸을 떠날 때 보인다. */
   error?: string;
 }) {
+  const { typing, watch } = useCheckOnLeave();
+  const shownError = typing === null ? error : undefined;
   return (
-    <label className="flex min-w-0 flex-col gap-1 text-[13px]">
+    <label className="flex min-w-0 flex-col gap-1 text-[13px]" {...watch}>
       <span>
         {label}
         <FieldTag required={required} />
       </span>
       <input
         type={type}
+        inputMode={type === "number" ? "numeric" : undefined}
         required={required}
         maxLength={maxLength}
         value={value}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={shownError ? true : undefined}
         onChange={(e) => onChange(e.target.value)}
         className="hc-input h-11 w-full rounded-xl border px-3 text-[14px]"
       />
       {help ? <span className="text-[12px] text-(--hc-muted)">{help}</span> : null}
-      {error ? <span className="text-[12px] text-(--hc-danger)">{error}</span> : null}
+      {shownError ? <span className="text-[12px] text-(--hc-danger)">{shownError}</span> : null}
     </label>
   );
 }
@@ -225,7 +234,7 @@ export function AdminToggleForm({
   onOpen: () => void;
   onClose: () => void;
   onSubmit: () => void;
-  submitLabel: string;
+  submitLabel: ReactNode;
   submitDisabled: boolean;
   /** 제출 결과. 펼친 폼에서는 제출 버튼 위, 접힌 뒤에는 여는 버튼 아래에 뜬다. */
   notice?: ReactNode;

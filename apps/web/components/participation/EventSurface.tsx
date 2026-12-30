@@ -39,7 +39,7 @@ function useMetaThemeColor(color?: string | null) {
  * 칠하면 13px 안내가 읽히지 않는다 — 읽어야 하는 글은 기본 서체로 둔다.
  *
  * 배경 그림은 페이지가 아니라 뒤의 고정 층에 깐다. 페이지 높이가 바뀌어도 그림이 늘어나거나 흔들리지 않는다.
- * 그림 위에 놓이는 글은 `.ev-readable` 패널에 담아 읽히게 한다(`data-has-bg`).
+ * 그림 위에 놓이는 글은 `.ev-readable` 패널에, 짧은 한 줄은 `.ev-scrim` 에 담아 읽히게 한다(`data-has-bg`).
  */
 export function EventSurface({
   theme,
@@ -112,7 +112,7 @@ export function EventLogo({ className = "h-10 w-auto max-w-[60%] self-start obje
 /** 휴대폰 화면의 작은 머리줄 — 할 일이 주인공인 단계에서 로고와 행사 이름을 한 줄로 둔다. 미리보기도 같은 것을 쓴다. */
 export function EventCompactHeader({ name }: { name: string }) {
   return (
-    <header className="flex min-h-9 items-center gap-2.5">
+    <header className="ev-scrim flex min-h-9 items-center gap-2.5">
       <EventLogo className="h-7 w-auto max-w-[40%] shrink-0 object-contain" />
       <h1 className="min-w-0 truncate text-[15px] font-bold">{name}</h1>
     </header>
@@ -173,7 +173,7 @@ export function EventLinkButton({ href, children }: { href: string; children: Re
  */
 export function EventActionBar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 mt-auto flex w-full flex-col gap-2.5 bg-linear-to-t from-(--ev-bg) from-85% to-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
+    <div className="ev-actionbar sticky bottom-0 z-10 mt-auto flex w-full flex-col gap-2.5 bg-linear-to-t from-(--ev-bg) from-85% to-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
       {children}
     </div>
   );

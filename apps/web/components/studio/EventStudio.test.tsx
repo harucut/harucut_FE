@@ -236,10 +236,12 @@ it("적힌 일수가 하나면 보관 일수로 고쳐 준다. 게시 확인은 
   expect(screen.queryByText(/동의문에는/)).not.toBeInTheDocument();
 });
 
-it("참가 주소 형식이 틀리면 칸에서 바로 알린다", async () => {
+it("참가 주소 형식이 틀리면 칸을 떠날 때 알린다", async () => {
   await renderStudio();
   const input = screen.getByLabelText("참가 주소");
   fireEvent.change(input, { target: { value: "ab" } });
+  expect(input).not.toHaveAttribute("aria-invalid", "true");
+  fireEvent.blur(input);
   expect(input).toHaveAttribute("aria-invalid", "true");
 });
 
@@ -482,7 +484,7 @@ it("행사 화면 이미지를 올리는 동안에는 설정 저장을 막는다
   fireEvent.change(screen.getByLabelText("로고 올리기"), {
     target: { files: [new File(["x"], "logo.png", { type: "image/png" })] },
   });
-  expect(await screen.findByRole("button", { name: "이미지 올리는 중…" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "이미지 올리는 중" })).toBeDisabled();
 
   await act(async () => finish({ assetId: "AsLogo", key: "k", url: "https://s3/logo.png" }));
   expect(screen.getByRole("button", { name: "설정 저장" })).toBeEnabled();

@@ -5,6 +5,7 @@ import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { FREE_CELL_COUNT, freeCellsEnabled, validateCells, type FreeCell, type FreeCellShape } from "@/lib/frameCells";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import { Sentences } from "@/components/ui/Sentences";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 const FIELDS: Array<{ key: "x" | "y" | "width" | "height" | "rotation"; label: string; unit: string }> = [
   { key: "x", label: "가로 위치", unit: "px" },
@@ -25,13 +26,15 @@ export const CellsPanel = memo(function CellsPanel() {
   const updateCell = useThemeEditorStore((s) => s.updateCell);
   const setCellShot = useThemeEditorStore((s) => s.setCellShot);
   const [open, setOpen] = useState(0);
+  const { typing, watch } = useCheckOnLeave();
 
   if (!frameId) return null;
   const enabled = freeCellsEnabled();
   // 합성이 아직 자유 칸을 그리지 못하는 동안에는 새로 켜지 못하게 숨긴다. 이미 칸을 옮겨 둔 프레임은 되돌릴 길을 남긴다.
   if (!enabled && cells === null) return null;
   const layout = FRAME_LAYOUTS[frameId];
-  const violations = cells ? validateCells(cells, { width: layout.totalWidth, height: layout.totalHeight }) : [];
+  // 숫자를 치는 도중의 값으로는 어긋났다고 하지 않는다.
+  const violations = cells && typing === null ? validateCells(cells, { width: layout.totalWidth, height: layout.totalHeight }) : [];
 
   return (
     <section aria-labelledby="theme-cells-title" className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
@@ -81,12 +84,14 @@ export const CellsPanel = memo(function CellsPanel() {
               </button>
             ))}
           </div>
+          <div {...watch}>
           <CellFields
             index={open}
             cell={cells[open]}
             onChange={(patch) => updateCell(open, patch)}
             onShot={(shot) => setCellShot(open, shot)}
           />
+          </div>
           {violations.length > 0 ? (
             <ul role="alert" className="flex flex-col gap-0.5 text-[12px] text-(--hc-danger)">
               {violations.map((v, i) => (

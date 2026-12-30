@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ServerAsset } from "@/lib/serverAssets";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 export function ServerAssetPicker({
   assets,
@@ -89,7 +90,7 @@ export function ServerAssetPicker({
                 />
               )}
               <span className="block truncate py-1">
-                {busy === asset.id ? "불러오는 중…" : asset.name}
+                {busy === asset.id ? <Busy>불러오는 중</Busy> : asset.name}
               </span>
             </button>
           ))}

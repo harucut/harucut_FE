@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type Props = {
   /** 무엇을 하려는지. 질문이 아니라 할 일을 적는다("사진을 지울까요?"). */
@@ -153,7 +154,7 @@ export function ConfirmDialog({
               : "hc-button-primary"
           }`}
         >
-          {running ? (runningLabel ?? confirmLabel) : confirmLabel}
+          {running ? <Busy>{runningLabel ?? confirmLabel}</Busy> : confirmLabel}
         </button>
       </div>
     </ModalShell>
