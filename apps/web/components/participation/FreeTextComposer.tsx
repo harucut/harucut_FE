@@ -13,8 +13,10 @@ import {
 } from "@/lib/event/freeText";
 import type { EventFrameRef } from "@/lib/event/types";
 import { outputLogoRect } from "@/lib/event/outputLogo";
-import { FrameWithPhotos } from "@/components/participation/FrameWithPhotos";
+import { FrameWithPhotos, frameIsTall, frameRatioStyle } from "@/components/participation/FrameWithPhotos";
 import { Sentences } from "@/components/ui/Sentences";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
+import { Busy } from "@/components/ui/Busy";
 
 export type FreeTextValue = { text: string; styleId: string };
 
@@ -101,10 +103,13 @@ export function FreeTextComposer({
   const multiline = config.maxLines > 1;
   const inputClass =
     "w-full rounded-xl border border-(--ev-border) bg-(--ev-card) px-3 text-[16px] disabled:opacity-60";
-  const help = problem ?? previewError;
+  // 치는 동안에는 덜 쓴 문구다. 칸을 떠난 뒤에 무엇이 안 되는지 말한다.
+  const { typing, watch } = useCheckOnLeave();
+  const wrong = Boolean(problem) && typing === null;
+  const help = typing === null ? (problem ?? previewError) : null;
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
+    <section aria-labelledby={`${id}-title`} className="ev-readable flex flex-col gap-3" {...watch}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 id={`${id}-title`} className="text-[16px] font-bold">
           사진에 넣을 문구
@@ -118,7 +123,7 @@ export function FreeTextComposer({
         <textarea
           aria-labelledby={`${id}-title`}
           aria-describedby={help ? `${id}-help` : undefined}
-          aria-invalid={Boolean(problem)}
+          aria-invalid={wrong}
           rows={config.maxLines}
           value={rawText}
           disabled={disabled}
@@ -131,7 +136,7 @@ export function FreeTextComposer({
           enterKeyHint="done"
           aria-labelledby={`${id}-title`}
           aria-describedby={help ? `${id}-help` : undefined}
-          aria-invalid={Boolean(problem)}
+          aria-invalid={wrong}
           value={rawText}
           disabled={disabled}
           onChange={(e) => onChange({ text: e.target.value, styleId })}
@@ -179,8 +184,15 @@ export function FreeTextComposer({
       {preview ? (
         <PreviewCanvas preview={preview} frame={frame} photos={photos} logoUrl={outputLogoUrl ?? undefined} />
       ) : loading ? (
-        <p role="status" className="text-[13px] text-(--ev-muted)">
-          미리보기를 만드는 중…
+        // 미리보기가 들어올 자리를 먼저 잡는다(PreviewCanvas 와 같은 크기). 글자를 고칠 때마다 아래가 출렁이지 않는다.
+        <p
+          role="status"
+          className={`mx-auto grid place-items-center text-[13px] text-(--ev-muted) ${
+            frame.previewUrl ? `rounded-lg border border-(--ev-border) ${frameIsTall(frame.layoutType) ? "h-[min(40svh,24rem)]" : "w-full max-w-72"}` : ""
+          }`}
+          style={frame.previewUrl ? frameRatioStyle(frame.layoutType) : undefined}
+        >
+          <Busy>만드는 중</Busy>
         </p>
       ) : null}
     </section>

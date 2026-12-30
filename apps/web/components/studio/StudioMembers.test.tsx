@@ -88,3 +88,26 @@ it("운영 담당 역할로 초대하고 역할을 바꿀 수 있다", async () 
   fireEvent.click(screen.getByRole("button", { name: "초대 링크 만들기" }));
   await waitFor(() => expect(mockInvite).toHaveBeenCalledWith("Ws1", "OPERATOR"));
 });
+
+it("소유자로 올릴 때만 확인을 받는다", async () => {
+  mockChangeRole.mockResolvedValue({ ...DESIGNER, role: "OWNER" });
+  render(<StudioMembers workspaceId="Ws1" myRole="OWNER" myUserId="u-owner" onLeft={mockLeft} />);
+  fireEvent.change(await screen.findByLabelText("서연 역할"), { target: { value: "OWNER" } });
+  expect(mockChangeRole).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("서연 역할")).toHaveValue("DESIGNER");
+
+  const dialog = screen.getByRole("dialog", { name: "서연님을 소유자로 바꿀까요?" });
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "소유자로 바꾸기" }));
+  });
+  expect(mockChangeRole).toHaveBeenCalledWith("Ws1", "u-designer", "OWNER");
+  expect(screen.getByLabelText("서연 역할")).toHaveValue("OWNER");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("멤버를 못 받으면 그 자리에서 다시 받는다", async () => {
+  mockListMembers.mockRejectedValueOnce(new Error("down"));
+  render(<StudioMembers workspaceId="Ws1" myRole="OWNER" myUserId="u-owner" onLeft={mockLeft} />);
+  fireEvent.click(await screen.findByRole("button", { name: "다시 불러오기" }));
+  expect(await screen.findByText("준호")).toBeInTheDocument();
+});

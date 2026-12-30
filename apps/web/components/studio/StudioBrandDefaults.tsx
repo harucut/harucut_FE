@@ -5,7 +5,7 @@ import { StudioConsentItems, consentItemsOf, toConsentDrafts, type ConsentDraft 
 import { StudioFramePicker, normalizeFrameRefs } from "@/components/studio/StudioFramePicker";
 import { StudioPageTheme } from "@/components/studio/StudioPageTheme";
 import { layoutName } from "@/components/studio/StudioWorkspaceFrames";
-import { parseWholeNumber } from "@/components/studio/studioFormat";
+import { EVENT_LAYOUTS, parseWholeNumber } from "@/components/studio/studioFormat";
 import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
@@ -16,8 +16,8 @@ import {
 import type { BrandDefaults } from "@/lib/studio/projectsApi";
 import type { ConsentItem, EventLayout, FrameRef } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
-
-const LAYOUTS: EventLayout[] = ["CLASSIC", "WIDE", "GRID", "POLAROID"];
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 /** 켬·끔·정하지 않음(위 단계·서버 기본값을 따름). */
 type Tri = "" | "on" | "off";
@@ -114,6 +114,7 @@ export function StudioBrandDefaults({
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<KindNoticeValue | null>(null);
 
+  const { typing, watch } = useCheckOnLeave();
   const retentionInvalid =
     draft.retentionDays.trim() !== "" && parseWholeNumber(draft.retentionDays, 1) === undefined;
   const dirty = JSON.stringify(patchOf(draft)) !== JSON.stringify(patchOf(saved));
@@ -122,7 +123,7 @@ export function StudioBrandDefaults({
   const setLayoutsDraft = (patch: Pick<Partial<Draft>, "setLayouts" | "layouts">) =>
     setDraft((prev) => {
       const next = { ...prev, ...patch };
-      const allowed = next.setLayouts ? next.layouts : LAYOUTS;
+      const allowed = next.setLayouts ? next.layouts : EVENT_LAYOUTS;
       return { ...next, frames: normalizeFrameRefs(next.frames.filter((f) => allowed.includes(f.layoutType))) };
     });
 
@@ -194,7 +195,7 @@ export function StudioBrandDefaults({
           </label>
           {draft.setLayouts ? (
             <div className="flex flex-wrap gap-x-4">
-              {LAYOUTS.map((layout) => (
+              {EVENT_LAYOUTS.map((layout) => (
                 <label
                   key={layout}
                   className="flex min-h-11 items-center gap-2 text-[14px]"
@@ -205,7 +206,7 @@ export function StudioBrandDefaults({
                     checked={draft.layouts.includes(layout)}
                     onChange={(e) =>
                       setLayoutsDraft({
-                        layouts: LAYOUTS.filter((l) =>
+                        layouts: EVENT_LAYOUTS.filter((l) =>
                           l === layout ? e.target.checked : draft.layouts.includes(l),
                         ),
                       })
@@ -233,7 +234,7 @@ export function StudioBrandDefaults({
             <StudioFramePicker
               workspaceId={workspaceId}
               // 허용 레이아웃을 정하지 않았으면 모든 판형에서 고른다 — 행사의 허용 레이아웃 밖 프레임은 게시 검사가 막는다.
-              layouts={draft.setLayouts ? draft.layouts : LAYOUTS}
+              layouts={draft.setLayouts ? draft.layouts : EVENT_LAYOUTS}
               value={draft.frames}
               onChange={(frames) => set({ frames })}
             />
@@ -256,19 +257,19 @@ export function StudioBrandDefaults({
           ) : null}
         </fieldset>
 
-        <label className="flex flex-col gap-1 text-[13px] font-semibold">
+        <label className="flex flex-col gap-1 text-[13px] font-semibold" {...watch}>
           결과 보관 일수
           <input
             type="number"
             min={1}
             inputMode="numeric"
             placeholder="정하지 않음"
-            aria-invalid={retentionInvalid || undefined}
+            aria-invalid={(retentionInvalid && typing === null) || undefined}
             value={draft.retentionDays}
             onChange={(e) => set({ retentionDays: e.target.value })}
             className="hc-input h-11 w-40 rounded-xl border px-3 text-[14px] font-normal"
           />
-          {retentionInvalid ? (
+          {retentionInvalid && typing === null ? (
             <span className="text-[12px] font-normal text-(--hc-danger)">
               1 이상의 정수로 적어 주세요.
             </span>
@@ -317,7 +318,7 @@ export function StudioBrandDefaults({
             </label>
           </div>
           <p className="text-[12px] text-(--hc-muted)">
-            <Sentences text="하루컷 표시 숨기기는 화이트라벨 이용권이 있어야 게시돼요. 완성 사진 로고는 준비 중이라 지금은 설정만 저장돼요." />
+            <Sentences text="하루컷 표시 숨기기는 화이트라벨 이용권이 있어야 게시돼요. 완성 사진의 로고는 오른쪽 아래에 들어가고, 로고를 올려야 게시할 수 있어요." />
           </p>
         </fieldset>
       </fieldset>
@@ -328,7 +329,7 @@ export function StudioBrandDefaults({
         disabled={!dirty || busy || uploading || retentionInvalid}
         className="hc-button-primary h-11 self-start rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
       >
-        {busy ? "저장하는 중…" : uploading ? "이미지 올리는 중…" : "기본값 저장"}
+        {busy ? <Busy>저장 중</Busy> : uploading ? <Busy>이미지 올리는 중</Busy> : "기본값 저장"}
       </button>
     </form>
   );

@@ -2,10 +2,12 @@
 
 import { BadgeCheck, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
+import { validateEmail } from "@/lib/authValidation";
 import { AuthField } from "@/components/auth/AuthField";
 import { EMAIL_FIELD } from "@/components/auth/authFields";
 import { EMAIL_CODE_EXPIRED_MESSAGE } from "@/components/auth/useEmailCodeChallenge";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type Props = {
   email: string;
@@ -88,7 +90,7 @@ export function EmailCodeSection({
   // 타이머가 도는 동안엔 '인증 확인'만, 전송 전·만료 후엔 '코드 보내기'만 (번갈아 노출).
   const showVerify = hasSentCode && !isExpired;
   const sendButtonLabel =
-    isSending ? "전송 중…" : hasSentCode ? "코드 다시 보내기" : "코드 보내기";
+    isSending ? <Busy>전송 중</Busy> : hasSentCode ? "코드 다시 보내기" : "코드 보내기";
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -103,6 +105,7 @@ export function EmailCodeSection({
         }}
         readOnly={emailLocked}
         error={emailError}
+        check={(value) => validateEmail(value.trim())}
       />
 
       {/* 인증이 끝나면 한 줄이면 된다.
@@ -180,8 +183,8 @@ export function EmailCodeSection({
                 }}
                 className="hc-accent-chip inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-4 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <BadgeCheck size={14} />
-                <span>{isVerifying ? "확인 중…" : "인증 확인"}</span>
+                {isVerifying ? null : <BadgeCheck size={14} />}
+                <span>{isVerifying ? <Busy>확인 중</Busy> : "인증 확인"}</span>
               </button>
             ) : (
               <button
@@ -192,7 +195,7 @@ export function EmailCodeSection({
                 }}
                 className="hc-button-secondary inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-4 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Mail size={14} />
+                {isSending ? null : <Mail size={14} />}
                 <span>{sendButtonLabel}</span>
               </button>
             )}

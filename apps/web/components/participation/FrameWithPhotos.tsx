@@ -11,6 +11,12 @@ export function frameFitStyle(layoutType: EventFrameRef["layoutType"]): CSSPrope
   return { width: `min(100cqw, calc(100cqh * ${layout.totalWidth / layout.totalHeight}))` };
 }
 
+/** 그림이 오기 전에 프레임이 차지할 비율. */
+export function frameRatioStyle(layoutType: EventFrameRef["layoutType"]): CSSProperties {
+  const layout = layoutOf(layoutType);
+  return { aspectRatio: `${layout.totalWidth} / ${layout.totalHeight}` };
+}
+
 /** 세로로 긴 프레임인가. 크게 보여 주려면 옆에 다른 것을 나란히 둘 수 있다. */
 export function frameIsTall(layoutType: EventFrameRef["layoutType"]) {
   const layout = layoutOf(layoutType);

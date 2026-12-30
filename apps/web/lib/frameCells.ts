@@ -19,8 +19,8 @@ export function freeCellsEnabled() {
 
 export const FREE_CELL_COUNT = 4;
 /** 칸 한 변의 최소 길이(px). 너무 작은 칸은 사진이 알아볼 수 없게 줄어든다. */
-export const MIN_CELL_SIZE = 100;
-export const MAX_CELL_ROTATION = 180;
+const MIN_CELL_SIZE = 100;
+const MAX_CELL_ROTATION = 180;
 /** 고정 레이아웃의 칸 모서리 반지름 — 렌더러들이 써 온 값이다. 자유 칸의 기본 모양도 이것으로 시작한다. */
 export const DEFAULT_CELL_RADIUS = 40;
 
@@ -94,21 +94,6 @@ export function validateCells(cells: FreeCell[], canvas: { width: number; height
     shots.add(cell.shotIndex);
   });
   return violations;
-}
-
-/** 회전한 칸의 네 꼭짓점(캔버스 좌표). 렌더·바운딩 박스·히트 판정에 쓴다. */
-export function cellCorners(cell: FreeCell): Array<{ x: number; y: number }> {
-  const cx = cell.x + cell.width / 2;
-  const cy = cell.y + cell.height / 2;
-  const rad = (cell.rotation * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return [
-    [-cell.width / 2, -cell.height / 2],
-    [cell.width / 2, -cell.height / 2],
-    [cell.width / 2, cell.height / 2],
-    [-cell.width / 2, cell.height / 2],
-  ].map(([dx, dy]) => ({ x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }));
 }
 
 /**

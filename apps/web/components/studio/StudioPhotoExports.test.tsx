@@ -106,3 +106,29 @@ it("조회가 간격보다 오래 걸려도 앞 조회가 끝난 뒤 다음 조�
   await act(async () => releaseSlow([{ ...PENDING, status: "DONE" }]));
   expect(screen.getByRole("button", { name: "받기" })).toBeInTheDocument();
 });
+
+// 고르는 동안 이 구역은 화면 밖에 있다. 누른 띠에서 답한다.
+it("고른 사진 묶기가 실패하면 누른 띠에서 알린다", async () => {
+  mockCreate.mockRejectedValue(new ApiRequestError({ status: 503, code: "GEN-001", apiMessage: "x" }));
+  render(<StudioPhotoExports eventId="Ev1" selectedIds={[11]} onCreated={jest.fn()} />);
+  const button = screen.getByRole("button", { name: "고른 사진 묶어 받기 (1)" });
+  fireEvent.click(button);
+  const alert = await screen.findByRole("alert");
+  expect(button.closest(".fixed")).toContainElement(alert);
+});
+
+it("묶기를 시작하면 고르기가 풀려도 띠에 잠시 남기고, 그 뒤 이 구역으로 옮긴다", async () => {
+  jest.useFakeTimers();
+  mockCreate.mockResolvedValue({ ...PENDING, status: "DONE" });
+  const { rerender } = render(<StudioPhotoExports eventId="Ev1" selectedIds={[11, 12]} onCreated={jest.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "고른 사진 묶어 받기 (2)" }));
+  });
+  rerender(<StudioPhotoExports eventId="Ev1" selectedIds={[]} onCreated={jest.fn()} />);
+  expect(screen.getByRole("status").closest(".fixed")).not.toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(6_000);
+  });
+  expect(screen.getByRole("status")).toHaveTextContent("2장을 묶고 있어요.");
+  expect(screen.getByRole("status").closest(".fixed")).toBeNull();
+});

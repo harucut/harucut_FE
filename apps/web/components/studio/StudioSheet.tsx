@@ -2,6 +2,7 @@
 
 import { useId, type ReactNode } from "react";
 import { useModalDialog } from "@/hooks/useModalDialog";
+import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
 
 /**
@@ -27,28 +28,25 @@ export function StudioSheet({
   };
   const dialogRef = useModalDialog(true, requestClose);
   return (
-    <div className="fixed inset-0 z-120 flex items-end justify-center hc-modal sm:items-center sm:px-4 sm:py-6">
-      <button type="button" aria-label="닫기" onClick={requestClose} className="absolute inset-0" />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        aria-describedby={description ? `${id}-desc` : undefined}
-        className="hc-surface-card relative flex max-h-[92dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-3xl border p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-(--hc-card-shadow) sm:rounded-3xl"
-      >
-        <div className="flex flex-col gap-1.5">
-          <h2 id={`${id}-title`} className="text-[18px] font-extrabold">
-            {title}
-          </h2>
-          {description ? (
-            <p id={`${id}-desc`} className="text-[13px] leading-[1.6] text-(--hc-muted)">
-              <Sentences text={description} />
-            </p>
-          ) : null}
-        </div>
-        {children}
+    <ModalShell
+      variant="sheet"
+      dialogRef={dialogRef}
+      labelledBy={`${id}-title`}
+      describedBy={description ? `${id}-desc` : undefined}
+      onBackdropClick={requestClose}
+      cardClassName="hc-surface-card relative flex max-h-[92dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-3xl border p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-(--hc-card-shadow) sm:rounded-3xl"
+    >
+      <div className="flex flex-col gap-1.5">
+        <h2 id={`${id}-title`} className="text-[18px] font-extrabold">
+          {title}
+        </h2>
+        {description ? (
+          <p id={`${id}-desc`} className="text-[13px] leading-[1.6] text-(--hc-muted)">
+            <Sentences text={description} />
+          </p>
+        ) : null}
       </div>
-    </div>
+      {children}
+    </ModalShell>
   );
 }

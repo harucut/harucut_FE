@@ -4,7 +4,7 @@ import type { FullConfig } from "@playwright/test";
  * e2e 가 붙은 서버에 로그인 우회가 켜져 있지 않은지 먼저 확인한다.
  *
  * playwright.config.ts 의 `webServer.env` 는 `NEXT_PUBLIC_DEV_AUTH_BYPASS=0` 을 준다.
- * 그런데 `reuseExistingServer` 때문에, 개발자가 손으로 띄워 둔 3000번 서버가 있으면
+ * 그런데 `reuseExistingServer` 때문에, 같은 포트(기본 3100, PLAYWRIGHT_BASE_URL 을 주면 그 주소)에 이미 떠 있는 서버가 있으면
  * 그쪽을 그대로 집어 쓴다. 그 서버는 `.env.local` 을 읽으므로 바이패스가 켜져 있을 수 있고,
  * 그러면 인증 가드가 통째로 꺼진 화면을 검사하게 된다.
  *
@@ -31,7 +31,7 @@ async function globalSetup(config: FullConfig) {
       "",
       "십중팔구 그 서버에 NEXT_PUBLIC_DEV_AUTH_BYPASS=1 이 켜져 있습니다",
       "(apps/web/.env.local). 손으로 띄운 개발 서버를 재사용하면 그렇게 됩니다.",
-      "3000번 개발 서버를 끄고 다시 돌리면 Playwright 가 바이패스를 끈 서버를 직접 띄웁니다.",
+      "그 주소의 서버를 끄고 다시 돌리면 Playwright 가 바이패스를 끈 서버를 직접 띄웁니다.",
     ].join("\n"),
   );
 }

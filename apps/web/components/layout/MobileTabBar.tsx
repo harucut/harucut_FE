@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Camera, Film, Home, LayoutGrid, User, type LucideIcon } from "lucide-react";
 import { RecordSourceDialog } from "@/components/shoot/RecordSourceDialog";
 import { PUBLIC_SHOOT_ENTRY } from "@/lib/guestTrialShared";
+import { isPathActive } from "@/lib/isPathActive";
 
 type MobileTabBarProps = {
   // 공개 페이지 촬영 탭은 API 없이 체험 진입 경로로 이동한다.
@@ -26,8 +27,7 @@ export function MobileTabBar({ publicShoot = false, quietShoot = false }: Mobile
   // 가운데 버튼도 홈 카드와 **같은 것**을 연다. 하나는 고르라고 하고 하나는 바로
   // 카메라로 가면, 같아 보이는 두 진입로가 다르게 동작한다.
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string) => isPathActive(pathname, href);
 
   const shootButtonStyle = quietShoot
     ? { background: "var(--hc-neutral-button-bg)", color: "var(--hc-neutral-button-text)", boxShadow: "0 0 0 1px var(--hc-border), var(--hc-neutral-button-shadow)" }

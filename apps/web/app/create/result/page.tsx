@@ -41,6 +41,7 @@ import { sharedPhotoTitle } from "@/lib/mediaShareLink";
 import { useRemoteFrameTheme } from "@/hooks/useRemoteFrameTheme";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 // 비회원이 로그인으로 넘어갈 때 쓰는 경로. 로그인 후 /home에서 보관해 둔 결과물을 자동 저장한다.
 const GUEST_LOGIN_HANDOFF_PATH = buildPathWithRedirect("/login", "/home");
@@ -107,8 +108,8 @@ let latestServerCompose: {
  * 브라우저 탭도 아니다 — 셸 밖에서는 nativeNotify 가 그 자리에서 null 을 돌려주고 아무 일도
  * 하지 않는다(lib/nativeBridge.ts 의 isNativeShell 검사).
  *
- * 앱을 벗어난 사이의 알림은 서버가 보내야 한다 — 기기 토큰 등록 엔드포인트가 필요하고,
- * docs/app-shell-backend-requests.md 3번에 적어 뒀다.
+ * 앱을 벗어난 사이의 알림은 서버 푸시가 맡는다(lib/pushDevices.ts, docs/mobile-shell.md
+ * 「알림을 눌렀을 때」).
  *
  * 미리 예약(secondsFromNow)해 두는 것으로 때우지 않는다. 지금 브리지에는 **취소 메시지가
  * 없어서**, 합성이 실패했거나 사용자가 화면을 보고 있어도 "완성됐어요"가 뜬다.
@@ -873,8 +874,8 @@ export default function ShootResultPage() {
   */
   const saveContent = (
     <>
-      <Download aria-hidden className="size-4.5" strokeWidth={2.2} />
-      {isDownloadingImage ? "저장 중" : "사진 저장"}
+      {isDownloadingImage ? null : <Download aria-hidden className="size-4.5" strokeWidth={2.2} />}
+      {isDownloadingImage ? <Busy>저장 중</Busy> : "사진 저장"}
     </>
   );
 
@@ -1069,7 +1070,7 @@ export default function ShootResultPage() {
                 disabled={isHandingOffToLogin}
                 className="hc-button-secondary flex h-12 w-full items-center justify-center rounded-full border text-[14px] font-bold disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {isHandingOffToLogin ? "결과 보관 중…" : "로그인하고 보관하기"}
+                {isHandingOffToLogin ? <Busy>결과 보관 중</Busy> : "로그인하고 보관하기"}
               </button>
             ) : null}
 

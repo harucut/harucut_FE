@@ -55,6 +55,7 @@ export async function sendEventRequest<T>(
   // 행사장 회선은 멈추기도 한다. 응답을 영원히 기다리면 버튼이 안 돌아온다. 호출부의 취소와 구별해 「회선 문제」로 알린다.
   const deadline = new AbortController();
   const onCallerAbort = () => deadline.abort();
+  if (options.signal?.aborted) deadline.abort();
   options.signal?.addEventListener("abort", onCallerAbort, { once: true });
   let timedOut = false;
   const timer = setTimeout(() => {

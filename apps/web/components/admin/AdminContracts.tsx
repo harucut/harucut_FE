@@ -36,6 +36,7 @@ import {
 import { withRequestDeadline } from "@/lib/requestDeadline";
 import { toServerDateTime } from "@/lib/studio/eventTime";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_LABEL: Record<ContractStatus, string> = {
   DRAFT: "초안",
@@ -130,16 +131,32 @@ export function AdminContracts({
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [notice, setNotice] = useState<KindNoticeValue | null>(null);
+  // 결과는 누른 자리에 답한다. at 은 새 계약 폼("form")이거나 그 계약의 ID 다.
+  const [notice, setNotice] = useState<(KindNoticeValue & { at: string }) | null>(null);
   const [pending, setPending] = useState<{ contract: Contract; to: (typeof TRANSITIONS)[ContractStatus][number] } | null>(null);
   const [running, setRunning] = useState(false);
   const [appliedPrefill, setAppliedPrefill] = useState<number | null>(null);
 
+  // 아무것도 더 적지 않은 초안. 이것과 다르면 쓰던 초안이다.
+  const [untouched, setUntouched] = useState<Draft>(EMPTY_DRAFT);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const startFrom = (contractorName: string) => {
+    const next = { ...EMPTY_DRAFT, contractorName };
+    setDraft(next);
+    setUntouched(next);
+    setFormOpen(true);
+    setNotice(null);
+  };
+
   // 문의에서 「계약 만들기」로 넘어오면 계약자 이름을 채워 새 계약 칸을 연다.
   if (prefill && prefill.nonce !== appliedPrefill) {
     setAppliedPrefill(prefill.nonce);
-    setDraft({ ...EMPTY_DRAFT, contractorName: prefill.contractorName });
-    setFormOpen(true);
+    // 쓰던 초안이 있으면 지우기 전에 묻는다. 문의에서 채운 이름만 있는 초안은 쓰던 것으로 보지 않는다.
+    if (JSON.stringify(draft) === JSON.stringify(untouched)) startFrom(prefill.contractorName);
+    else {
+      setFormOpen(true);
+      setReplacing(prefill.contractorName);
+    }
   }
 
   const terms = termsOf(draft.terms);
@@ -173,10 +190,12 @@ export function AdminContracts({
       });
       setItems((prev) => [created, ...(prev ?? [])]);
       setDraft(EMPTY_DRAFT);
+      setUntouched(EMPTY_DRAFT);
       setFormOpen(false);
-      setNotice({ kind: "ok", text: "계약을 초안으로 만들었어요. 「적용하기」를 누르면 이용권이 생겨요." });
+      setNotice({ at: "form", kind: "ok", text: "계약을 초안으로 만들었어요. 「적용하기」를 누르면 이용권이 생겨요." });
     } catch (cause) {
       setNotice({
+        at: "form",
         kind: "error",
         text:
           // 같은 PortOne 결제 번호를 다시 쓰면 400 GEN-002 — 일반 입력 오류 문구만으로는 이유를 알 수 없다.
@@ -200,11 +219,12 @@ export function AdminContracts({
       setItems((prev) => (prev ?? []).map((c) => (c.contractId === updated.contractId ? updated : c)));
       setNotice(
         updated.paymentVerifiedAt
-          ? { kind: "ok", text: "결제를 확인했어요." }
-          : { kind: "error", text: "결제를 아직 확인하지 못했어요. 잠시 후 다시 시도해 주세요." },
+          ? { at: contract.contractId, kind: "ok", text: "결제를 확인했어요." }
+          : { at: contract.contractId, kind: "error", text: "결제를 아직 확인하지 못했어요. 잠시 후 다시 시도해 주세요." },
       );
     } catch (cause) {
       setNotice({
+        at: contract.contractId,
         kind: "error",
         text:
           getApiErrorDetails(cause).code === "GEN-002"
@@ -224,10 +244,10 @@ export function AdminContracts({
         changeContractStatus(pending.contract.contractId, pending.to.to, signal),
       );
       setItems((prev) => (prev ?? []).map((c) => (c.contractId === updated.contractId ? updated : c)));
-      setNotice({ kind: "ok", text: `계약을 「${STATUS_LABEL[updated.status]}」으로 바꿨어요.` });
+      setNotice({ at: updated.contractId, kind: "ok", text: `계약을 「${STATUS_LABEL[updated.status]}」으로 바꿨어요.` });
       onContractChanged();
     } catch (cause) {
-      setNotice({ kind: "error", text: adminErrorMessage(cause, "계약 상태를 바꾸지 못했어요.") });
+      setNotice({ at: pending.contract.contractId, kind: "error", text: adminErrorMessage(cause, "계약 상태를 바꾸지 못했어요.") });
       // 다른 곳이 먼저 바꿨을 수 있다(ENT-003) — 목록을 맞춘다.
       void load();
     } finally {
@@ -240,16 +260,15 @@ export function AdminContracts({
 
   return (
     <div className="flex flex-col gap-4">
-      {notice ? <KindNotice notice={notice} /> : null}
-
       <AdminToggleForm
         label="새 계약"
         open={formOpen}
         onOpen={() => setFormOpen(true)}
         onClose={() => setFormOpen(false)}
         onSubmit={() => void create()}
-        submitLabel={creating ? "만드는 중…" : "초안으로 만들기"}
+        submitLabel={creating ? <Busy>만드는 중</Busy> : "초안으로 만들기"}
         submitDisabled={!canCreate || creating}
+        notice={notice?.at === "form" ? <KindNotice notice={notice} /> : null}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <WorkspaceIdField value={draft.workspaceId} onChange={(workspaceId) => set({ workspaceId })} />
@@ -284,6 +303,7 @@ export function AdminContracts({
               <TextField label="행사 ID" value={draft.eventIds} onChange={(v) => set({ eventIds: v })} required help="여러 개면 쉼표로 나눠요." />
               <AdminSearchField
                 kind="event"
+                pickedIds={eventIds}
                 onPick={(ev) =>
                   setDraft((prev) => ({
                     ...prev,
@@ -324,7 +344,14 @@ export function AdminContracts({
         <TermsFields value={draft.terms} onChange={(t) => set({ terms: t })} />
       </AdminToggleForm>
 
-      <AdminListBody error={error} items={items} emptyText="아직 계약이 없어요.">
+      <AdminListBody
+        error={error}
+        onRetry={() => void load()}
+        items={items}
+        emptyText="아직 계약이 없어요."
+        statusLabels={STATUS_LABEL}
+        keep={(contract) => contract.contractId === notice?.at}
+      >
         {(items) => (
           <ul className="flex flex-col gap-3">
             {items.map((contract) => (
@@ -359,7 +386,7 @@ export function AdminContracts({
                     onClick={() => void verifyPayment(contract)}
                     className="hc-button-secondary h-11 self-start rounded-full px-4 font-semibold disabled:opacity-50"
                   >
-                    {verifying === contract.contractId ? "확인하는 중…" : "결제 다시 확인"}
+                    {verifying === contract.contractId ? <Busy>확인 중</Busy> : "결제 다시 확인"}
                   </button>
                 ) : null}
                 {TRANSITIONS[contract.status].length > 0 ? (
@@ -386,18 +413,35 @@ export function AdminContracts({
                     ) : null}
                   </div>
                 ) : null}
+                {notice?.at === contract.contractId ? <KindNotice notice={notice} /> : null}
               </li>
             ))}
           </ul>
         )}
       </AdminListBody>
 
+      {replacing !== null ? (
+        <ConfirmDialog
+          title="쓰던 계약 초안을 지울까요?"
+          description={`적어 둔 내용은 사라지고, ${replacing}님 문의로 새로 시작해요.`}
+          confirmLabel="지우고 새로 쓰기"
+          cancelLabel="쓰던 초안 계속"
+          running={false}
+          destructive
+          onClose={() => setReplacing(null)}
+          onConfirm={() => {
+            startFrom(replacing);
+            setReplacing(null);
+          }}
+        />
+      ) : null}
+
       {pending ? (
         <ConfirmDialog
           title={pending.to.title}
           description={pending.to.description}
           confirmLabel={pending.to.label}
-          runningLabel="바꾸는 중…"
+          runningLabel="바꾸는 중"
           running={running}
           destructive={pending.to.destructive}
           onClose={() => setPending(null)}

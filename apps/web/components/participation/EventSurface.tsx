@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
 import Link from "next/link";
-import { eventFontClassName } from "@/lib/event/eventFonts";
+import { EventFontStyle } from "@/lib/event/fonts/EventFontStyle";
+import { EVENT_FONT_CLASS } from "@/lib/event/fonts/eventFontRule";
 import { nativeSetColorScheme } from "@/lib/nativeBridge";
 import {
   contrastRatio,
@@ -38,7 +39,7 @@ function useMetaThemeColor(color?: string | null) {
  * 칠하면 13px 안내가 읽히지 않는다 — 읽어야 하는 글은 기본 서체로 둔다.
  *
  * 배경 그림은 페이지가 아니라 뒤의 고정 층에 깐다. 페이지 높이가 바뀌어도 그림이 늘어나거나 흔들리지 않는다.
- * 그림 위에 놓이는 글은 `.ev-readable` 패널에 담아 읽히게 한다(`data-has-bg`).
+ * 그림 위에 놓이는 글은 `.ev-readable` 패널에, 짧은 한 줄은 `.ev-scrim` 에 담아 읽히게 한다(`data-has-bg`).
  */
 export function EventSurface({
   theme,
@@ -66,6 +67,7 @@ export function EventSurface({
         className={["ev-surface isolate", className].filter(Boolean).join(" ")}
         style={{ ...style, colorScheme: dark ? "dark" : "light" }}
       >
+        <EventFontStyle font={theme?.font} />
         {backgroundImage ? (
           <div aria-hidden className="fixed inset-0 -z-10" style={{ backgroundImage, backgroundSize, backgroundPosition }} />
         ) : null}
@@ -75,15 +77,10 @@ export function EventSurface({
   );
 }
 
-function useEventFont() {
-  return eventFontClassName(useContext(EventThemeContext)?.font);
-}
-
 /** 행사 이름. 화면에서 행사 글꼴이 가장 크게 드러나는 자리다. */
 export function EventTitle({ className = "text-[clamp(1.875rem,8.6vw,2.5rem)]", children }: { className?: string; children: ReactNode }) {
-  const font = useEventFont();
   return (
-    <h1 className={["break-keep font-extrabold leading-[1.2] tracking-[-0.02em] text-balance", font, className].filter(Boolean).join(" ")}>
+    <h1 className={`break-keep font-extrabold leading-[1.2] tracking-[-0.02em] text-balance ${EVENT_FONT_CLASS} ${className}`}>
       {children}
     </h1>
   );
@@ -98,10 +95,10 @@ export function useEventCopy(key: PageThemeCopyKey, fallback: string) {
  * 행사 문의처. 주최자가 적었을 때만 나온다. 사진을 못 받은 사람이 「담당자」가 누군지 몰라 막히지 않게
  * 실패·기간 지남·촬영 시간 아님 화면에 둔다. 일반 텍스트다.
  */
-export function EventContact({ className }: { className?: string }) {
+export function EventContact() {
   const contact = useEventCopy("contact", "").trim();
   if (!contact) return null;
-  return <p className={["break-keep text-[13px] leading-relaxed text-(--ev-muted)", className].filter(Boolean).join(" ")}>문의: {contact}</p>;
+  return <p className="break-keep text-[13px] leading-relaxed text-(--ev-muted)">문의: {contact}</p>;
 }
 
 /** 주최자 로고. 없으면 아무것도 그리지 않는다. 서명 URL 이라 Referer 를 보내지 않는다. */
@@ -115,7 +112,7 @@ export function EventLogo({ className = "h-10 w-auto max-w-[60%] self-start obje
 /** 휴대폰 화면의 작은 머리줄 — 할 일이 주인공인 단계에서 로고와 행사 이름을 한 줄로 둔다. 미리보기도 같은 것을 쓴다. */
 export function EventCompactHeader({ name }: { name: string }) {
   return (
-    <header className="flex min-h-9 items-center gap-2.5">
+    <header className="ev-scrim flex min-h-9 items-center gap-2.5">
       <EventLogo className="h-7 w-auto max-w-[40%] shrink-0 object-contain" />
       <h1 className="min-w-0 truncate text-[15px] font-bold">{name}</h1>
     </header>
@@ -135,13 +132,12 @@ const BUTTON_SIZE = {
   booth: "h-[clamp(5rem,11vmin,7.5rem)] px-8 text-[clamp(1.5rem,3.8vmin,2.5rem)]",
 } as const;
 
-function useEventButtonClass(tone: keyof typeof BUTTON_TONE, size: keyof typeof BUTTON_SIZE, className?: string) {
-  const font = useEventFont();
+function eventButtonClass(tone: keyof typeof BUTTON_TONE, size: keyof typeof BUTTON_SIZE, className?: string) {
   return [
     "inline-flex w-full shrink-0 touch-manipulation items-center justify-center gap-2 rounded-full transition-opacity duration-150 enabled:hover:opacity-90 disabled:opacity-40",
     BUTTON_TONE[tone],
     BUTTON_SIZE[size],
-    tone === "primary" ? font : null,
+    tone === "primary" ? EVENT_FONT_CLASS : null,
     className,
   ]
     .filter(Boolean)
@@ -159,25 +155,13 @@ export function EventButton({
   tone?: keyof typeof BUTTON_TONE;
   size?: keyof typeof BUTTON_SIZE;
 }) {
-  return <button type={type} className={useEventButtonClass(tone, size, className)} {...rest} />;
+  return <button type={type} className={eventButtonClass(tone, size, className)} {...rest} />;
 }
 
 /** 다른 화면으로 가는 주 동작. 모양은 EventButton 과 같다. */
-export function EventLinkButton({
-  href,
-  tone = "primary",
-  size = "lg",
-  className,
-  children,
-}: {
-  href: string;
-  tone?: keyof typeof BUTTON_TONE;
-  size?: keyof typeof BUTTON_SIZE;
-  className?: string;
-  children: ReactNode;
-}) {
+export function EventLinkButton({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className={useEventButtonClass(tone, size, className)}>
+    <Link href={href} className={eventButtonClass("primary", "lg")}>
       {children}
     </Link>
   );
@@ -187,16 +171,9 @@ export function EventLinkButton({
  * 화면 아래에 붙는 주 동작 자리. 사람은 휴대폰을 한 손으로 들고 엄지로 누른다 — 위쪽 버튼은 닿지 않고,
  * 내용이 길어 스크롤해도 버튼을 잃지 않는다. 내용이 밑으로 들어갈 때는 바탕색으로 흐려진다.
  */
-export function EventActionBar({ className, children }: { className?: string; children: ReactNode }) {
+export function EventActionBar({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={[
-        "sticky bottom-0 z-10 mt-auto flex w-full flex-col gap-2.5 bg-linear-to-t from-(--ev-bg) from-85% to-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-8",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
-    >
+    <div className="ev-actionbar sticky bottom-0 z-10 mt-auto flex w-full flex-col gap-2.5 bg-linear-to-t from-(--ev-bg) from-85% to-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
       {children}
     </div>
   );

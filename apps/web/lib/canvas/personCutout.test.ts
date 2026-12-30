@@ -7,7 +7,7 @@
   이 파일이 잡지 못한다. 그 근거는 personCutout.ts 상단 주석에 실측으로 남겨 뒀다.
 */
 
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 
 const mockVisionModule = {
   FilesetResolver: { forVisionTasks: jest.fn() },

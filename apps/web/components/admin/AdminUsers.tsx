@@ -6,6 +6,7 @@ import { SingleFieldDialog } from "@/components/ui/SingleFieldDialog";
 import { getApiErrorDetails } from "@/lib/apiError";
 import { blockUser, searchUsers, unblockUser, type AdminUser } from "@/lib/admin/cmsApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type PendingAction = { user: AdminUser; action: "block" | "unblock" };
 
@@ -94,7 +95,7 @@ export function AdminUsers() {
           />
         </label>
         <button type="submit" disabled={searching} className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50">
-          {searching ? "찾는 중…" : "찾기"}
+          {searching ? <Busy>찾는 중</Busy> : "찾기"}
         </button>
       </form>
       {error ? (
@@ -160,7 +161,7 @@ export function AdminUsers() {
               : "다시 로그인하면 모두 쓸 수 있어요. 이유는 감사 로그에 남아요."
           }
           submitLabel={pending.action === "block" ? "정지" : "정지 풀기"}
-          submittingLabel="처리하는 중"
+          submittingLabel="처리 중"
           destructive={pending.action === "block"}
           label={pending.action === "block" ? "정지 이유" : "푸는 이유"}
           placeholder={pending.action === "block" ? "예: 약관 위반 신고 확인" : "예: 소명 확인"}

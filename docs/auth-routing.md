@@ -9,22 +9,25 @@
 - `/signup`
 - `/forgot-password`
 - `/features`
+- `/frame-maker`
 - `/enterprise`
 - `/faq`
-- `/pricing`
+- `/pricing` — 요금제를 숨긴 동안(`PRICING_VISIBLE=false`)은 `/`로 보낸다
 - `/privacy`
 - `/terms`
 - `/oauth2/callback`
 - `/s/<토큰>` — 사진 공유 링크(2026-11-16). 받은 사람이 로그인 없이 사진만 보고 저장한다. 계정 세션을 쓰지 않고,
   리퍼러·캐시·색인을 막는다(`next.config.ts`). 검색 노출 대상이 아니라 sitemap 에 넣지 않는다.
 
-보호 라우트 — 다섯이고, **전부 접두사 판정**입니다(`/history/…`도 보호 대상):
+보호 라우트 — **전부 접두사 판정**입니다(`/history/…`도 보호 대상):
 
 - `/home`
 - `/create`
 - `/history`
 - `/theme`
 - `/mypage`
+- `/studio` — 행사 운영. 공간 역할은 서버가 다시 본다
+- `/admin` — 플랫폼 CMS. 여기서는 로그인만 보고 관리자 권한은 백엔드가 본다
 
 미들웨어 진입점은 [`apps/web/proxy.ts`](../apps/web/proxy.ts)이고,
 보호 경로 판정은 [`apps/web/lib/protectedPaths.ts`](../apps/web/lib/protectedPaths.ts)의
@@ -34,9 +37,8 @@
 계약으로 고정합니다.
 
 `proxy.ts`의 `config.matcher`는 별개입니다 — 미들웨어를 **어떤 요청에 돌릴지** 정합니다.
-지금 `/mypage`만 `:path*` 없이 걸려 있는데, 오늘은 하위 페이지가 없어서 문제가 없습니다.
-`/mypage/...`를 만든다면 matcher부터 넓혀야 합니다. `isProtectedPath`는 접두사 판정이라
-그 경로도 보호 대상으로 보지만, 미들웨어가 안 돌면 판정할 기회 자체가 없습니다.
+보호 라우트는 모두 `:path*`로 걸려 있습니다. 보호 라우트를 새로 만들면 matcher에도 넣어야 합니다 —
+미들웨어가 안 돌면 판정할 기회 자체가 없습니다.
 
 matcher에는 보호 라우트가 아닌 `/oauth2/callback`도 들어 있습니다. 막으려고 넣은 것이
 아니라 **게스트 쿠키를 걷으러** 들어가는 것입니다(아래 「게스트 쿠키는 소셜 콜백에서만
@@ -62,8 +64,7 @@ matcher에는 보호 라우트가 아닌 `/oauth2/callback`도 들어 있습니�
 
 검색 노출 대상 공개 페이지는
 [`apps/web/app/sitemap.ts`](../apps/web/app/sitemap.ts)와 일치시킵니다
-(인증 페이지는 noindex라 sitemap에서 제외 — 지금 sitemap은 위 공개 목록에서
-`/login`·`/signup`·`/forgot-password`·`/oauth2/callback` 넷을 뺀 7개입니다).
+(인증 페이지는 noindex라 sitemap에서 제외합니다. `/pricing`은 숨긴 동안 빠집니다).
 
 ## redirectTo 계약
 
@@ -280,8 +281,8 @@ App Router는 한 라우트를 사람이 치는 주소로만 부르지 않는다
 
 **이 문서가 다루는 것은 "누가 어디를 지나갈 수 있나"까지입니다.** 게스트 결과물이 왜
 브라우저에서 만들어지는지(= 백엔드에 비회원 개념이 없다), 왜 네이티브 브리지가 base64
-조각으로 넘기는지, 그리고 **위 localStorage 보관이 보통 사진에서는 용량을 넘겨 실패한다는
-실측**은 [README.md의 "비회원 구조" 절](./README.md)이 갖습니다. 인계가 안 된다는 신고를
+조각으로 넘기는지, 보관소가 왜 IndexedDB 인지는
+[README.md의 "비회원 구조" 절](./README.md)이 갖습니다. 인계가 안 된다는 신고를
 받았다면 이 문서가 아니라 거기부터 봅니다.
 
 보관물을 계정에 옮기는 규칙 두 가지입니다.
@@ -311,7 +312,8 @@ Safari 다운로드 확인창이 열려 있는 동안에도 Blob URL을 유지�
 
 ## 소셜 로그인
 
-KAKAO, NAVER, GOOGLE 3종을 지원합니다.
+KAKAO, NAVER, GOOGLE, APPLE 4종을 지원합니다. 앱에서는 구글과 Apple 중 하나만 보입니다 —
+iPhone 앱은 Apple, 안드로이드 앱은 구글입니다.
 
 진입([`apps/web/lib/authLogin.ts`](../apps/web/lib/authLogin.ts)):
 
@@ -320,7 +322,7 @@ SocialLoginSection 버튼 onClick (components/auth/SocialLoginSection.tsx)
   -> startSocialLogin(provider, redirectTo)
        -> persistSocialLoginRedirect(redirectTo)
        -> persistSocialLoginProvider(provider)      ← 아래 DELETED_REQUESTED 복구가 이걸 쓴다
-  -> window.location.href = `${NEXT_PUBLIC_BASE_URL}/oauth2/authorization/{kakao|naver|google}`
+  -> window.location.href = `${NEXT_PUBLIC_BASE_URL}/oauth2/authorization/{kakao|naver|google|apple}`
 ```
 
 복귀 경로 보존([`apps/web/lib/socialLoginRedirect.ts`](../apps/web/lib/socialLoginRedirect.ts)):

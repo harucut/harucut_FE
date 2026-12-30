@@ -83,12 +83,12 @@ function toEvent(data: EventPreviewData, captureOpen: boolean): PublicEvent {
  * 프레임 칸에 시험 사진을 넣은 완성 예시. 실제 참가자 사진을 쓰지 않는다(기획 R5 — 미리보기에는 시험 사진).
  * 칸 위 글자·스티커가 사진과 어떻게 겹치는지 여기서 보인다. 마지막 확인은 시험 촬영으로 한다.
  */
-function SamplePhoto({ frame, className }: { frame: EventFrameRef | null; className?: string }) {
+function SamplePhoto({ frame }: { frame: EventFrameRef | null }) {
   return (
     <FrameWithPhotos
       frame={frame ?? { layoutType: "CLASSIC" }}
       photos={DEMO_PHOTOS}
-      className={`rounded-xl bg-white shadow-[0_14px_34px_rgba(0,0,0,0.18)] ${className ?? ""}`}
+      className="rounded-xl bg-white shadow-[0_14px_34px_rgba(0,0,0,0.18)]"
       style={frameFitStyle(frame?.layoutType ?? "CLASSIC")}
     />
   );
@@ -145,14 +145,14 @@ function ResultPreview({ data, kind }: { data: EventPreviewData; kind: "composin
       </div>
       {kind === "composing" ? (
         <div className="flex flex-col items-center gap-4">
-          <div aria-hidden className="flex h-[52svh] w-full items-center justify-center [container-type:size]">
+          <div aria-hidden className="flex h-[56svh] w-full items-center justify-center [container-type:size]">
             {frame?.previewUrl ? (
               <DevelopingFrame frame={frame} photos={DEMO_PHOTOS} />
             ) : (
               <DevelopingPlaceholder />
             )}
           </div>
-          <p className="break-keep text-center text-[15px] leading-relaxed text-(--ev-muted)">{composing}</p>
+          <p className="ev-scrim break-keep text-center text-[15px] leading-relaxed text-(--ev-muted)">{composing}</p>
         </div>
       ) : null}
       {kind === "done" ? (
@@ -168,18 +168,20 @@ function ResultPreview({ data, kind }: { data: EventPreviewData; kind: "composin
       ) : null}
       {kind === "error" ? (
         <>
-          <p className="break-keep text-[16px] font-semibold leading-relaxed text-(--ev-danger)">{failed}</p>
-          <EventContact />
+          <div className="ev-readable flex flex-col gap-2">
+            <p className="break-keep text-[16px] font-semibold leading-relaxed text-(--ev-danger)">{failed}</p>
+            <EventContact />
+          </div>
           <EventActionBar>
             <EventButton>다시 찍기</EventButton>
           </EventActionBar>
         </>
       ) : null}
       {kind === "expired" ? (
-        <>
+        <div className="ev-readable flex flex-col gap-2">
           <p className="break-keep text-[16px] leading-relaxed text-(--ev-muted)">{expired}</p>
           <EventContact />
-        </>
+        </div>
       ) : null}
     </div>
   );
@@ -203,7 +205,7 @@ function PreviewBody({ data, screen }: { data: EventPreviewData; screen: EventPr
     <div className="flex w-full flex-1 flex-col gap-[clamp(1rem,2.5vmin,2rem)] px-[clamp(1.25rem,4vmin,3.5rem)] pt-[clamp(1.25rem,3vmin,2.5rem)]">
       <header className="flex min-h-11 items-center gap-3">
         <EventLogo className="h-[clamp(2.25rem,5vmin,3.5rem)] w-auto max-w-[40vw] shrink-0 object-contain" />
-        {title ? <h1 className="min-w-0 truncate text-[clamp(1rem,2.4vmin,1.5rem)] font-bold">{data.name}</h1> : null}
+        {title ? <h1 className="ev-scrim min-w-0 truncate text-[clamp(1rem,2.4vmin,1.5rem)] font-bold">{data.name}</h1> : null}
       </header>
       {children}
     </div>

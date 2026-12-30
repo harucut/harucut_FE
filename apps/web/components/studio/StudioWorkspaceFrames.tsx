@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FrameWithPhotos, frameFitStyle } from "@/components/participation/FrameWithPhotos";
 import { FrameVersionManager } from "@/components/studio/FrameVersionManager";
+import { EVENT_LAYOUTS } from "@/components/studio/studioFormat";
 import { LoadErrorRetry, useLoad } from "@/components/studio/studioShared";
 import { DEMO_PHOTOS } from "@/constants/demoPhotos";
 import { getFrameConfig } from "@/constants/frames";
@@ -22,12 +23,11 @@ import {
 } from "@/lib/studio/studioApi";
 import { useThemeSession } from "@/lib/themeSessionStore";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 export function layoutName(layout: EventLayout) {
   return getFrameConfig(frameIdFromFrameType(layout)).name;
 }
-
-const ALL_LAYOUTS: EventLayout[] = ["CLASSIC", "WIDE", "GRID", "POLAROID"];
 
 /**
  * 공간 프레임 목록과 고치기·발행·새로 만들기. 행사 설정의 프레임 칸과 Studio 홈이 같은 것을 쓴다.
@@ -36,7 +36,7 @@ const ALL_LAYOUTS: EventLayout[] = ["CLASSIC", "WIDE", "GRID", "POLAROID"];
 export function WorkspaceFrameList({
   frames,
   versions,
-  layouts = ALL_LAYOUTS,
+  layouts = EVENT_LAYOUTS,
   editLocked,
   readOnly,
   onEditFrame,
@@ -127,7 +127,7 @@ export function WorkspaceFrameList({
                       onClick={() => void publish(frame)}
                       className="h-11 rounded-full border border-(--hc-border) px-3 text-[13px] font-semibold transition hover:border-(--hc-border-strong) disabled:opacity-50"
                     >
-                      {publishing === frame.frameId ? "발행하는 중…" : latest ? "새 버전 발행" : "발행하기"}
+                      {publishing === frame.frameId ? <Busy>발행 중</Busy> : latest ? "새 버전 발행" : "발행하기"}
                     </button>
                   </span>
                 )}
@@ -150,7 +150,7 @@ export function WorkspaceFrameList({
       )}
       {readOnly ? null : (
         <div className="flex flex-wrap gap-2">
-          {(layouts.length > 0 ? layouts : ALL_LAYOUTS).map((layout) => (
+          {(layouts.length > 0 ? layouts : EVENT_LAYOUTS).map((layout) => (
             <button
               key={layout}
               type="button"

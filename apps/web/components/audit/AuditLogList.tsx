@@ -3,20 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/components/admin/adminShared";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
-
-/** 서버 AuditLogPage.Item. 시스템·탈퇴 사용자가 한 일이면 actorName 키가 없다. */
-export type AuditLogItem = {
-  action: string;
-  actorName?: string | null;
-  eventId?: string | null;
-  targetType?: string | null;
-  targetId?: string | null;
-  /** 행동별 세부(JSON 문자열). */
-  detail?: string | null;
-  createdAt: string;
-};
-
-export type AuditLogPage = { items: AuditLogItem[]; nextCursor?: string | null };
+import type { AuditLogItem, AuditLogPage } from "@/lib/auditLog";
+import { Busy } from "@/components/ui/Busy";
 
 const ACTION_LABEL: Record<string, string> = {
   EVENT_CREATED: "행사를 만들었어요",
@@ -156,7 +144,7 @@ export function AuditLogList({
               </p>
               {item.detail ? (
                 <details className="text-[12px] text-(--hc-muted)">
-                  <summary className="flex min-h-9 cursor-pointer items-center">자세히</summary>
+                  <summary className="flex min-h-11 cursor-pointer items-center">자세히</summary>
                   <p className="break-all font-mono leading-relaxed">{item.detail}</p>
                 </details>
               ) : null}
@@ -171,7 +159,7 @@ export function AuditLogList({
           onClick={() => void loadMore()}
           className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
         >
-          {loadingMore ? "불러오는 중…" : "더 보기"}
+          {loadingMore ? <Busy>불러오는 중</Busy> : "더 보기"}
         </button>
       ) : null}
     </div>

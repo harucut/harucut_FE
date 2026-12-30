@@ -5,6 +5,7 @@ import { AuthField } from "@/components/auth/AuthField";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type Props = {
   saving: boolean;
@@ -38,6 +39,9 @@ const NEW_PASSWORD_LENGTH = { min: 8, max: 20 } as const;
  *
  * 서버가 나중에 문자 제한을 실제로 걸면 그때 공용 가입 규칙을 다시 가져온다.
  */
+const SAME_PASSWORD_MESSAGE = "지금 쓰는 비밀번호와 달라야 해요.";
+const PASSWORD_MISMATCH_MESSAGE = "새 비밀번호가 서로 일치하지 않아요.";
+
 function validateNewPasswordLength(password: string): string | null {
   if (password.length < NEW_PASSWORD_LENGTH.min) {
     return `비밀번호는 최소 ${NEW_PASSWORD_LENGTH.min}자 이상이어야 합니다.`;
@@ -105,10 +109,10 @@ export function PasswordChangeDialog({
     }
     // 지금 것과 같으면 서버는 받아 주지만 바뀐 게 없다. 여기서 잡는 편이 친절하다.
     if (newPassword === oldPassword) {
-      return { newPassword: "지금 쓰는 비밀번호와 달라야 해요." };
+      return { newPassword: SAME_PASSWORD_MESSAGE };
     }
     if (newPassword !== confirmPassword) {
-      return { confirmPassword: "새 비밀번호가 서로 일치하지 않아요." };
+      return { confirmPassword: PASSWORD_MISMATCH_MESSAGE };
     }
     return null;
   };
@@ -159,6 +163,9 @@ export function PasswordChangeDialog({
           value={newPassword}
           onChange={(event) => setNewPassword(event.target.value)}
           error={fieldErrors.newPassword}
+          check={(value) =>
+            validateNewPasswordLength(value) ?? (value === oldPassword ? SAME_PASSWORD_MESSAGE : null)
+          }
           disabled={saving}
         />
         <AuthField
@@ -171,6 +178,7 @@ export function PasswordChangeDialog({
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
           error={fieldErrors.confirmPassword}
+          check={(value) => (newPassword && value !== newPassword ? PASSWORD_MISMATCH_MESSAGE : null)}
           disabled={saving}
         />
 
@@ -197,7 +205,7 @@ export function PasswordChangeDialog({
             disabled={saving}
             className="hc-button-primary flex-1 rounded-full px-5 py-3 text-[13px] font-semibold disabled:opacity-50"
           >
-            {saving ? "바꾸는 중" : "바꾸기"}
+            {saving ? <Busy>바꾸는 중</Busy> : "바꾸기"}
           </button>
         </div>
       </form>

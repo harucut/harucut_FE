@@ -205,6 +205,74 @@ describe("사진 고르기", () => {
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 
+  // 첫 접수가 서버에 닿고 답만 잃었으면, 바꿔 고른 사진은 거절된다(회차 하나에 결과 하나). 먼저 보낸 것의 결과로 간다.
+  it("먼저 보낸 접수가 이미 만들어지고 있으면(PART-009) 그 접수를 같은 키로 다시 물어 결과로 간다", async () => {
+    let n = 0;
+    Object.defineProperty(globalThis, "crypto", {
+      value: { ...globalThis.crypto, randomUUID: () => `idem-${++n}` },
+      configurable: true,
+    });
+    let uploads = 0;
+    mockUpload.mockImplementation(async () => `asset-${++uploads}`);
+    await toSelect();
+    await shootAll();
+    api.submitEventCompose
+      .mockRejectedValueOnce(new ApiRequestError({ code: "CLIENT-004" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-009" }))
+      .mockResolvedValueOnce({ jobId: 9, status: "PENDING", resultToken: "F".repeat(43), resultExpiresAt: "x" });
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/r#${"F".repeat(43)}`));
+    const [first, second, third] = api.submitEventCompose.mock.calls.map((call) => call[2]);
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(third).toEqual(first);
+  });
+
+  // 거절로 보고 넘기면 끝난 자격으로 촬영 화면에 남는다(Codex 리뷰 #671).
+  it("먼저 보낸 접수를 다시 묻다가 자격이 끝났으면(401) 처음으로 간다", async () => {
+    await toSelect();
+    await shootAll();
+    api.submitEventCompose
+      .mockRejectedValueOnce(new ApiRequestError({ code: "CLIENT-004" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-009" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 401, code: "PART-001" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    // 같은 사진이면 같은 접수라 다시 묻지 않는다. 다른 사진으로 바꿔 보낸다.
+    mockUpload.mockResolvedValue("asset-changed");
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+
+    expect(await screen.findByRole("button", { name: "참여하기" })).toBeInTheDocument();
+    expect(api.submitEventCompose).toHaveBeenCalledTimes(3);
+  });
+
+  // 거절로 보고 넘기면 만료된 회차에서 계속 실패한다(Codex 리뷰 #672).
+  it("먼저 보낸 접수를 다시 묻다가 회차가 끝났으면(PART-003) 새 회차를 열어 다시 보낸다", async () => {
+    await toSelect();
+    await shootAll();
+    const opened = api.startCaptureRun.mock.calls.length;
+    api.submitEventCompose
+      .mockRejectedValueOnce(new ApiRequestError({ code: "CLIENT-004" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-009" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-003" }))
+      .mockResolvedValueOnce({ jobId: 9, status: "PENDING", resultToken: "F".repeat(43), resultExpiresAt: "x" });
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    mockUpload.mockResolvedValue("asset-changed");
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/r#${"F".repeat(43)}`));
+    expect(api.startCaptureRun).toHaveBeenCalledTimes(opened + 1);
+  });
+
   it("같은 사진을 그대로 다시 보내면 다시 올리지 않고 같은 멱등키를 쓴다", async () => {
     let n = 0;
     Object.defineProperty(globalThis, "crypto", {
@@ -229,7 +297,7 @@ describe("사진 고르기", () => {
     await toSelect();
     await shootAll();
     fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
-    await screen.findByText(/사진 올리는 중/);
+    expect(await screen.findByRole("button", { name: /사진 올리는 중/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^1번 사진 선택 해제/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^5번 사진/ })).toBeDisabled();
   });
@@ -363,7 +431,31 @@ it("전송이 중간에 실패하면 다시 보낼 때 이미 올린 칸은 다�
   fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
 
   await waitFor(() => expect(mockPush).toHaveBeenCalled());
-  expect(mockUpload.mock.calls.map((c) => c[0].slotIndex)).toEqual([0, 1, 2, 2, 3]);
+  // 두 장씩 올린다. 실패한 칸(2)만 두 번이고 나머지는 한 번씩이다.
+  expect(mockUpload.mock.calls.map((c) => c[0].slotIndex).sort()).toEqual([0, 1, 2, 2, 3]);
+  // 올린 순서와 상관없이 칸 순서대로 보낸다 — 순서가 바뀌면 사진이 다른 칸에 들어간다.
+  expect(api.submitEventCompose.mock.calls[0][2].sourceAssetIds).toEqual(["asset-0", "asset-1", "asset-2", "asset-3"]);
+});
+
+it("빨리 두 번 눌러도 한 번만 보낸다", async () => {
+  storeSession();
+  api.getParticipantSession.mockResolvedValue({ status: "ACTIVE" });
+  mockUpload.mockImplementation(async ({ slotIndex }: { slotIndex: number }) => `asset-${slotIndex}`);
+  render(<EventParticipation slug="wedding-1027" />);
+  fireEvent.click(await screen.findByRole("button", { name: "사진 찍기" }));
+  await waitFor(() => expect(api.startCaptureRun).toHaveBeenCalled());
+  await shootAll();
+
+  const sendButton = screen.getByRole("button", { name: "이 사진으로 만들기" });
+  act(() => {
+    // 한 묶음 안에서 두 번 — 첫 누름의 진행 표시가 버튼을 잠그기 전이다.
+    sendButton.click();
+    sendButton.click();
+  });
+
+  await waitFor(() => expect(mockPush).toHaveBeenCalled());
+  expect(mockUpload).toHaveBeenCalledTimes(4);
+  expect(api.submitEventCompose).toHaveBeenCalledTimes(1);
 });
 
 it("회차가 끝났으면(PART-003) 새 회차를 열고 처음부터 다시 올린다", async () => {
@@ -605,6 +697,8 @@ describe("참가자 자유 문구(D06)", () => {
   it("글자 수를 넘으면 보내지 않고 이유를 알린다", async () => {
     await readyToSend();
     fireEvent.change(screen.getByRole("textbox", { name: "사진에 넣을 문구" }), { target: { value: "열한글자가넘는문구예요" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.blur(screen.getByRole("textbox", { name: "사진에 넣을 문구" }));
     expect(screen.getByRole("alert")).toHaveTextContent("10자까지 쓸 수 있어요.");
     expect(screen.getByRole("button", { name: "이 사진으로 만들기" })).toBeDisabled();
   });

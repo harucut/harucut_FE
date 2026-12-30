@@ -73,7 +73,7 @@ function resized(box: FreeTextBox, dw: number, dh: number): FreeTextBox {
  * 포인터를 붙잡아(setPointerCapture) 밖으로 나가도 따라온다. 키보드는 화살표로 옮기고 Shift+화살표로 크기를 바꾼다.
  */
 function FreeTextBoxEditor({
-  box,
+  box: savedBox,
   aspect,
   frameUrl,
   disabled,
@@ -86,14 +86,17 @@ function FreeTextBoxEditor({
   onChange: (box: FreeTextBox) => void;
 }) {
   const surfaceRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<null | { mode: "move" | "resize"; pointerId: number; startX: number; startY: number; start: FreeTextBox }>(null);
+  const dragRef = useRef<null | { mode: "move" | "resize"; pointerId: number; startX: number; startY: number; start: FreeTextBox; box: FreeTextBox }>(null);
+  // 끄는 동안의 칸은 여기서만 그린다. 놓을 때 한 번 올린다 — 움직일 때마다 올리면 행사 편집 화면 전체를 다시 그린다.
+  const [dragBox, setDragBox] = useState<FreeTextBox | null>(null);
+  const box = dragBox ?? savedBox;
 
   const begin = (event: PointerEvent<HTMLElement>, mode: "move" | "resize") => {
     if (disabled) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    dragRef.current = { mode, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, start: box };
+    dragRef.current = { mode, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, start: box, box };
   };
 
   const track = (event: PointerEvent<HTMLElement>) => {
@@ -104,11 +107,16 @@ function FreeTextBoxEditor({
     if (!rect.width || !rect.height) return;
     const dx = (event.clientX - drag.startX) / rect.width;
     const dy = (event.clientY - drag.startY) / rect.height;
-    onChange(drag.mode === "move" ? moved(drag.start, dx, dy) : resized(drag.start, dx, dy));
+    drag.box = drag.mode === "move" ? moved(drag.start, dx, dy) : resized(drag.start, dx, dy);
+    setDragBox(drag.box);
   };
 
   const end = (event: PointerEvent<HTMLElement>) => {
-    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragBox(null);
+    if (drag.box !== drag.start) onChange(drag.box);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

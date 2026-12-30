@@ -1,3 +1,15 @@
+import type Konva from "konva";
+import type { GroupConfig } from "konva/lib/Group";
+
+/** EditableNode 가 만들어 글자·이미지 노드의 Konva Group 에 그대로 펼치는 공통 설정. */
+export type NodeGroupConfig = Partial<GroupConfig> & {
+  onClick: () => void;
+  onTap: () => void;
+  onMouseDown: () => void;
+  onTouchStart: () => void;
+  onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
+};
+
 /** 숫자 범위를 [min, max]로 제한 */
 function clamp(v: number, min: number, max: number) {
   if (!Number.isFinite(v)) return min;

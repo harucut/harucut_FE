@@ -27,12 +27,15 @@ import { LeaveWorkspaceButton, StudioMembers } from "@/components/studio/StudioM
 import { StudioMultiExports } from "@/components/studio/StudioMultiExports";
 import { StudioProjects } from "@/components/studio/StudioProjects";
 import { StudioWorkspaceFrames } from "@/components/studio/StudioWorkspaceFrames";
-import { EVENT_SLUG_PATTERN } from "@/components/studio/studioFormat";
+import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
+import { EVENT_SEARCH_MIN, eventDateCopy, sortEvents } from "@/components/studio/studioFormat";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { AuditLogList } from "@/components/audit/AuditLogList";
 import { PERMISSION_LABEL, isThemeOnlyAccess, listMyEvents, listWorkspaceAuditLogs, type MyEvent } from "@/lib/studio/accessApi";
 import { getMyUserInfo } from "@/lib/userApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 /** 행사는 조직 공간에만 만든다 — 개인 공간은 회원 탈퇴 때 통째로 지워진다(백엔드 fork #15, R5 14절). */
 function organizationsOf(workspaces: Workspace[]) {
@@ -48,29 +51,9 @@ type Load =
 /** 목록 한 번에 사용량을 묻는 행사 수 상한. 넘는 행사는 제출 수 없이 보여 준다. */
 const USAGE_ROW_LIMIT = 30;
 
-function eventDateCopy(event: StudioEvent) {
-  if (event.settings.kind === "ALWAYS_ON") return "상시";
-  const iso = event.settings.captureStartsAt;
-  if (!iso) return "날짜 미정";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? "날짜 미정"
-    : date.toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: STUDIO_TIMEZONE });
-}
-
 function channelCopy(event: StudioEvent) {
   const { byodEnabled, boothEnabled } = event.settings;
   return [byodEnabled ? "휴대폰" : null, boothEnabled ? "부스" : null].filter(Boolean).join("·") || "참가 방식 미정";
-}
-
-/** 지금 움직이는 행사가 먼저, 그 안에서는 빠른 날짜가 먼저다. 토요일 예식 여덟 건을 날짜로 찾는다. */
-function sortEvents(events: StudioEvent[]) {
-  const finished = (event: StudioEvent) => (event.status === "CAPTURE_CLOSED" || event.status === "ARCHIVED" ? 1 : 0);
-  const when = (event: StudioEvent) => {
-    const time = event.settings.captureStartsAt ? new Date(event.settings.captureStartsAt).getTime() : Number.NaN;
-    return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
-  };
-  return [...events].sort((a, b) => finished(a) - finished(b) || when(a) - when(b));
 }
 
 /** 디자이너 목록의 상태. 이 응답에는 중지·촬영 기간이 없어 「운영 중」을 단정하지 않는다. */
@@ -102,11 +85,13 @@ export function StudioHome() {
   const current = organizations.find((w) => w.workspaceId === requested) ?? organizations[0] ?? null;
   const currentId = current?.workspaceId ?? null;
   const events = loadedEvents?.workspaceId === currentId ? loadedEvents.list : null;
-  // 공간을 바꾸면 열어 둔 복제 폼도 닫는다 — 이전 공간의 행사를 복제하지 않게.
+  // 공간을 바꾸면 열어 둔 복제 폼도 닫고 찾던 이름도 비운다 — 이전 공간의 행사를 복제하지 않게.
+  const [eventQuery, setEventQuery] = useState("");
   const [cloningIn, setCloningIn] = useState(currentId);
   if (cloningIn !== currentId) {
     setCloningIn(currentId);
     setCloning(null);
+    setEventQuery("");
   }
   // 행사 목록은 운영 역할만 부를 수 있다(서버 403). 디자이너·보기 전용에게는 오류가 아니라 프레임 작업 자리를 보인다.
   const worksOnEvents = current?.role === "OWNER" || current?.role === "ADMIN" || current?.role === "OPERATOR";
@@ -180,6 +165,9 @@ export function StudioHome() {
   }, [events]);
 
   const sortedEvents = useMemo(() => (events ? sortEvents(events) : null), [events]);
+  const searchable = (sortedEvents?.length ?? 0) > EVENT_SEARCH_MIN;
+  const eventNeedle = searchable ? eventQuery.trim().toLowerCase() : "";
+  const shownEvents = sortedEvents?.filter((event) => (event.settings.name ?? "").toLowerCase().includes(eventNeedle)) ?? null;
   // 지금 공간의 행사에서만 찾는다. 다른 공간을 보고 돌아오면 그 공간의 수치가 캐시에 남아 있다.
   const sharedUsage =
     sortedEvents?.map((event) => usageById[event.eventId]).find((usage) => usage?.entitlement?.scope === "WORKSPACE") ?? null;
@@ -389,9 +377,26 @@ export function StudioHome() {
                     장 사용
                   </p>
                 ) : null}
-                {sortedEvents && sortedEvents.length > 0 ? (
+                {searchable ? (
+                  <input
+                    type="search"
+                    name="eventSearch"
+                    aria-label="행사 이름으로 찾기"
+                    placeholder="행사 이름"
+                    autoComplete="off"
+                    className="hc-input h-11 rounded-xl border px-3 text-[14px]"
+                    value={eventQuery}
+                    onChange={(e) => setEventQuery(e.target.value)}
+                  />
+                ) : null}
+                {eventNeedle && shownEvents?.length === 0 ? (
+                  <p role="status" className="text-[14px] text-(--hc-muted)">
+                    이 이름의 행사가 없어요.
+                  </p>
+                ) : null}
+                {shownEvents && shownEvents.length > 0 ? (
                   <ul className="flex flex-col gap-2">
-                    {sortedEvents.map((event) => {
+                    {shownEvents.map((event) => {
                       const usage = usageById[event.eventId];
                       return (
                         <li key={event.eventId} className="flex flex-col gap-2">
@@ -435,7 +440,7 @@ export function StudioHome() {
                           {cloning === event.eventId ? (
                             <CloneEventForm
                               eventId={event.eventId}
-                              defaultName={`${event.settings.name ?? "행사"} 복사본`}
+                              sourceName={event.settings.name}
                               onCancel={() => setCloning(null)}
                               onCloned={(next) => router.push(`/studio/events/${encodeURIComponent(next.eventId)}`)}
                             />
@@ -606,7 +611,7 @@ function CreateWorkspaceCard({ onCreated }: { onCreated: (workspace: Workspace) 
           disabled={!name.trim() || busy}
           className="hc-button-primary h-11 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
         >
-          {busy ? "만드는 중…" : "시작하기"}
+          {busy ? <Busy>만드는 중</Busy> : "시작하기"}
         </button>
         {!name.trim() ? <p className="text-[12px] text-(--hc-muted)">이름을 적으면 시작할 수 있어요.</p> : null}
       </div>
@@ -628,7 +633,8 @@ function CreateEventCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const slugOk = EVENT_SLUG_PATTERN.test(slug);
-  const slugProblem = slug !== "" && !slugOk;
+  const { typing, watch } = useCheckOnLeave();
+  const slugProblem = slug !== "" && !slugOk && typing !== "newEventSlug";
 
   return (
     <form
@@ -673,7 +679,7 @@ function CreateEventCard({
           placeholder="예: 민지 ♥ 준호 결혼식"
         />
       </label>
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5" {...watch}>
         <label htmlFor="studio-new-slug" className="text-[13px] font-semibold">
           참가 주소
         </label>
@@ -710,7 +716,7 @@ function CreateEventCard({
           disabled={!name.trim() || !slugOk || busy}
           className="hc-button-primary h-11 rounded-full px-5 text-[14px] font-semibold disabled:opacity-50"
         >
-          {busy ? "만드는 중…" : "행사 만들기"}
+          {busy ? <Busy>만드는 중</Busy> : "행사 만들기"}
         </button>
         {!name.trim() || !slugOk ? <p className="text-[12px] text-(--hc-muted)">행사 이름과 참가 주소를 적으면 만들 수 있어요.</p> : null}
       </div>

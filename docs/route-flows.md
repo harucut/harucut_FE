@@ -12,8 +12,10 @@
 /signup            회원가입
 /forgot-password   비밀번호 재설정
 /features          기능 소개
+/frame-maker       네컷 프레임 만들기 소개
+/enterprise        행사 도입 소개와 문의
 /faq               자주 묻는 질문
-/pricing           요금제
+/pricing           요금제(숨긴 동안은 / 로 보낸다)
 /privacy           개인정보처리방침
 /terms             이용약관
 /oauth2/callback   소셜 로그인 콜백
@@ -27,7 +29,6 @@
    -> /login              히어로 보조 CTA · 하단 CTA · 헤더 CTA(헤더 CTA 는 좁은 화면에서 숨긴다)
    -> /features           헤더 nav · 본문 「기능 자세히 보기」
    -> /enterprise         헤더 nav · 본문 「행사 도입 알아보기」
-   -> /pricing            헤더 nav
    -> /faq                헤더 nav
 ```
 
@@ -108,7 +109,7 @@
      - 카카오톡·인스타그램: 사진 파일을 기기 공유 창에 넘긴다(앱 판 5, 폰 브라우저). PC 에는 두 단추가 없다
      - 스레드·X: 받는 사람 페이지 링크로 새 글 쓰기를 연다. 링크 복사도 같은 링크
   -> 받는 사람 페이지 /s/<토큰>: 사진과 「사진 저장」뿐. 미리보기에 사진이 뜬다. 사진을 지우거나 보관 기간이 지나면
-     「열 수 없는 링크예요」(백엔드 feat/media-share-link, PR·배포 대기 — docs/app-shell-backend-requests.md 9번)
+     「열 수 없는 링크예요」(계약은 `lib/mediaShareLink.ts`·`lib/server/mediaShareServer.ts`)
 ```
 
 클라이언트 측 복귀 규칙:

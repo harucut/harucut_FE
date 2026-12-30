@@ -1065,3 +1065,152 @@ describe("HEIC 를 wasm 으로 푸는 길", () => {
     expect(firstPixelUnlike(bakedCanvases[0], FILL)).toBeNull();
   });
 });
+
+/*
+  3차 정리(2026-12-25) — 한 번도 실행된 적 없던 실패 갈래를 지금 동작 그대로 묶는다.
+  전부 「이 사진은 못 바꾼다」로 끝나야 하는 자리다 — 빈 그림을 성공처럼 돌려주면 그대로 올라간다.
+*/
+describe("브라우저가 푸는 길의 실패", () => {
+  beforeEach(() => {
+    resetLibheifCacheForTest();
+    stubObjectUrls();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ["너비 0", { width: 0, height: 80 }],
+    ["높이 0", { width: 100, height: 0 }],
+  ])("읽었다고 알렸지만 %s 인 그림은 못 읽은 것으로 본다", async (_label, size) => {
+    stubImageDecoding("succeeds", size);
+    await expect(decodeImageFile(new File(["x"], "empty.jpg", { type: "image/jpeg" }))).resolves.toBeNull();
+  });
+
+  it("캔버스를 못 얻으면 지원하지 않는 형식으로 던진다", async () => {
+    stubImageDecoding("succeeds");
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const toBlob = jest.spyOn(HTMLCanvasElement.prototype, "toBlob");
+
+    await expect(toUploadableFile(new File(["x"], "photo.jpg", { type: "image/jpeg" }))).rejects.toBeInstanceOf(UploadValidationError);
+    expect(toBlob).not.toHaveBeenCalled();
+  });
+
+  it("브라우저가 JPEG 를 못 구우면(toBlob null) 지원하지 않는 형식으로 던진다", async () => {
+    stubImageDecoding("succeeds");
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: jest.fn() } as unknown as CanvasRenderingContext2D);
+    jest.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => cb(null));
+
+    await expect(toUploadableFile(new File(["x"], "photo.jpg", { type: "image/jpeg" }))).rejects.toBeInstanceOf(UploadValidationError);
+  });
+
+  it.each([
+    ["clip.mp4", "video/mp4", "(video/mp4)"],
+    // MIME 이 없으면 괄호 안에 파일명을 적는다.
+    ["scan.tiff", "", "(scan.tiff)"],
+  ])("못 읽는 %s 의 문구 끝은 %s%s", async (name, type, tail) => {
+    stubImageDecoding("fails");
+    const failure = await toUploadableFile(new File(["x"], name, { type })).catch((e) => e);
+    expect(failure).toBeInstanceOf(UploadValidationError);
+    expect(failure.message.endsWith(` ${tail}`)).toBe(true);
+  });
+
+  it.each([
+    ["travel.jpeg", "travel.jpg"],
+    ["my.trip.final.jpg", "my.trip.final.jpg"],
+    // 확장자가 없으면 이름 전체가 몸통이다.
+    ["clipboard", "clipboard.jpg"],
+    [".hidden", ".hidden.jpg"],
+    // 몸통이 빈칸뿐이면 image 로 채운다.
+    ["   .jpg", "image.jpg"],
+  ])("다시 구운 파일 이름: %j → %j", async (name, expected) => {
+    stubImageDecoding("succeeds");
+    stubCanvasEncoder(0.4, IOS_CANVAS_PIXEL_LIMIT);
+    const converted = await toUploadableFile(new File(["x"], name, { type: "image/jpeg" }));
+    expect(converted.name).toBe(expected);
+  });
+});
+
+describe("wasm 으로 푸는 길의 실패", () => {
+  type FakeHeifImage = {
+    get_width: () => number;
+    get_height: () => number;
+    display: (target: { data: Uint8ClampedArray }, done: (result: unknown) => void) => void;
+  };
+
+  function stubDecoder(images: FakeHeifImage[], asDefaultExport = false) {
+    jest.resetModules();
+    const HeifDecoder = class {
+      decode() {
+        return images;
+      }
+    };
+    jest.doMock("libheif-js/wasm-bundle", () => (asDefaultExport ? { __esModule: true, default: { HeifDecoder } } : { HeifDecoder }));
+  }
+
+  const heicImage = (width: number, height: number, ok = true): FakeHeifImage => ({
+    get_width: () => width,
+    get_height: () => height,
+    display: (target, done) => done(ok ? target : null),
+  });
+
+  const heic = () => fileWithBytes(heifHead("heic"), "IMG_0001.heic", "image/heic");
+
+  beforeEach(() => {
+    resetLibheifCacheForTest();
+    stubImageDecoding("fails");
+    stubObjectUrls();
+  });
+
+  afterEach(() => {
+    jest.dontMock("libheif-js/wasm-bundle");
+    jest.restoreAllMocks();
+  });
+
+  it("컨테이너에 그림이 한 장도 없으면 null", async () => {
+    stubDecoder([]);
+    await expect(decodeImageFile(heic())).resolves.toBeNull();
+  });
+
+  it.each([
+    ["너비 0", 0, 100],
+    ["높이 0", 100, 0],
+  ])("첫 장이 %s 이면 캔버스를 만들지 않고 null", async (_label, width, height) => {
+    stubDecoder([heicImage(width, height)]);
+    const { created } = stubCanvasEncoder(0.4);
+    await expect(decodeImageFile(heic())).resolves.toBeNull();
+    expect(created).toHaveLength(0);
+  });
+
+  it("푸는 캔버스를 못 얻으면 null", async () => {
+    stubDecoder([heicImage(100, 80)]);
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    await expect(decodeImageFile(heic())).resolves.toBeNull();
+  });
+
+  it("디코더가 화소를 못 채우면(display 실패) 던지지 않고 null, 올리기는 거절한다", async () => {
+    stubDecoder([heicImage(100, 80, false)]);
+    const { baked } = stubCanvasEncoder(0.4);
+
+    await expect(decodeImageFile(heic())).resolves.toBeNull();
+    await expect(toUploadableFile(heic())).rejects.toBeInstanceOf(UploadValidationError);
+    expect(baked).toHaveLength(0);
+  });
+
+  it("여러 장이 든 컨테이너는 첫 장만 푼다", async () => {
+    const second = heicImage(999, 999);
+    const secondDisplay = jest.spyOn(second, "display");
+    stubDecoder([heicImage(100, 80), second]);
+    stubCanvasEncoder(0.4);
+
+    await expect(decodeImageFile(heic())).resolves.toEqual(expect.objectContaining({ width: 100, height: 80 }));
+    expect(secondDisplay).not.toHaveBeenCalled();
+  });
+
+  it("번들러가 default 로 감싸 준 디코더도 쓴다", async () => {
+    stubDecoder([heicImage(100, 80)], true);
+    stubCanvasEncoder(0.4);
+    await expect(decodeImageFile(heic())).resolves.toEqual(expect.objectContaining({ width: 100, height: 80 }));
+  });
+});

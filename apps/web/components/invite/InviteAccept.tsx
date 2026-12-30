@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatMonthDayTime } from "@/components/studio/studioFormat";
+import { formatMonthDayTime } from "@/lib/studio/eventTime";
 import { rememberStudioAccess } from "@/hooks/useStudioAccess";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { resolveMembership } from "@/lib/authSession";
@@ -16,6 +16,7 @@ import {
   type InvitationPreview,
 } from "@/lib/studio/accessApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type View =
   | { kind: "loading" }
@@ -185,7 +186,7 @@ export function InviteAccept() {
                 disabled={view.kind === "accepting"}
                 className="hc-button-primary h-11 flex-1 rounded-full text-[14px] font-semibold disabled:opacity-50"
               >
-                {view.kind === "accepting" ? "받는 중…" : "초대 받기"}
+                {view.kind === "accepting" ? <Busy>받는 중</Busy> : "초대 받기"}
               </button>
             </div>
           </>

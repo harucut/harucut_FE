@@ -74,6 +74,8 @@ function fill(scope: HTMLElement, label: RegExp, value: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // 고른 탭이 주소에 남는다. 앞 테스트의 탭으로 시작하지 않게 비운다.
+  window.history.replaceState(null, "", "/admin");
   api.listInquiries.mockResolvedValue([INQUIRY]);
   api.listContracts.mockResolvedValue([CONTRACT]);
   api.listEntitlements.mockResolvedValue([ENTITLEMENT]);
@@ -136,7 +138,8 @@ it("초안 계약을 확인 뒤에 적용하고, 전이가 막히면(ENT-003) �
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "적용하기" }));
 
   await waitFor(() => expect(api.changeContractStatus).toHaveBeenCalledWith("Ct1", "ACTIVE", expect.any(AbortSignal)));
-  expect(await screen.findByText(/지금 상태에서는 바꿀 수 없어요/)).toBeInTheDocument();
+  const row = (await screen.findByText("하루컷 팬클럽")).closest("li")!;
+  expect(await within(row).findByText(/지금 상태에서는 바꿀 수 없어요/)).toBeInTheDocument();
   await waitFor(() => expect(api.listContracts).toHaveBeenCalledTimes(2));
 });
 
@@ -175,7 +178,7 @@ it("수동 이용권은 사유가 있어야 주고, 회수는 영향을 본 뒤 
   fireEvent.change(within(panel).getByLabelText(/회수 사유/), { target: { value: "계약 해지" } });
   fireEvent.click(revoke);
   await waitFor(() => expect(api.revokeEntitlement).toHaveBeenCalledWith("En1", "계약 해지"));
-  expect(await screen.findByText("회수됨")).toBeInTheDocument();
+  expect(await screen.findByText("회수됨", { selector: "span" })).toBeInTheDocument();
 });
 
 // 계약 대상은 ID 를 손으로 적지 않고 찾아 고른다. 행사 범위면 그 행사의 공간 ID 도 함께 채운다.
@@ -199,6 +202,10 @@ it("행사를 찾아 고르면 행사 ID 와 그 공간 ID 를 채운다(두 글
   expect(api.searchEvents).toHaveBeenCalledWith("웨딩");
   expect(within(form).getByLabelText(/공간 ID/)).toHaveValue("Ws9");
   expect(within(form).getByLabelText(/^행사 ID/)).toHaveValue("Ev7");
+  // ID 만 남으면 맞게 골랐는지 알 수 없다. 칸에서 지우면 이름도 사라진다.
+  expect(within(form).getByText("민지 ♥ 준호 · 웨딩홀 A")).toBeInTheDocument();
+  fill(form, /^행사 ID/, "");
+  expect(within(form).queryByText("민지 ♥ 준호 · 웨딩홀 A")).not.toBeInTheDocument();
   expect(api.createContract).not.toHaveBeenCalled();
 });
 
@@ -281,6 +288,8 @@ it("잘못 적은 금액·한도는 알리고 계약을 만들지 않는다", as
   fill(form, /^끝/, "2026-12-31T23:59");
   fill(form, /합성 한도/, "500");
   fill(form, /금액/, "-1000");
+  expect(within(form).queryByText("0 이상의 정수로 적어 주세요.")).not.toBeInTheDocument();
+  fireEvent.blur(within(form).getByLabelText(/금액/));
   expect(within(form).getAllByText("0 이상의 정수로 적어 주세요.").length).toBeGreaterThan(0);
   expect(within(form).getByRole("button", { name: "초안으로 만들기" })).toBeDisabled();
 
@@ -381,6 +390,7 @@ it("기업 총량에서 행사에 배분하고, 배분량을 바꾸며, 넘치�
   const form = screen.getByRole("form", { name: "행사에 배분" });
   fill(form, /행사 ID/, "Ev3");
   fill(form, /배분량/, "0");
+  fireEvent.blur(within(form).getByLabelText(/배분량/));
   expect(within(form).getByText("1 이상의 정수로 적어 주세요.")).toBeInTheDocument();
   expect(within(form).getByRole("button", { name: "배분하기" })).toBeDisabled();
   fill(form, /배분량/, "200");
@@ -464,4 +474,58 @@ it("계정 탭을 열면 계정 찾기 칸이 나온다", async () => {
   render(<AdminConsole />);
   fireEvent.click(await screen.findByRole("tab", { name: "계정" }));
   expect(await screen.findByLabelText("이메일")).toBeInTheDocument();
+});
+
+it("화살표 키로 탭을 옮기고, 다시 열어도 보던 탭에 남는다", async () => {
+  const { unmount } = render(<AdminConsole />);
+  const inquiries = screen.getByRole("tab", { name: "문의" });
+  inquiries.focus();
+  fireEvent.keyDown(inquiries, { key: "ArrowRight" });
+  const contracts = screen.getByRole("tab", { name: "계약" });
+  expect(contracts).toHaveFocus();
+  expect(contracts).toHaveAttribute("aria-selected", "true");
+  expect(inquiries).toHaveAttribute("tabindex", "-1");
+  await screen.findByText("하루컷 팬클럽");
+  unmount();
+
+  render(<AdminConsole />);
+  expect(screen.getByRole("tab", { name: "계약" })).toHaveAttribute("aria-selected", "true");
+  await screen.findByText("하루컷 팬클럽");
+});
+
+it("쓰던 계약 초안이 있으면 문의로 새로 시작하기 전에 묻는다", async () => {
+  render(<AdminConsole />);
+  fireEvent.click(await screen.findByRole("button", { name: "계약 만들기" }));
+  const form = () => screen.getByRole("form", { name: "새 계약" });
+  // 문의에서 채운 이름만 있으면 묻지 않는다.
+  fireEvent.click(screen.getByRole("tab", { name: "문의" }));
+  fireEvent.click(screen.getByRole("button", { name: "계약 만들기" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  fill(form(), /공간 ID/, "Ws1");
+  fireEvent.click(screen.getByRole("tab", { name: "문의" }));
+  fireEvent.click(screen.getByRole("button", { name: "계약 만들기" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "쓰던 초안 계속" }));
+  expect(within(form()).getByLabelText(/공간 ID/)).toHaveValue("Ws1");
+
+  fireEvent.click(screen.getByRole("tab", { name: "문의" }));
+  fireEvent.click(screen.getByRole("button", { name: "계약 만들기" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "지우고 새로 쓰기" }));
+  expect(within(form()).getByLabelText(/공간 ID/)).toHaveValue("");
+  expect(within(form()).getByLabelText(/계약자/)).toHaveValue("김하루");
+});
+
+it("계약을 상태로 거르고, 방금 상태를 바꾼 줄은 결과와 함께 남긴다", async () => {
+  const ACTIVE = { ...CONTRACT, contractId: "Ct2", contractorName: "적용된 계약", status: "ACTIVE" };
+  api.listContracts.mockResolvedValue([CONTRACT, ACTIVE]);
+  api.changeContractStatus.mockResolvedValue({ ...CONTRACT, status: "ACTIVE" });
+  render(<AdminConsole />);
+  fireEvent.click(screen.getByRole("tab", { name: "계약" }));
+  fireEvent.change(await screen.findByLabelText("상태로 거르기"), { target: { value: "DRAFT" } });
+  expect(screen.queryByText("적용된 계약")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "적용하기" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "적용하기" }));
+  const row = screen.getByText("하루컷 팬클럽").closest("li")!;
+  expect(await within(row).findByRole("status")).toHaveTextContent("「적용 중」으로 바꿨어요.");
 });

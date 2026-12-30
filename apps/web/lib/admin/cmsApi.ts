@@ -10,7 +10,7 @@ import type {
 } from "@/lib/api-types";
 import { apiData, apiList } from "@/lib/apiEnvelope";
 import { clientApi } from "@/lib/clientApi";
-import type { AuditLogPage } from "@/components/audit/AuditLogList";
+import type { AuditLogPage } from "@/lib/auditLog";
 import type { InquiryRequest } from "@/lib/inquiryApi";
 import type { EntitlementFeature } from "@/lib/studio/usageApi";
 

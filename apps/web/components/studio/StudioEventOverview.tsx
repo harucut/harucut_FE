@@ -9,6 +9,7 @@ import type { ViolationGroup } from "@/lib/studio/publishViolations";
 import type { EventAction, StudioEvent } from "@/lib/studio/studioApi";
 import type { EventUsage } from "@/lib/studio/usageApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 export type StudioBusy = null | "save" | EventAction;
 
@@ -19,7 +20,6 @@ export function RunButton({
   primary,
   children,
   onRun,
-  className,
 }: {
   action: EventAction;
   busy: StudioBusy;
@@ -27,7 +27,6 @@ export function RunButton({
   primary?: boolean;
   children: React.ReactNode;
   onRun: (action: EventAction) => void;
-  className?: string;
 }) {
   return (
     <button
@@ -36,9 +35,9 @@ export function RunButton({
       onClick={() => onRun(action)}
       className={`h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold transition disabled:opacity-50 ${
         primary ? "hc-button-primary" : "border border-(--hc-border) enabled:hover:border-(--hc-border-strong)"
-      } ${className ?? ""}`}
+      }`}
     >
-      {busy === action ? "처리하는 중…" : children}
+      {busy === action ? <Busy>처리 중</Busy> : children}
     </button>
   );
 }

@@ -5,6 +5,7 @@ import { STORE_PRODUCT_IDS, STORE_PURCHASES_ENABLED, storePurchasesOpenOn } from
 import type { Subscription } from "@/lib/api-types";
 import { getNativeShell, nativeStoreProducts, supportsStorePurchase } from "@/lib/nativeBridge";
 import { buyPlusInApp, restoreInApp, type StoreFlowResult } from "@/lib/storePurchase";
+import { Busy } from "@/components/ui/Busy";
 
 /** 앱 안에서 스토어 결제를 열 수 있는 상태인가. 서버 렌더와 어긋나지 않게 마운트 뒤에 읽는다. */
 type Shell = "browser" | "outdated" | "ready";
@@ -133,7 +134,7 @@ export function StoreBuyButton({
         onClick={() => void start()}
         className="hc-button-primary flex h-12.5 w-full items-center justify-center rounded-full text-[15px] font-extrabold disabled:opacity-60"
       >
-        {busy ? "결제 창을 여는 중…" : price ? `앱에서 구독하기 · ${price}` : "앱에서 구독하기"}
+        {busy ? <Busy>결제 창을 여는 중</Busy> : price ? `앱에서 구독하기 · ${price}` : "앱에서 구독하기"}
       </button>
       <Notice notice={notice} />
     </div>
@@ -155,7 +156,7 @@ export function StoreRestoreButton({ onDone }: { onDone?: (subscription: Subscri
         onClick={() => void start()}
         className="hc-button-secondary h-11 self-start rounded-full border px-4 text-[13px] font-semibold disabled:opacity-60"
       >
-        {busy ? "복원하는 중…" : "구매 복원"}
+        {busy ? <Busy>복원 중</Busy> : "구매 복원"}
       </button>
       <Notice notice={notice} />
     </div>

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { QrCode } from "@/components/qr/QrCode";
 import { isNativeShell, nativeSaveImageBlob } from "@/lib/nativeBridge";
-import { copyText } from "@/lib/share";
+import { clickDownloadLink, copyText } from "@/lib/share";
 import { Sentences } from "@/components/ui/Sentences";
 
 /** 화면의 QR 을 흰 여백까지 넣은 1024px PNG 로 굽는다. SVG 파일은 사진첩·인쇄소에서 열리지 않는 곳이 많다. */
@@ -71,12 +71,7 @@ export function StudioJoinLink({
         return;
       }
       const href = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      clickDownloadLink(href, filename);
       window.setTimeout(() => URL.revokeObjectURL(href), 30_000);
       setNotice("QR 을 내려받았어요.");
     } catch {

@@ -1,5 +1,5 @@
 /**
- * 합성 실패 코드(app-shell-backend-requests §8). 서버는 FAILED 일 때만 `failureCode` 를 준다(코드 도입 전 실패는 키 없음).
+ * 합성 실패 코드. 서버는 FAILED 일 때만 `failureCode` 를 준다(코드 도입 전 실패는 키 없음).
  * `failureReason` 은 진단용이라 화면에 쓰지 않는다 — 이 코드만 문구로 옮긴다.
  *
  * 합성 Lambda 가 배포되기 전에는 운영 실패가 TIMED_OUT 아니면 UNKNOWN 만 나온다. 그래서 모르는 값·UNKNOWN·키 없음은
@@ -19,7 +19,7 @@ type ComposeFailureCode =
   | "RENDER_FAILED"
   /** 결과·썸네일 쌍이 검증되지 않아 공개하지 않은 최종 실패(D09). 서버 출력 계약 2 이후에만 나온다. RENDER_FAILED 와 같은 기본 문구다. */
   | "OUTPUT_CONFLICT"
-  /** 앱 재접수 횟수·총 기한을 넘긴 일시 장애. 최종 실패라 원본이 지워지므로 다시 찍어야 한다. */
+  /** 앱 재접수 횟수·총 기한을 넘긴 일시 장애. 다시 시도하면 기기의 사진을 새로 올린다. */
   | "DISPATCH_EXHAUSTED"
   | "UNKNOWN";
 

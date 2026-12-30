@@ -39,6 +39,7 @@ pnpm dev:mobile
 
 - `pnpm dev:web`
 - `pnpm build:web`
+- `pnpm start:web` — `build:web` 으로 만든 웹을 로컬에서 띄운다
 - `pnpm test:web`
 - `pnpm lint:mobile`
 - `pnpm typecheck:mobile`

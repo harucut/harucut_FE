@@ -42,6 +42,55 @@ test("유효한 공개 ID는 통과한다", () => {
   expect(validatePublicId("a_b-C")).toBeNull();
 });
 
+describe("백엔드를 기다리는 상한", () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+  /** signal 이 끊길 때까지 답하지 않는 백엔드. */
+  function silentBackend() {
+    const signals: AbortSignal[] = [];
+    global.fetch = jest.fn((_url: string, init: RequestInit) => {
+      signals.push(init.signal!);
+      return new Promise((_, reject) => {
+        if (init.signal!.aborted) reject(init.signal!.reason);
+        init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+      });
+    }) as unknown as typeof fetch;
+    return signals;
+  }
+
+  it.each(["GET", "POST"] as const)("%s 가 상한을 넘기면 502 CLIENT-003 으로 답한다", async (method) => {
+    const timeout = new AbortController();
+    jest.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    silentBackend();
+    const pending = forward(new Request("http://localhost:3000/api/client/x", { method }), { method, url: "https://api.example.com/x" });
+    timeout.abort(new DOMException("timed out", "TimeoutError"));
+    const result = await pending;
+    expect(result.status).toBe(502);
+    expect(JSON.parse(result.body)).toMatchObject({ code: "CLIENT-003" });
+  });
+
+  it("화면을 떠난 조회는 백엔드에서도 끊고, 바꾸는 요청은 끊지 않는다", async () => {
+    for (const method of ["GET", "POST"] as const) {
+      const timeout = new AbortController();
+      jest.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+      const signals = silentBackend();
+      const left = new AbortController();
+      const pending = forward(
+        new Request("http://localhost:3000/api/client/x", { method, signal: left.signal }),
+        { method, url: "https://api.example.com/x" },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      left.abort();
+      expect(signals[0].aborted).toBe(method === "GET");
+      timeout.abort();
+      await pending;
+    }
+  });
+});
+
 describe("client proxy forward", () => {
   const originalFetch = global.fetch;
 

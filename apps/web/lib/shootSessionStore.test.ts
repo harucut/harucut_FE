@@ -423,3 +423,141 @@ describe("removeShotPhoto", () => {
     expect(state.selectedIndexes).toEqual([3, null, 0, 1]);
   });
 });
+
+// 3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+describe("buildFrameContentKey — 배경과 칸", () => {
+  const key = (over: Partial<ThemeExportJson>) => buildFrameContentKey({ ...theme([component()]), ...over } as ThemeExportJson);
+
+  it("그림 배경은 key 와 투명도만 본다 — 서명 주소·자산 번호로는 흔들리지 않는다", () => {
+    const base = key({ background: { type: "IMAGE", key: "uploads/bg.png", opacity: 0.5 } });
+    expect(key({ background: { type: "IMAGE", key: "uploads/bg.png", opacity: 0.5, url: "https://s3/a?sig=1", assetId: "As1" } })).toBe(base);
+    expect(key({ background: { type: "IMAGE", key: "uploads/other.png", opacity: 0.5 } })).not.toBe(base);
+    expect(key({ background: { type: "IMAGE", key: "uploads/bg.png", opacity: 0.6 } })).not.toBe(base);
+  });
+
+  it("그림 배경의 투명도를 생략한 것과 1 은 같고, key 를 생략한 것과 빈 글자는 같다", () => {
+    expect(key({ background: { type: "IMAGE", key: "uploads/bg.png" } })).toBe(key({ background: { type: "IMAGE", key: "uploads/bg.png", opacity: 1 } }));
+    expect(key({ background: { type: "IMAGE" } })).toBe(key({ background: { type: "IMAGE", key: "" } }));
+  });
+
+  it("배경이 없는 프레임은 단색·그림 배경과 다른 지문이다", () => {
+    const none = key({ background: undefined });
+    expect(none).toContain('"background":null');
+    expect(none).not.toBe(key({ background: { type: "COLOR", value: "111827" } }));
+    expect(none).not.toBe(key({ background: { type: "IMAGE" } }));
+  });
+
+  it("누끼 목록을 생략한 것은 null 로 남는다(전부 끈 목록과는 다른 지문)", () => {
+    const omitted = key({ cellCutouts: undefined });
+    expect(omitted).toContain('"cellCutouts":null');
+    expect(omitted).not.toBe(key({ cellCutouts: [false, false, false, false] }));
+  });
+
+  it("자유 칸이 있으면 지문에 들어가고, 없으면 키 자체가 없다", () => {
+    const cells = [0, 1, 2, 3].map((shotIndex) => ({ x: 0, y: 0, width: 100, height: 100, rotation: 0, shape: { type: "ELLIPSE" as const }, shotIndex }));
+    const fixed = key({});
+    const free = key({ cells });
+    expect(fixed).not.toContain('"cells"');
+    expect(free).toContain('"cells"');
+    expect(key({ cells: cells.map((c, i) => (i === 0 ? { ...c, x: 5 } : c)) })).not.toBe(free);
+  });
+});
+
+describe("그림을 바꾸는 선택과 바꾸지 않는 선택", () => {
+  const initial = useShootSession.getState();
+  const asset = { mediaId: 7, displayName: "harucut_a", objectUrl: "blob:a" } as unknown as GeneratedFourcutAsset;
+
+  afterEach(() => {
+    useShootSession.setState(initial, true);
+  });
+
+  it.each([
+    ["프레임", () => useShootSession.getState().setFrameId("grid-4")],
+    ["꾸민 프레임", () => useShootSession.getState().setRemoteFrameId(7)],
+    ["테두리 색", () => useShootSession.getState().setBorderColor("#000000")],
+    ["보정", () => useShootSession.getState().setOutputFilter(useShootSession.getState().outputFilter)],
+  ])("%s 을(를) 바꾸면 앞서 만든 완성본을 비운다", (_label, change) => {
+    useShootSession.getState().setImageResult(asset);
+    change();
+    expect(useShootSession.getState().imageResult).toBeNull();
+    // 완성 표시는 그대로다 — 끝난 촬영을 다시 열지 않는다.
+    expect(useShootSession.getState().completed).toBe("account");
+  });
+
+  it("사진 이름은 그림을 바꾸지 않는다 — 완성본을 그대로 둔다", () => {
+    useShootSession.getState().setImageResult(asset);
+    useShootSession.getState().setPhotoName("바다에서");
+    expect(useShootSession.getState().photoName).toBe("바다에서");
+    expect(useShootSession.getState().imageResult).toBe(asset);
+  });
+
+  it("고른 값은 그대로 남는다", () => {
+    useShootSession.getState().setBorderColor("#123456");
+    useShootSession.getState().setRemoteFrameId(9);
+    expect(useShootSession.getState()).toMatchObject({ borderColor: "#123456", remoteFrameId: 9 });
+  });
+});
+
+describe("쓰던 멱등키를 버리는 두 길", () => {
+  const initial = useShootSession.getState();
+  const asset = { mediaId: 7, displayName: "harucut_a", objectUrl: "blob:a" } as unknown as GeneratedFourcutAsset;
+
+  beforeEach(() => {
+    mockIdempotencyKeySeq = 0;
+    useShootSession.setState(initial, true);
+  });
+  afterEach(() => {
+    useShootSession.setState(initial, true);
+  });
+
+  // 조회가 실패해 지문이 null 인 세션에서도, 저장이 성공했다는 사실만으로 키를 버린다(D-4).
+  it("지금 촬영에 쓰는 프레임을 고쳐 저장하면 키와 완성본을 버리고, 다음은 새 키다", () => {
+    useShootSession.getState().setRemoteFrameId(7);
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+    expect(ensure("shot-a", null)).toBe("web-key-1");
+    useShootSession.getState().setImageResult(asset);
+
+    useShootSession.getState().noteRemoteFrameEdited(7);
+
+    expect(useShootSession.getState().composeIdempotency).toBeNull();
+    expect(useShootSession.getState().imageResult).toBeNull();
+    expect(ensure("shot-a", null)).toBe("web-key-2");
+  });
+
+  it.each([[8], [null]])("다른 프레임(%s)을 고친 것은 이 촬영과 무관하다 — 키도 완성본도 그대로", (edited) => {
+    useShootSession.getState().setRemoteFrameId(7);
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+    expect(ensure("shot-a", null)).toBe("web-key-1");
+    useShootSession.getState().setImageResult(asset);
+
+    useShootSession.getState().noteRemoteFrameEdited(edited as number);
+
+    expect(useShootSession.getState().imageResult).toBe(asset);
+    expect(ensure("shot-a", null)).toBe("web-key-1");
+  });
+
+  it("키만 버리기(discardComposeIdempotency)는 완성본·사진을 건드리지 않는다", () => {
+    const ensure = useShootSession.getState().ensureComposeIdempotencyKey;
+    useShootSession.getState().addShotPhoto("data:image/jpeg;base64,cA==");
+    expect(ensure("shot-a")).toBe("web-key-1");
+    useShootSession.getState().setImageResult(asset);
+
+    useShootSession.getState().discardComposeIdempotency();
+
+    expect(useShootSession.getState().composeIdempotency).toBeNull();
+    expect(useShootSession.getState().imageResult).toBe(asset);
+    expect(useShootSession.getState().shots).toHaveLength(1);
+    expect(ensure("shot-a")).toBe("web-key-2");
+  });
+});
+
+describe("buildFrameContentKey — 같은 zIndex", () => {
+  // 그리는 쪽의 정렬이 안정 정렬이라, 번호가 같으면 배열에서 앞선 것이 아래에 깔린다. 그 차례가 바뀌면 다른 그림이다.
+  it("번호가 같은 두 레이어는 배열 순서가 곧 겹치는 차례다", () => {
+    const a = component({ source: "uploads/a.png", zIndex: 3 });
+    const b = component({ source: "uploads/b.png", zIndex: 3 });
+    expect(buildFrameContentKey(theme([a, b]))).not.toBe(buildFrameContentKey(theme([b, a])));
+    // 번호를 1,2 로 풀어 적은 것과는 같다.
+    expect(buildFrameContentKey(theme([a, b]))).toBe(buildFrameContentKey(theme([{ ...a, zIndex: 1 }, { ...b, zIndex: 2 }])));
+  });
+});

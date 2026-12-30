@@ -16,7 +16,7 @@ describe("사진 이름", () => {
   });
 
   it("백엔드 기본 이름과 소수 초가 붙은 시각도 읽는다", () => {
-    // 백엔드는 기본 이름 harucut_yyyyMMdd_HHmmss.jpg, 시각은 소수 초가 붙은 KST 다(feat/media-share-link).
+    // 백엔드는 기본 이름 harucut_yyyyMMdd_HHmmss.jpg, 시각은 소수 초가 붙은 KST 다.
     expect(sharedPhotoTitle("harucut_20261112_004151.jpg", "2026-11-12T00:41:51.065454", NOW)).toBe("11월 12일의 네 컷");
   });
 

@@ -46,10 +46,12 @@ jest.mock("@/lib/studio/projectsApi", () => ({
 const mockMyEvents = jest.fn();
 const mockMembers = jest.fn();
 const mockGrants = jest.fn();
+const mockInvitations = jest.fn();
 const mockAssign = jest.fn();
 jest.mock("@/lib/studio/accessApi", () => ({
   ...jest.requireActual("@/lib/studio/accessApi"),
   listEventGrants: (...a: unknown[]) => mockGrants(...a),
+  listEventInvitations: (...a: unknown[]) => mockInvitations(...a),
   listMyEvents: (...a: unknown[]) => mockMyEvents(...a),
   listMembers: (...a: unknown[]) => mockMembers(...a),
   assignEventOperator: (...a: unknown[]) => mockAssign(...a),
@@ -128,6 +130,7 @@ beforeEach(() => {
   myAccess({ role: "OWNER", permissions: [], operations: ["MANAGE_EVENT", "MANAGE_BOOTH", "INVITE_CUSTOMERS"] });
   mockMembers.mockResolvedValue([]);
   mockGrants.mockResolvedValue([]);
+  mockInvitations.mockResolvedValue([]);
 });
 
 it("게시한 행사는 참가 링크를 이 화면의 오리진에 붙여 QR 과 함께 보여 준다", async () => {
@@ -233,10 +236,12 @@ it("적힌 일수가 하나면 보관 일수로 고쳐 준다. 게시 확인은 
   expect(screen.queryByText(/동의문에는/)).not.toBeInTheDocument();
 });
 
-it("참가 주소 형식이 틀리면 칸에서 바로 알린다", async () => {
+it("참가 주소 형식이 틀리면 칸을 떠날 때 알린다", async () => {
   await renderStudio();
   const input = screen.getByLabelText("참가 주소");
   fireEvent.change(input, { target: { value: "ab" } });
+  expect(input).not.toHaveAttribute("aria-invalid", "true");
+  fireEvent.blur(input);
   expect(input).toHaveAttribute("aria-invalid", "true");
 });
 
@@ -479,7 +484,7 @@ it("행사 화면 이미지를 올리는 동안에는 설정 저장을 막는다
   fireEvent.change(screen.getByLabelText("로고 올리기"), {
     target: { files: [new File(["x"], "logo.png", { type: "image/png" })] },
   });
-  expect(await screen.findByRole("button", { name: "이미지 올리는 중…" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "이미지 올리는 중" })).toBeDisabled();
 
   await act(async () => finish({ assetId: "AsLogo", key: "k", url: "https://s3/logo.png" }));
   expect(screen.getByRole("button", { name: "설정 저장" })).toBeEnabled();
@@ -605,6 +610,8 @@ it("운영 담당은 받은 운영 권한의 칸만 보고, 설정·게시·복�
   await renderStudio(event({ settings: { ...event().settings, boothEnabled: true, projectId: "Pr1" } }));
 
   expect(await screen.findByRole("heading", { name: "행사 고객" })).toBeInTheDocument();
+  // 고객을 초대할 수 있으면 보낸 초대도 본다(INVITE_CUSTOMERS).
+  expect(mockInvitations).toHaveBeenCalledWith(event().eventId);
   expect(screen.queryByRole("heading", { name: "게시와 운영" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "부스 기기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "행사 운영자" })).not.toBeInTheDocument();
@@ -659,6 +666,8 @@ it("관리자는 운영 담당에게 이 행사의 운영 권한을 정해 저�
   await within(section).findByText("운영 지수");
   expect(within(section).queryByText("디자인 민")).not.toBeInTheDocument();
   expect(within(section).getByRole("checkbox", { name: "부스 기기" })).toBeChecked();
+  // 아직 받지 않은 고객 초대도 이 행사에서 받아 온다.
+  expect(mockInvitations).toHaveBeenCalledWith(event().eventId);
 
   fireEvent.click(within(section).getByRole("checkbox", { name: "행사 설정·게시" }));
   fireEvent.click(within(section).getByRole("button", { name: "저장" }));

@@ -16,7 +16,7 @@
 export const APP_LOGIN_CALLBACK = 'harucut://oauth2/callback';
 
 /** 코드를 받아 교환하는 웹 경로. 코드·verifier 는 fragment 로 실어 서버 로그·Referer 에 남지 않게 한다. */
-export const APP_LOGIN_EXCHANGE_PATH = '/oauth2/app-callback';
+const APP_LOGIN_EXCHANGE_PATH = '/oauth2/app-callback';
 
 /**
  * 시스템 브라우저로 보낼 제공자. 카카오·네이버는 WebView 안에서 그대로 되므로(지금도 동작) 바꾸지 않는다.

@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { TermsFullText } from "@/components/terms/TermsFullText";
 import { TermsTitle } from "@/components/terms/TermsTitle";
 import { useModalDialog } from "@/hooks/useModalDialog";
-import { clientApi } from "@/lib/clientApi";
 import {
-  getApiErrorDetails,
   getUserFacingApiErrorMessage,
 } from "@/lib/apiError";
 import {
@@ -14,9 +12,9 @@ import {
   submitTermsConsents,
   type MyTermsConsent,
 } from "@/lib/termsApi";
-import { unregisterPushDevice } from "@/lib/pushDevices";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const LOCAL_CLEAR_DEADLINE_MS = 3_000;
 
@@ -33,7 +31,7 @@ type TermsContentState = "loading" | "done" | "failed";
  * `MyTermsConsent` 에는 본문이 없다. 본문 없이 그리면 사용자는 **제목만 보고** 동의하게
  * 된다 — 가입 화면은 서버 본문을 펼쳐 주는데 여기와 설정 패널만 그렇지 않았다.
  * 정적 화면(`/terms`·`/privacy`)으로 대신 보내지도 않는다 — 번들에 굳은 글이 지금 동의받는
- * 버전임을 증명할 수 없다(lib/termsApi.ts `TERMS_CONTENT_HREF` 주석).
+ * 버전임을 증명할 수 없다(lib/termsApi.ts 「정적 약관 화면은 서버 본문의 대역이 아니다」 주석).
  *
  * 활성 약관 목록에 본문 전문이 함께 온다(`ActiveTerms.content`). 인증도 필요 없다.
  * 못 받아도 화면은 그대로 뜬다 — 그 약관은 읽을 수 없는 항목이 되어 새 동의만 막힌다.
@@ -230,22 +228,20 @@ export function TermsReconsentDialog({ consents, onDone }: Props) {
     if (isSubmitting || isLoggingOut) return;
     setIsLoggingOut(true);
     setError(null);
-    // 푸시 해제는 쿠키가 있을 때 해야 한다(마이페이지와 같은 순서). 기한이 있고 실패를 삼키므로 출구를 막지 않는다.
-    await unregisterPushDevice();
     try {
-      await clientApi.delete("/api/client/logout");
+      // 모든 화면에 깔리는 창이라 나갈 때만 불러온다.
+      const { endDeviceSession } = await import("@/lib/deviceSession");
+      await endDeviceSession();
     } catch (err) {
       console.error(err);
-      if (getApiErrorDetails(err).status !== 401) {
-        setError(
-          getUserFacingApiErrorMessage(
-            err,
-            "로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.",
-          ),
-        );
-        setIsLoggingOut(false);
-        return;
-      }
+      setError(
+        getUserFacingApiErrorMessage(
+          err,
+          "로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        ),
+      );
+      setIsLoggingOut(false);
+      return;
     }
     // 공용 기기에 앞사람의 사진과 편집 초안을 남기지 않는다. 다만 이 화면의 유일한 출구라 저장소가 멈춰도 나가는 길은 막지 않는다.
     // 지우기는 삭제 표식을 먼저 남기므로, 끝까지 못 기다려도 다음 문서가 사진을 되살리지 않는다.
@@ -368,7 +364,7 @@ export function TermsReconsentDialog({ consents, onDone }: Props) {
           aria-disabled={!canSubmit || isSubmitting || isLoggingOut}
           className="hc-button-primary inline-flex h-12 items-center justify-center rounded-full text-[15px] font-extrabold aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
         >
-          {isSubmitting ? "저장 중…" : "동의하고 계속하기"}
+          {isSubmitting ? <Busy>저장 중</Busy> : "동의하고 계속하기"}
         </button>
         {/* 실패하면 이 자리에 남아 안내를 읽어야 한다. 제출 버튼과 같은 이유로 disabled 를
             쓰지 않는다 — 누른 순간 포커스가 body 로 떨어지면 안내를 놓친다. */}
@@ -378,7 +374,7 @@ export function TermsReconsentDialog({ consents, onDone }: Props) {
           aria-disabled={isSubmitting || isLoggingOut}
           className="h-10 text-[13px] text-(--hc-muted) underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
         >
-          {isLoggingOut ? "로그아웃 중…" : "동의하지 않고 로그아웃"}
+          {isLoggingOut ? <Busy>로그아웃 중</Busy> : "동의하지 않고 로그아웃"}
         </button>
       </div>
     </ModalShell>

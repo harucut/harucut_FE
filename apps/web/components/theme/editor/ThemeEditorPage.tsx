@@ -24,7 +24,6 @@ import {
   getImageUrlByKey,
   uploadToS3WithPresigned,
 } from "@/lib/presignedUploadApi";
-import { uploadAsset } from "@/lib/assetUploadApi";
 import { renderThemePreviewPng } from "@/lib/canvas/renderThemePreview";
 import { buildFrameContentKey, useShootSession } from "@/lib/shootSessionStore";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
@@ -52,6 +51,7 @@ import {
   type ServerDraftStatus,
 } from "@/components/theme/editor/useServerFrameDraft";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 서버 초안 상태 줄. 빈 문자열이면 아무것도 띄우지 않는다. */
 const SERVER_DRAFT_STATUS_TEXT: Record<ServerDraftStatus, string> = {
@@ -169,6 +169,11 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
   const activeId = useThemeEditorStore((s) => s.activeId);
   const mobileCanvasMaxHeight = useMobileCanvasMaxHeight();
   const [mobileTool, setMobileTool] = useState<MobileTool>("assets");
+  // 도구들이 시트 하나를 나눠 쓴다. 되돌리지 않으면 소재를 내려 보던 자리에서 열려 맨 위 레이어 이름이 잘린다.
+  const toolSheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (toolSheetRef.current) toolSheetRef.current.scrollTop = 0;
+  }, [mobileTool]);
   // 캔버스에서 레이어를 새로 고르면 속성 시트로 넘긴다 — 고른 것을 바로 고치러 온 것이다.
   const [seenActiveId, setSeenActiveId] = useState(activeId);
   if (seenActiveId !== activeId) {
@@ -685,23 +690,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           return;
         }
       }
-      // 로컬 배경 이미지가 있으면 먼저 업로드해 IMAGE 배경 key를 채운다.
-      const editorState = useThemeEditorStore.getState();
-      if (
-        editorState.pendingBackgroundFile &&
-        editorState.background.type === "IMAGE" &&
-        !editorState.background.key
-      ) {
-        // 공통 자산으로 올린다(서버가 바이트를 열어 본다). 배경은 이미 고른 파일의 로컬
-        // 주소로 그려져 있고 `setBackgroundImageKey` 도 url 을 건드리지 않는다.
-        const { key, assetId } = await uploadAsset({
-          file: editorState.pendingBackgroundFile,
-          purpose: "FRAME_ASSET",
-        });
-        useThemeEditorStore.getState().setBackgroundImageKey(key, assetId);
-      }
-
-      // 캔버스에 올라간 사진·스티커를 이 시점에 S3로 올리고, 글자 층을 구워 둔다
+      // 배경과 캔버스에 올라간 사진·스티커를 이 시점에 S3로 올리고, 글자 층을 구워 둔다
       // (편집 중엔 임시 업로드를 하지 않는다). 이걸 건너뛰면 저장은 되지만
       // 그 프레임으로 찍은 네컷 합성이 400 GEN-002 로 죽는다.
       await useThemeEditorStore.getState().finalizeAssetsForSave();
@@ -877,7 +866,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
                 disabled={isSaving || isLoadingFrame || hasRemoteLoadFailure}
                 className="hc-button-primary inline-flex h-11 items-center rounded-full px-5 text-[13px] font-extrabold disabled:opacity-50"
               >
-                {isSaving ? "저장 중…" : remoteFrameId ? "수정 저장" : "저장"}
+                {isSaving ? <Busy>저장 중</Busy> : remoteFrameId ? "수정 저장" : "저장"}
               </button>
             }
           />
@@ -951,6 +940,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           */}
           <div
             id="theme-editor-tool-sheet"
+            ref={toolSheetRef}
             className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 max-h-[30dvh] overflow-y-auto overscroll-contain border-t border-(--hc-border) bg-(--hc-surface-soft) px-4 pb-3 pt-3 lg:contents"
           >
             <div className={`lg:col-start-2 lg:row-start-1 min-w-0 ${mobileTool === "assets" ? "" : "max-lg:hidden"}`}>
@@ -982,7 +972,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
               disabled={isDeleting || isSaving}
               className="inline-flex h-11 items-center rounded-full px-4 text-[13px] font-semibold text-(--hc-danger) transition hover:bg-(--hc-surface-well) disabled:opacity-50"
             >
-              {isDeleting ? "삭제 중…" : "이 프레임 삭제"}
+              {isDeleting ? <Busy>삭제 중</Busy> : "이 프레임 삭제"}
             </button>
           </div>
         ) : null}
@@ -1013,7 +1003,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           title="이 프레임을 지울까요?"
           description="지운 프레임은 되돌릴 수 없어요."
           confirmLabel="지우기"
-          runningLabel="지우는 중…"
+          runningLabel="지우는 중"
           running={isDeleting}
           destructive
           onClose={() => setIsDeleteConfirmOpen(false)}
@@ -1071,7 +1061,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
                 />
               </label>
               {saveDialogError ? (
-                <p className="text-[11px] leading-5 text-(--hc-danger)">
+                <p role="alert" className="text-[11px] leading-5 text-(--hc-danger)">
                   {saveDialogError}
                 </p>
               ) : null}
@@ -1133,7 +1123,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
                 disabled={isSaving}
                 className="hc-button-primary rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-50"
               >
-                {isSaving ? "저장 중…" : remoteFrameId ? "수정 저장" : "저장"}
+                {isSaving ? <Busy>저장 중</Busy> : remoteFrameId ? "수정 저장" : "저장"}
               </button>
             </div>
           </div>

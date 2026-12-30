@@ -3,7 +3,7 @@
 import { clientApi } from "@/lib/clientApi";
 import type { ApiEnvelope, EventStatus } from "@/lib/api-types";
 import { apiData, apiList } from "@/lib/apiEnvelope";
-import type { AuditLogPage } from "@/components/audit/AuditLogList";
+import type { AuditLogPage } from "@/lib/auditLog";
 import type { WorkspaceRole } from "@/lib/studio/studioApi";
 
 /**
@@ -122,11 +122,8 @@ export function isThemeOnlyAccess(access: Pick<MyEvent["access"], "operations"> 
 const ws = (workspaceId: string) => `/api/client/workspaces/${encodeURIComponent(workspaceId)}`;
 const ev = (eventId: string) => `/api/client/events/${encodeURIComponent(eventId)}`;
 
-export async function inviteMember(workspaceId: string, role: WorkspaceRole, email?: string) {
-  return apiData<InvitationIssued>("초대", clientApi.post(`${ws(workspaceId)}/invitations`, {
-    role,
-    ...(email ? { email } : {}),
-  }));
+export async function inviteMember(workspaceId: string, role: WorkspaceRole) {
+  return apiData<InvitationIssued>("초대", clientApi.post(`${ws(workspaceId)}/invitations`, { role }));
 }
 
 export async function listInvitations(workspaceId: string): Promise<Invitation[]> {
@@ -155,6 +152,15 @@ export async function inviteEventCustomer(eventId: string, permissions: EventPer
     permissions,
     ...(note ? { note } : {}),
   }));
+}
+
+/** 이 행사의 취소하지 않은 고객 초대. 받은 것은 빠지고, 기한이 지난 것은 남아 있다. 고객을 초대할 수 있는 사람만 본다. */
+export async function listEventInvitations(eventId: string): Promise<Invitation[]> {
+  return apiList<Invitation>(clientApi.get(`${ev(eventId)}/invitations`));
+}
+
+export async function revokeEventInvitation(eventId: string, invitationId: string) {
+  await clientApi.post(`${ev(eventId)}/invitations/${encodeURIComponent(invitationId)}/revoke`);
 }
 
 export async function listEventGrants(eventId: string): Promise<EventGrant[]> {

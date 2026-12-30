@@ -41,6 +41,8 @@ const BOOTH_SCREENS: Array<{ id: EventPreviewScreen; label: string }> = [
 ];
 
 const MAX_HEIGHT = 560;
+/** 입력이 이만큼 멈추면 미리보기를 고친다. */
+const SETTLE_MS = 150;
 
 /**
  * 게시 전에 참가자가 볼 화면을 그대로 본다(기획 R5 9절 — 휴대폰·세로/가로 부스와 오류 상태). 그림이 아니라 실제 화면
@@ -69,9 +71,21 @@ export function StudioExperiencePreview({ data }: { data: EventPreviewData }) {
     return () => observer.disconnect();
   }, []);
 
+  // 내용이 바뀌고 입력이 잠깐 멈췄을 때만 보낸다. 부모는 글자마다 새 객체를 넘기고, 받는 쪽은 그때마다 행사 화면을 통째로
+  // 다시 그린다. 화면 고르기는 기다리지 않는다.
+  const latest = JSON.stringify(data);
+  const [settled, setSettled] = useState(latest);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(latest), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [latest]);
+
   const post = useCallback(() => {
-    iframeRef.current?.contentWindow?.postMessage({ type: EVENT_PREVIEW_MESSAGE, data, screen }, window.location.origin);
-  }, [data, screen]);
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: EVENT_PREVIEW_MESSAGE, data: JSON.parse(settled) as EventPreviewData, screen },
+      window.location.origin,
+    );
+  }, [settled, screen]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

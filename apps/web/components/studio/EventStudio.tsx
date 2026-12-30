@@ -9,10 +9,13 @@ import { Sentences } from "@/components/ui/Sentences";
 import { EventStatusBadge } from "@/components/studio/EventStatusBadge";
 import { RunButton, StudioEventOverview, type StudioBusy } from "@/components/studio/StudioEventOverview";
 import { StudioJoinLink, StudioPrintCard } from "@/components/studio/StudioJoinLink";
+import { EVENT_LAYOUTS } from "@/components/studio/studioFormat";
 import { StudioSheet } from "@/components/studio/StudioSheet";
-import { EVENT_SLUG_PATTERN, formatMonthDayTime } from "@/components/studio/studioFormat";
+import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
+import { formatMonthDayTime } from "@/lib/studio/eventTime";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { StudioSectionNav, onStudioSectionLink, scrollToStudioSection, type StudioSectionNavItem } from "@/components/studio/StudioSectionNav";
+import { subscribeNever } from "@/hooks/useInNativeShell";
 import { useUnsavedWorkGuard } from "@/hooks/useUnsavedWorkGuard";
 import {
   DEFAULT_RETENTION_DAYS,
@@ -72,8 +75,8 @@ import {
   type PickableFrameVersion,
   type StudioEvent,
 } from "@/lib/studio/studioApi";
-
-const LAYOUTS: EventLayout[] = ["CLASSIC", "WIDE", "GRID", "POLAROID"];
+import { Busy } from "@/components/ui/Busy";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 
 /** 저장·게시 알림이 바에 머무는 시간. 실패 알림은 다음 동작까지 남는다. */
@@ -108,7 +111,7 @@ function formOf(settings: EventSettings): Form {
     endsAt: toLocalInputValue(settings.captureEndsAt),
     byod: Boolean(settings.byodEnabled),
     booth: Boolean(settings.boothEnabled),
-    layouts: LAYOUTS.filter((l) => settings.allowedLayouts?.includes(l)),
+    layouts: EVENT_LAYOUTS.filter((l) => settings.allowedLayouts?.includes(l)),
     consents: toConsentDrafts(settings.consentItems),
     frames: [...(settings.frames ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
     retentionDays: String(settings.resultRetentionDays ?? DEFAULT_RETENTION_DAYS),
@@ -178,11 +181,8 @@ function sourceOf(fields: InheritableField[], sources: Record<string, SettingSou
 
 
 // 참가 링크는 이 화면의 오리진에 붙인다 — 서버는 프론트 도메인을 모른다(joinUrlPath 는 상대 경로).
-function subscribeNothing() {
-  return () => {};
-}
 function useOrigin() {
-  return useSyncExternalStore(subscribeNothing, () => window.location.origin, () => "");
+  return useSyncExternalStore(subscribeNever, () => window.location.origin, () => "");
 }
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; event: StudioEvent };
@@ -195,6 +195,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
   const origin = useOrigin();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [form, setForm] = useState<Form | null>(null);
+  const { typing, watch } = useCheckOnLeave();
   const [busy, setBusy] = useState<StudioBusy>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [conflict, setConflict] = useState<{ currentVersion: number | null } | null>(null);
@@ -472,7 +473,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
   const inSync = isLive && event.hasUnpublishedChanges === false;
   const savedNotPublished = isLive && event.hasUnpublishedChanges === true;
   const canPublish = can("MANAGE_EVENT") && (event.status === "DRAFT" || isLive);
-  const canSave = !dirty || busy !== null || themeUploading || !sourcesReady;
+  const saveBlocked = !dirty || busy !== null || themeUploading || !sourcesReady;
   const trySave = () => {
     if (dirty && busy === null && !themeUploading && sourcesReady) void save();
   };
@@ -513,7 +514,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
           })
       : null;
   const noEntitlement = usage !== undefined && !usage.entitlement && !usageError;
-  const slugInvalid = !slugLocked && !EVENT_SLUG_PATTERN.test(form.slug);
+  const slugInvalid = !slugLocked && !EVENT_SLUG_PATTERN.test(form.slug) && typing !== "eventSlug";
 
   // 목차. 고칠 곳에는 점을 찍는다 — 게시 전 체크리스트(초안)와 게시 위반에서 온다.
   const attention = new Set<StudioSectionId>([
@@ -648,12 +649,12 @@ export function EventStudio({ eventId }: { eventId: string }) {
               <button
                 type="button"
                 onClick={trySave}
-                disabled={canSave}
+                disabled={saveBlocked}
                 className={`h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold transition disabled:opacity-50 ${
                   dirty ? "hc-button-primary" : "border border-(--hc-border)"
                 }`}
               >
-                {busy === "save" ? "저장하는 중…" : themeUploading ? "이미지 올리는 중…" : "설정 저장"}
+                {busy === "save" ? <Busy>저장 중</Busy> : themeUploading ? <Busy>이미지 올리는 중</Busy> : "설정 저장"}
               </button>
             ) : null}
             {canPublish ? (
@@ -727,7 +728,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
             {cloning ? (
               <CloneEventForm
                 eventId={event.eventId}
-                defaultName={`${event.settings.name ?? "행사"} 복사본`}
+                sourceName={event.settings.name}
                 onCancel={() => setCloning(false)}
                 onCloned={(next) => {
                   setCloning(false);
@@ -779,6 +780,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
               e.preventDefault();
               trySave();
             }}
+            {...watch}
           >
             <fieldset disabled={!editable || busy !== null} className="flex min-w-0 flex-col gap-8">
               {themeOnly ? null : (
@@ -925,14 +927,14 @@ export function EventStudio({ eventId }: { eventId: string }) {
                 {themeOnly ? null : (
                   <Section title="허용 레이아웃" aside={inheritAside(["allowedLayouts"])} description="참가자가 고를 수 있는 컷 구성이에요. 고른 레이아웃마다 제공 프레임이 하나 이상 있어야 게시할 수 있어요.">
                     <div className="grid gap-x-2 sm:grid-cols-2">
-                      {LAYOUTS.map((layout) => (
+                      {EVENT_LAYOUTS.map((layout) => (
                         <Check
                           key={layout}
                           name={`allowedLayout-${layout}`}
                           label={getFrameConfig(frameIdFromFrameType(layout)).name}
                           checked={form.layouts.includes(layout)}
                           onChange={(on) => {
-                            const layouts = LAYOUTS.filter((l) => (l === layout ? on : form.layouts.includes(l)));
+                            const layouts = EVENT_LAYOUTS.filter((l) => (l === layout ? on : form.layouts.includes(l)));
                             // 뺀 판형의 프레임도 같이 뺀다 — 남기면 게시 검사가 「허용하지 않은 레이아웃의 프레임」으로 막는다.
                             update({ layouts, frames: normalizeFrameRefs(form.frames.filter((f) => layouts.includes(f.layoutType))) });
                           }}
@@ -989,7 +991,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
                         onChange={(e) => update({ retentionDays: e.target.value })}
                       />
                     </Field>
-                    {mismatchCopy ? (
+                    {mismatchCopy && typing !== "resultRetentionDays" ? (
                       <div role="status" className="flex max-w-[65ch] flex-col items-start gap-2 rounded-2xl border border-(--hc-danger-border) p-3 text-[13px]">
                         <p>{mismatchCopy}</p>
                         {fixConsentDays ? (
@@ -1176,7 +1178,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
               onClick={() => void act("publish")}
               className="hc-button-primary h-11 flex-1 rounded-full text-[14px] font-semibold disabled:opacity-50"
             >
-              {busy === "publish" ? "게시하는 중…" : "이대로 게시"}
+              {busy === "publish" ? <Busy>게시 중</Busy> : "이대로 게시"}
             </button>
           </div>
         </StudioSheet>
@@ -1204,7 +1206,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
           title="촬영을 끝낼까요?"
           description="새 참가와 촬영을 더 받지 않아요. 이미 찍은 사진은 보관 기간 동안 결과 링크로 받을 수 있어요."
           confirmLabel="촬영 종료"
-          runningLabel="끝내는 중…"
+          runningLabel="끝내는 중"
           running={busy === "close-capture"}
           destructive
           onClose={() => setConfirmClose(false)}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { FREE_CELL_COUNT, freeCellsEnabled, validateCells, type FreeCell, type FreeCellShape } from "@/lib/frameCells";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import { Sentences } from "@/components/ui/Sentences";
+import { useCheckOnLeave } from "@/hooks/useCheckOnLeave";
 
 const FIELDS: Array<{ key: "x" | "y" | "width" | "height" | "rotation"; label: string; unit: string }> = [
   { key: "x", label: "가로 위치", unit: "px" },
@@ -18,20 +19,22 @@ const FIELDS: Array<{ key: "x" | "y" | "width" | "height" | "rotation"; label: s
  * 사진 칸 자유 편집(P5, R5 6절). 네 칸은 그대로 두고 칸마다 위치·크기·회전·모양과 「몇 번째 사진을 넣을지」를 정한다.
  * 값은 서버 계약과 같은 규칙으로 맞춘다(lib/frameCells.ts). 합성 렌더가 열리기 전에는 이 프레임으로 촬영·게시할 수 없다(FRAME-008).
  */
-export function CellsPanel() {
+export const CellsPanel = memo(function CellsPanel() {
   const frameId = useThemeEditorStore((s) => s.frameId);
   const cells = useThemeEditorStore((s) => s.cells);
   const setFreeCells = useThemeEditorStore((s) => s.setFreeCells);
   const updateCell = useThemeEditorStore((s) => s.updateCell);
   const setCellShot = useThemeEditorStore((s) => s.setCellShot);
   const [open, setOpen] = useState(0);
+  const { typing, watch } = useCheckOnLeave();
 
   if (!frameId) return null;
   const enabled = freeCellsEnabled();
   // 합성이 아직 자유 칸을 그리지 못하는 동안에는 새로 켜지 못하게 숨긴다. 이미 칸을 옮겨 둔 프레임은 되돌릴 길을 남긴다.
   if (!enabled && cells === null) return null;
   const layout = FRAME_LAYOUTS[frameId];
-  const violations = cells ? validateCells(cells, { width: layout.totalWidth, height: layout.totalHeight }) : [];
+  // 숫자를 치는 도중의 값으로는 어긋났다고 하지 않는다.
+  const violations = cells && typing === null ? validateCells(cells, { width: layout.totalWidth, height: layout.totalHeight }) : [];
 
   return (
     <section aria-labelledby="theme-cells-title" className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
@@ -64,13 +67,12 @@ export function CellsPanel() {
 
       {cells && enabled ? (
         <>
-          <div role="tablist" aria-label="고칠 칸" className="grid grid-cols-4 gap-1">
+          <div role="group" aria-label="고칠 칸" className="grid grid-cols-4 gap-1">
             {cells.map((_, i) => (
               <button
                 key={i}
                 type="button"
-                role="tab"
-                aria-selected={open === i}
+                aria-pressed={open === i}
                 onClick={() => setOpen(i)}
                 className={`h-11 rounded-xl border text-[13px] font-semibold ${
                   open === i
@@ -82,12 +84,14 @@ export function CellsPanel() {
               </button>
             ))}
           </div>
+          <div {...watch}>
           <CellFields
             index={open}
             cell={cells[open]}
             onChange={(patch) => updateCell(open, patch)}
             onShot={(shot) => setCellShot(open, shot)}
           />
+          </div>
           {violations.length > 0 ? (
             <ul role="alert" className="flex flex-col gap-0.5 text-[12px] text-(--hc-danger)">
               {violations.map((v, i) => (
@@ -102,7 +106,7 @@ export function CellsPanel() {
       ) : null}
     </section>
   );
-}
+});
 
 function CellFields({
   index,

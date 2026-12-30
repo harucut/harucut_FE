@@ -3,19 +3,12 @@
 import { Group, Text as KonvaText } from "@/lib/reactKonva";
 import { useLayoutEffect, useRef } from "react";
 import type Konva from "konva";
-import type { GroupConfig } from "konva/lib/Group";
 import type { TextComponent } from "@/lib/types/themeEditor";
-import { getOpacity } from "../utils";
+import { getOpacity, type NodeGroupConfig } from "../utils";
 
 type Props = {
   c: TextComponent;
-  common: Partial<GroupConfig> & {
-    onClick: () => void;
-    onTap: () => void;
-    onMouseDown: () => void;
-    onTouchStart: () => void;
-    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
-  };
+  common: NodeGroupConfig;
   outline: React.ReactNode;
 
   onAutoSize?: (size: { width: number; height: number }) => void;
