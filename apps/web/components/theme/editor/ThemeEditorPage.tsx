@@ -168,6 +168,11 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
   const activeId = useThemeEditorStore((s) => s.activeId);
   const mobileCanvasMaxHeight = useMobileCanvasMaxHeight();
   const [mobileTool, setMobileTool] = useState<MobileTool>("assets");
+  // 도구들이 시트 하나를 나눠 쓴다. 되돌리지 않으면 소재를 내려 보던 자리에서 열려 맨 위 레이어 이름이 잘린다.
+  const toolSheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (toolSheetRef.current) toolSheetRef.current.scrollTop = 0;
+  }, [mobileTool]);
   // 캔버스에서 레이어를 새로 고르면 속성 시트로 넘긴다 — 고른 것을 바로 고치러 온 것이다.
   const [seenActiveId, setSeenActiveId] = useState(activeId);
   if (seenActiveId !== activeId) {
@@ -934,6 +939,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           */}
           <div
             id="theme-editor-tool-sheet"
+            ref={toolSheetRef}
             className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 max-h-[30dvh] overflow-y-auto overscroll-contain border-t border-(--hc-border) bg-(--hc-surface-soft) px-4 pb-3 pt-3 lg:contents"
           >
             <div className={`lg:col-start-2 lg:row-start-1 min-w-0 ${mobileTool === "assets" ? "" : "max-lg:hidden"}`}>
