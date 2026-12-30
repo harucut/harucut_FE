@@ -3,7 +3,7 @@ import {
   downloadBlob,
   downloadFromUrl,
 } from "@/lib/canvas/composeFrame";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 import {
   getNativeSaveErrorMessage,
   type BridgeFailureCode,
@@ -274,4 +274,241 @@ test("다운로드 파일명은 응답 MIME과 일치하고 JPEG를 PNG로 표�
     global.fetch = previousFetch;
     URL.createObjectURL = previousCreate;
   }
+});
+
+/*
+  아래는 2026-12-25 실행 흔적(jest 커버리지)에서 한 번도 지나가지 않은 갈래다. 전부 운영에서 닿는다 —
+  기록 화면(app/history/page.tsx 의 handleDownload)과 완성 화면(app/create/result/page.tsx 의 handleDownloadImage).
+*/
+describe("브라우저에서 주소로 내려받기", () => {
+  const previousFetch = global.fetch;
+  const previousCreate = URL.createObjectURL;
+  const previousRevoke = URL.revokeObjectURL;
+  let clicks: Array<{ href: string; download: string; rel: string; attached: boolean }>;
+
+  beforeEach(() => {
+    clicks = [];
+    jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicks.push({ href: this.href, download: this.download, rel: this.rel, attached: document.body.contains(this) });
+    });
+    URL.createObjectURL = jest.fn(() => "blob:download");
+    URL.revokeObjectURL = jest.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = previousFetch;
+    URL.createObjectURL = previousCreate;
+    URL.revokeObjectURL = previousRevoke;
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["실패 응답(403 — 서명 만료)", () => Promise.resolve({ ok: false, status: 403 })],
+    ["받아 오지 못함(교차 출처 읽기 거부)", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["본문을 읽다 끊김", () => Promise.resolve({ ok: true, blob: () => Promise.reject(new Error("network")) })],
+  ])("%s 이면 던지지 않고 그 주소를 내려받기 링크로 누른다", async (_label, respond) => {
+    global.fetch = jest.fn(respond) as unknown as typeof fetch;
+
+    await expect(downloadFromUrl("https://cdn.example/result.jpg?sig=1", "우리 넷.jpg")).resolves.toBeUndefined();
+
+    expect(global.fetch).toHaveBeenCalledWith("https://cdn.example/result.jpg?sig=1", { credentials: "omit", referrerPolicy: "no-referrer" });
+    expect(clicks).toEqual([{ href: "https://cdn.example/result.jpg?sig=1", download: "우리 넷.jpg", rel: "noreferrer", attached: true }]);
+    expect(document.querySelector("a")).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["형식도 확장자도 알 수 없으면 넘겨받은 이름 그대로", "", "https://cdn.example/object/abc123", "우리 넷", "우리 넷"],
+    ["형식이 없으면 주소의 확장자를 붙인다", "", "https://cdn.example/a/result.PNG?sig=1", "우리 넷", "우리 넷.png"],
+    ["응답 형식이 주소의 확장자보다 먼저다", "image/webp", "https://cdn.example/a/result.png", "우리 넷.png", "우리 넷.webp"],
+    ["jpeg 는 jpg 로 적는다", "", "https://cdn.example/a/result.jpeg", "우리 넷", "우리 넷.jpg"],
+  ])("%s", async (_label, type, url, filename, expected) => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["bytes"], { type }) });
+
+    await downloadFromUrl(url, filename);
+
+    expect(clicks).toEqual([{ href: "blob:download", download: expected, rel: "", attached: true }]);
+  });
+
+  it("받은 blob 의 임시 주소는 바로 지우지 않고 페이지를 떠날 때 지운다 — 사파리는 확인 뒤에 읽는다", async () => {
+    // 앞선 시험들이 걸어 둔 정리를 먼저 비운다(같은 window 를 쓴다).
+    window.dispatchEvent(new Event("pagehide"));
+    (URL.revokeObjectURL as jest.Mock).mockClear();
+
+    await downloadBlob(new Blob(["png"], { type: "image/png" }), "cut.png");
+
+    expect(clicks).toEqual([{ href: "blob:download", download: "cut.png", rel: "", attached: true }]);
+    expect(document.querySelector("a")).toBeNull();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:download");
+
+    // 한 번만 듣는다.
+    window.dispatchEvent(new Event("pagehide"));
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("셸 안에서 저장이 되면", () => {
+  const previousFetch = global.fetch;
+
+  function installOkShell() {
+    const types: string[] = [];
+    window.__HARUCUT_NATIVE__ = { version: 1, platform: "android" };
+    window.ReactNativeWebView = {
+      postMessage: (raw: string) => {
+        const message = JSON.parse(raw) as { type: string; id?: string; url?: string; filename?: string };
+        types.push(message.type === "save-url" ? `save-url:${message.url}:${message.filename}` : message.type);
+        if (message.type !== "save-url" && message.type !== "save-end") return;
+        queueMicrotask(() => window.__harucutNativeResolve__?.(message.id!, { ok: true }));
+      },
+    };
+    return types;
+  }
+
+  afterEach(() => {
+    global.fetch = previousFetch;
+    delete window.__HARUCUT_NATIVE__;
+    delete window.ReactNativeWebView;
+    delete window.__harucutNativeResolve__;
+  });
+
+  it("주소 저장은 주소·이름만 셸에 넘기고 웹은 받아 오지도 링크를 누르지도 않는다", async () => {
+    const types = installOkShell();
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    await expect(downloadFromUrl("https://cdn.example/result.jpg", "우리 넷.jpg")).resolves.toBeUndefined();
+
+    expect(types).toEqual(["save-url:https://cdn.example/result.jpg:우리 넷.jpg"]);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("blob 저장은 조각으로 넘기고 링크를 누르지 않는다", async () => {
+    const types = installOkShell();
+    const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    await expect(downloadBlob(new Blob([new Uint8Array(8)], { type: "image/png" }), "cut.png")).resolves.toBeUndefined();
+
+    expect(types[0]).toBe("save-begin");
+    expect(types[types.length - 1]).toBe("save-end");
+    expect(click).not.toHaveBeenCalled();
+  });
+});
+
+describe("composeFrame — 이미지 배경", () => {
+  const one = { totalWidth: 100, totalHeight: 200, slots: [{ x: 10, y: 10, width: 80, height: 80 }] };
+  const loaders = jest.requireMock("@/lib/canvas/loaders") as { loadImage: jest.Mock };
+
+  /** 그린 순서(`fill`·`draw:<src>`)와 그림마다 걸린 투명도를 읽는다. */
+  function stubCanvasWithAlpha() {
+    const { ctx, calls, sets } = recordingContext({ getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) });
+    installFakeCanvas(ctx);
+    return {
+      order: () =>
+        calls.flatMap(([name, ...args]) => {
+          if (name === "fillRect") return [`fill:${args.join(",")}`];
+          if (name === "drawImage") return [`draw:${(args[0] as { src?: string }).src}:${args.slice(1).join(",")}`];
+          return [];
+        }),
+      alphas: () => sets.filter(([name]) => name === "globalAlpha").map(([, value]) => value),
+    };
+  }
+
+  const theme = (background: ThemeExportJson["background"]): ThemeExportJson => ({ frameId: "classic-4", background, components: [] });
+
+  it("테두리 색을 칠한 위, 사진 아래에 배경 그림을 화면 가득(cover) 깐다", async () => {
+    const canvas = stubCanvasWithAlpha();
+
+    await composeFrameImage({
+      layout: one,
+      borderColor: "#ffffff",
+      sources: [{ src: "/photo.jpg" }],
+      theme: theme({ type: "IMAGE", key: "bg-key", url: "/bg.png", opacity: 0.4 }),
+    });
+
+    // 배경 그림은 100×100 이라 100×200 판에 맞추면 200×200, 가운데 정렬로 x 가 -50 이다.
+    expect(canvas.order()).toEqual(["fill:0,0,100,200", "draw:/bg.png:-50,0,200,200", "draw:/photo.jpg:10,10,80,80"]);
+    expect(canvas.alphas()).toEqual([0.4]);
+  });
+
+  it.each([
+    ["생략하면 불투명", undefined, 1],
+    ["1 을 넘으면 1", 3, 1],
+    ["음수면 0", -1, 0],
+  ])("배경 투명도 — %s", async (_label, opacity, expected) => {
+    const canvas = stubCanvasWithAlpha();
+
+    await composeFrameImage({
+      layout: one,
+      borderColor: "#ffffff",
+      sources: [{ src: "/photo.jpg" }],
+      theme: theme({ type: "IMAGE", key: "bg-key", url: "/bg.png", ...(opacity === undefined ? {} : { opacity }) }),
+    });
+
+    expect(canvas.alphas()).toEqual([expected]);
+  });
+
+  it("배경 그림 주소가 없으면 받으러 가지 않고 색만 칠한다", async () => {
+    const canvas = stubCanvasWithAlpha();
+    loaders.loadImage.mockClear();
+
+    await composeFrameImage({
+      layout: one,
+      borderColor: "#ffffff",
+      sources: [{ src: "/photo.jpg" }],
+      theme: theme({ type: "IMAGE", key: "bg-key" }),
+    });
+
+    expect(loaders.loadImage.mock.calls.map(([src]) => src)).toEqual(["/photo.jpg"]);
+    expect(canvas.order()).toEqual(["fill:0,0,100,200", "draw:/photo.jpg:10,10,80,80"]);
+  });
+
+  it("배경 그림을 못 받아도 합성은 끝낸다 — 색 배경만 쓴다", async () => {
+    const canvas = stubCanvasWithAlpha();
+    const actual = loaders.loadImage.getMockImplementation()!;
+    loaders.loadImage.mockImplementation(async (src: string) => {
+      if (src === "/bg.png") throw new Error("404");
+      return actual(src);
+    });
+    try {
+      await expect(
+        composeFrameImage({
+          layout: one,
+          borderColor: "#ffffff",
+          sources: [{ src: "/photo.jpg" }],
+          theme: theme({ type: "IMAGE", key: "bg-key", url: "/bg.png" }),
+        }),
+      ).resolves.toBeInstanceOf(Blob);
+      expect(canvas.order()).toEqual(["fill:0,0,100,200", "draw:/photo.jpg:10,10,80,80"]);
+      expect(canvas.alphas()).toEqual([]);
+    } finally {
+      loaders.loadImage.mockImplementation(actual);
+    }
+  });
+
+  it("사진을 못 받으면 합성이 실패한다 — 빈 칸으로 내보내지 않는다", async () => {
+    stubCanvasWithAlpha();
+    const actual = loaders.loadImage.getMockImplementation()!;
+    loaders.loadImage.mockImplementation(async () => { throw new Error("decode"); });
+    try {
+      await expect(
+        composeFrameImage({ layout: one, borderColor: "#ffffff", sources: [{ src: "/photo.jpg" }] }),
+      ).rejects.toThrow("decode");
+    } finally {
+      loaders.loadImage.mockImplementation(actual);
+    }
+  });
+
+  it("2D 컨텍스트를 못 얻으면 사진을 받으러 가기 전에 끊는다", async () => {
+    installFakeCanvas(null as unknown as CanvasRenderingContext2D);
+    loaders.loadImage.mockClear();
+
+    await expect(
+      composeFrameImage({ layout: one, borderColor: "#ffffff", sources: [{ src: "/photo.jpg" }] }),
+    ).rejects.toThrow("2d context not available");
+    expect(loaders.loadImage).not.toHaveBeenCalled();
+  });
 });

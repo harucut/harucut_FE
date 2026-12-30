@@ -223,7 +223,7 @@ async function bakePersonCutouts(
  * 등록돼 있고, 그 id 는 환경마다 다르다. 그래서 번호를 코드에 박지 않고 목록에서 찾는다 —
  * 시스템 프레임은 요금제 한도와 무관하게 BASIC 계정 목록에도 항상 들어온다(스웨거).
  */
-export async function findSystemFrame(
+async function findSystemFrame(
   frameId: FrameId,
 ): Promise<RemoteFrame | null> {
   const wanted = frameTypeFromFrameId(frameId);
@@ -240,7 +240,7 @@ export async function findSystemFrame(
   );
 }
 
-export type ComposeFrameTarget = {
+type ComposeFrameTarget = {
   /** 합성 요청에 실을 서버 프레임 id. */
   frameId: number;
   /**
@@ -472,10 +472,8 @@ async function submitCompose(
  * 재시도하면 그 좀비 업로드 위에 4장이 또 겹친다. 그래서 전부 끝날 때까지 기다렸다가
  * (= 무엇이 올라갔는지 다 안 뒤에) 첫 실패를 던진다.
  *
- * 남은 원본을 여기서 지우지는 못한다 — 프론트에 파일 삭제 엔드포인트가 없고
- * (`/api/auth/user/files` 는 presigned-upload 뿐), 서버는 **합성에 성공했을 때만** 원본을
- * 지운다. 지속 정리는 백엔드 몫으로 넘겼다(`docs/app-shell-backend-requests.md` 4번).
- * 삭제 API 가 열리면 여기 모아 둔 `uploadedKeys` 를 그대로 넘기면 된다.
+ * 남은 원본을 여기서 지우지는 못한다 — 프론트에 파일 삭제 엔드포인트가 없다. 합성에 쓰이지
+ * 않은 원본은 서버가 24시간 뒤 지운다(`docs/backend-contract.md` 「합성 원본은 서버가 지운다」).
  *
  * 실패는 감싸지 않고 그대로 던진다 — `describeComposeFailure` 가 에러 코드로 분기한다.
  * 던지면 아래 `lastUploadedSources` 에도 아무것도 남지 않는다 — 절반만 올라간 key 를
@@ -576,12 +574,11 @@ function rememberUploadedSources(
  * `sources` 는 사용자가 고른 순서 그대로여야 한다 — 서버가 그 순서로 슬롯에 넣는다.
  * 합성에 성공하면 서버가 올린 원본 4장을 지운다(보관함에는 결과만 남는다).
  *
- * 뒤집으면 **합성이 실패하면 이미 올라간 원본은 그대로 남는다.** 프론트에는 지울 방법이
+ * 접수까지 못 간 원본은 서버가 지울 때까지(24시간) 남는다. 프론트에는 지울 방법이
  * 없어서, 여기서는 "쓸 일 없는 원본을 덜 만드는 것"까지 셋을 한다 — 프레임을 먼저
  * 확정하고, **누끼까지 포함해** 4장을 다 구운 뒤에 올리고, **같은 멱등키로 다시 오면
  * 이미 올려 둔 key 를 그대로 쓴다**(`lastUploadedSources`). 접수
- * 이후(`submitCompose`·`waitForCompose`) 실패로 남는 원본 정리는 백엔드 몫이다
- * (`docs/app-shell-backend-requests.md` 4번).
+ * 이후 실패한 작업의 원본은 서버가 지운다(`docs/backend-contract.md`).
  */
 export async function composeFourcutOnServer(args: {
   sources: string[];

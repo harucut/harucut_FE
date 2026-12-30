@@ -25,7 +25,7 @@ export type Photo = {
   failure?: { code: string; retryable: boolean } | null;
 };
 
-type PhotoPage = { items: Photo[]; nextCursor?: string | null };
+export type PhotoPage = { items: Photo[]; nextCursor?: string | null };
 
 export type PhotoFilter = {
   status?: PhotoStatus;

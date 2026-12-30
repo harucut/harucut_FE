@@ -276,7 +276,8 @@ async function blobToBase64Chunks(blob: Blob) {
  */
 export async function nativeSaveImageUrl(url: string, filename: string) {
   if (!isNativeShell()) return null;
-  return request({ type: "save-url", url, filename });
+  // 셸이 사진을 내려받는 시간까지 든다. 짧으면 저장됐는데 실패했다고 말한다(blob 저장과 같은 상한).
+  return request({ type: "save-url", url, filename }, { timeoutMs: BRIDGE_SAVE_REPLY_TIMEOUT_MS });
 }
 
 /** 브라우저가 만든 결과물(blob)을 사진첩에 저장한다. base64 로 쪼개 넘긴다. */

@@ -28,7 +28,7 @@ jest.mock("@/lib/studio/accessApi", () => ({
 }));
 
 const DONE = { photoId: 11, status: "DONE", createdAt: "2026-10-26T10:00:00+09:00", channel: "BYOD", frameVersionId: 41, thumbnailUrl: "https://s3/t11" };
-const FAILED = { photoId: 12, status: "FAILED", createdAt: "2026-10-26T10:01:00+09:00", channel: "BOOTH", frameVersionId: 41, failure: { code: "INPUT_MISSING", retryable: false } };
+const FAILED = { photoId: 12, status: "FAILED", createdAt: "2026-10-26T10:01:00+09:00", channel: "BOOTH", frameVersionId: 41, failure: { code: "SOURCE_MISSING", retryable: false } };
 
 /** 저장·지우기는 크게 보기 안에 있다. */
 async function openViewer() {
@@ -309,4 +309,71 @@ describe("보낸 링크 끊기", () => {
     await viewer.findByRole("button", { name: "저장" });
     expect(viewer.queryByRole("button", { name: "보낸 링크 끊기" })).not.toBeInTheDocument();
   });
+});
+
+const photo = (photoId: number) => ({ ...DONE, photoId, thumbnailUrl: `https://s3/t${photoId}` });
+
+it("한꺼번에 받기는 사진 격자보다 위에 있다", async () => {
+  mockMyEvents.mockResolvedValue(access(["VIEW_PHOTOS", "BULK_DOWNLOAD"]));
+  render(<EventPhotoBox eventId="Ev1" />);
+  const heading = await screen.findByRole("heading", { name: "한꺼번에 받기" });
+  const picture = await screen.findByRole("img", { name: /사진$/ });
+  expect(heading.compareDocumentPosition(picture) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("썸네일 주소를 새로 받을 때 펼친 쪽과 열린 사진을 그대로 둔다", async () => {
+  mockList.mockImplementation(async (_e: string, _f: object, cursor?: string) =>
+    cursor ? { items: [photo(4), photo(5)], nextCursor: null } : { items: [photo(1), photo(2), photo(3)], nextCursor: "c2" },
+  );
+  render(<EventPhotoBox eventId="Ev1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /크게 보기$/ })).toHaveLength(5));
+  fireEvent.click(screen.getAllByRole("button", { name: /크게 보기$/ })[4]);
+  expect(within(screen.getByRole("dialog")).getByText("5/5")).toBeInTheDocument();
+
+  await act(async () => {
+    fireEvent.error(document.querySelector('img[src="https://s3/t1"]')!);
+  });
+  expect(mockList).toHaveBeenCalledTimes(4);
+  expect(within(screen.getByRole("dialog")).getByText("5/5")).toBeInTheDocument();
+  expect(document.querySelectorAll("li img")).toHaveLength(5);
+});
+
+it("크게 보다가 끝에 가까워지면 다음 쪽을 이어 받고, 실패해도 되풀이해 묻지 않는다", async () => {
+  mockList
+    .mockResolvedValueOnce({ items: [1, 2, 3, 4, 5].map(photo), nextCursor: "c2" })
+    .mockRejectedValueOnce(new Error("down"))
+    .mockResolvedValueOnce({ items: [photo(6)], nextCursor: null });
+  render(<EventPhotoBox eventId="Ev1" />);
+  fireEvent.click((await screen.findAllByRole("button", { name: /크게 보기$/ }))[1]);
+  expect(mockList).toHaveBeenCalledTimes(1);
+
+  const viewer = within(screen.getByRole("dialog"));
+  await act(async () => {
+    fireEvent.click(viewer.getByRole("button", { name: "다음 사진" }));
+  });
+  expect(mockList).toHaveBeenCalledTimes(2);
+  expect(viewer.getByRole("status")).toBeInTheDocument();
+
+  await act(async () => {
+    fireEvent.click(viewer.getByRole("button", { name: "다음 사진" }));
+  });
+  expect(mockList).toHaveBeenLastCalledWith("Ev1", {}, "c2");
+  expect(viewer.getByText("4/6")).toBeInTheDocument();
+  expect(viewer.queryByRole("status")).not.toBeInTheDocument();
+});
+
+it("확인 창이나 이유 창이 떠 있으면 방향키로 사진을 넘기지 않는다", async () => {
+  mockList.mockResolvedValue({ items: [photo(1), photo(2)], nextCursor: null });
+  render(<EventPhotoBox eventId="Ev1" />);
+  fireEvent.click((await screen.findAllByRole("button", { name: /크게 보기$/ }))[0]);
+  const viewer = within(screen.getByRole("dialog"));
+
+  fireEvent.click(await viewer.findByRole("button", { name: "보낸 링크 끊기" }));
+  fireEvent.keyDown(screen.getByLabelText("끊는 이유"), { key: "ArrowRight" });
+  expect(viewer.getByText("1/2")).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "보낸 링크를 끊을까요?" })).getByRole("button", { name: "취소" }));
+
+  fireEvent.keyDown(document.body, { key: "ArrowRight" });
+  expect(viewer.getByText("2/2")).toBeInTheDocument();
 });

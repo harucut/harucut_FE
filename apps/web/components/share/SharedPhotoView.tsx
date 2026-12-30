@@ -8,6 +8,7 @@ import { usePreparedPhotoFile } from "@/hooks/usePreparedPhotoFile";
 import { buildDownloadFilename } from "@/lib/fourcutOutput";
 import { getNativeSaveErrorMessage } from "@/lib/nativeBridge";
 import { saveImageFromSignedUrl, saveImageMessage, sharePhotoFile } from "@/lib/share";
+import { Busy } from "@/components/ui/Busy";
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
@@ -61,13 +62,16 @@ export function SharedPhotoView({ token, title, extension }: { token: string; ti
   return (
     <Frame>
       {/* 서명 주소로 넘어가는 그림이라 next/image 최적화를 거치지 않는다. 이 주소가 리퍼러로 새지 않게 한다. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={`${base}/image`}
-        alt={title}
-        referrerPolicy="no-referrer"
-        className="h-auto max-h-[68svh] w-auto max-w-full object-contain drop-shadow-[0_18px_40px_rgba(20,20,15,0.22)]"
-      />
+      {/* 사진 비율은 받아 봐야 안다. 상자를 먼저 잡아 늦게 온 사진이 「사진 저장」을 밀지 않게 한다. */}
+      <div className="flex h-[68svh] w-full items-center justify-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`${base}/image`}
+          alt={title}
+          referrerPolicy="no-referrer"
+          className="max-h-full max-w-full drop-shadow-[0_18px_40px_rgba(20,20,15,0.22)]"
+        />
+      </div>
       <button
         type="button"
         onClick={() => void onSave()}
@@ -75,8 +79,14 @@ export function SharedPhotoView({ token, title, extension }: { token: string; ti
         aria-busy={saving || undefined}
         className="hc-button-primary inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-full text-[15px] font-extrabold disabled:opacity-60"
       >
-        <Download aria-hidden className="size-4" strokeWidth={2.4} />
-        사진 저장
+        {saving ? (
+          <Busy>저장 중</Busy>
+        ) : (
+          <>
+            <Download aria-hidden className="size-4" strokeWidth={2.4} />
+            사진 저장
+          </>
+        )}
       </button>
       {notice ? (
         <p role="status" className="max-w-xs text-center text-[13px] text-(--hc-muted)">

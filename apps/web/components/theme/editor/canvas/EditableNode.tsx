@@ -1,11 +1,9 @@
 "use client";
 
 import { Rect } from "@/lib/reactKonva";
-import type Konva from "konva";
-import type { GroupConfig } from "konva/lib/Group";
 
 import type { EditorComponent, TextComponent } from "@/lib/types/themeEditor";
-import { getOpacity } from "./utils";
+import { getOpacity, type NodeGroupConfig } from "./utils";
 import { ImageNode } from "./nodes/ImageNode";
 import { TextNode } from "./nodes/TextNode";
 
@@ -64,13 +62,7 @@ export function EditableNode({
   const offsetY = c.height / 2;
 
   // 드래그/선택 등 공통 Konva 그룹 설정
-  const common: Partial<GroupConfig> & {
-    onClick: () => void;
-    onTap: () => void;
-    onMouseDown: () => void;
-    onTouchStart: () => void;
-    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
-  } = {
+  const common: NodeGroupConfig = {
     id: `node-${c.id}`,
     x: c.x + offsetX,
     y: c.y + offsetY,

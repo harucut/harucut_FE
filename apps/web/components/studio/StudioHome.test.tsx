@@ -342,3 +342,42 @@ it("공간을 바꾸면 새 목록이 올 때까지 이전 공간의 행사를 �
   await waitFor(() => expect(mockListEvents).toHaveBeenCalledWith("WsB"));
   expect(screen.queryByRole("link", { name: /A 공간 행사/ })).toBeNull();
 });
+
+function eventRow(i: number, status: string, captureStartsAt: string) {
+  return {
+    eventId: `Ev${i}`,
+    workspaceId: "WsOrg",
+    status,
+    paused: false,
+    captureOpen: false,
+    joinUrlPath: `/e/${i}`,
+    settings: { name: `행사 ${i}번`, captureStartsAt },
+  };
+}
+
+it("운영 중인 행사는 빠른 날짜부터, 끝난 행사는 최근 것부터 보여 준다", async () => {
+  mockListWorkspaces.mockResolvedValue([ORG]);
+  mockListEvents.mockResolvedValue([
+    eventRow(1, "ARCHIVED", "2026-03-07T11:00:00+09:00"),
+    eventRow(2, "CAPTURE_CLOSED", "2026-12-05T11:00:00+09:00"),
+    eventRow(3, "LIVE", "2027-02-06T11:00:00+09:00"),
+    eventRow(4, "LIVE", "2027-01-09T11:00:00+09:00"),
+  ]);
+  render(<StudioHome />);
+  const links = await screen.findAllByRole("link", { name: /행사 \d번/ });
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([4, 3, 2, 1].map((i) => `/studio/events/Ev${i}`));
+  // 한눈에 보이는 목록에는 찾기를 두지 않는다.
+  expect(screen.queryByRole("searchbox", { name: "행사 이름으로 찾기" })).not.toBeInTheDocument();
+});
+
+it("행사가 많으면 이름으로 찾는다", async () => {
+  mockListWorkspaces.mockResolvedValue([ORG]);
+  mockListEvents.mockResolvedValue(Array.from({ length: 11 }, (_, i) => eventRow(i + 1, "LIVE", "2027-01-09T11:00:00+09:00")));
+  render(<StudioHome />);
+  const search = await screen.findByRole("searchbox", { name: "행사 이름으로 찾기" });
+
+  fireEvent.change(search, { target: { value: "행사 7" } });
+  expect(screen.getAllByRole("link", { name: /행사 \d+번/ })).toHaveLength(1);
+  fireEvent.change(search, { target: { value: "없는 이름" } });
+  expect(screen.getByText("이 이름의 행사가 없어요.")).toBeInTheDocument();
+});

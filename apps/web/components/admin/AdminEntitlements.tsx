@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminSearchField, WorkspaceIdField } from "@/components/admin/AdminSearchField";
 import { parseWholeNumber } from "@/components/studio/studioFormat";
-import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
+import { KindNotice, useLoad, type KindNoticeValue } from "@/components/studio/studioShared";
 import {
   AdminListBody,
   AdminToggleForm,
@@ -31,6 +31,9 @@ import {
 } from "@/lib/admin/cmsApi";
 import { toServerDateTime } from "@/lib/studio/eventTime";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
+
+const STATUS_LABEL: Record<Entitlement["status"], string> = { ACTIVE: "유효", REVOKED: "회수됨" };
 
 type GrantDraft = {
   workspaceId: string;
@@ -58,28 +61,21 @@ type Revoking = { entitlement: Entitlement; impact: EntitlementImpact | null; im
  * 회수 전에 영향(운영 중 행사 · 아직 끝나지 않은 합성 예약)을 먼저 보여 준다.
  */
 export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
-  const [items, setItems] = useState<Entitlement[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: items, setData: setItems, error, load } = useLoad(listEntitlements, "이용권을 불러오지 못했어요.", adminErrorMessage);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<GrantDraft>(EMPTY_GRANT);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<KindNoticeValue | null>(null);
+  // 결과는 누른 자리에 답한다. at 은 수동 이용권 폼("form")이거나 그 이용권의 ID 다.
+  const [notice, setNotice] = useState<(KindNoticeValue & { at: string }) | null>(null);
   const [revoking, setRevoking] = useState<Revoking | null>(null);
   const [allocating, setAllocating] = useState<Allocating | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setItems(await listEntitlements());
-      setError(null);
-    } catch (cause) {
-      setError(adminErrorMessage(cause, "이용권을 불러오지 못했어요."));
-    }
-  }, []);
-
-  // 마운트할 때와, 부모가 reloadKey 를 올릴 때(계약 상태가 바뀜·이용권 탭에 들어옴) 목록을 다시 받는다.
+  // 부모가 reloadKey 를 올릴 때(계약 상태가 바뀜·이용권 탭에 들어옴) 목록을 다시 받는다. 첫 목록은 useLoad 가 받는다.
   // 패널은 늘 마운트돼 있어서 마운트 때 한 번만 받으면 계약을 적용해 생긴 이용권이 보이지 않는다(Codex #546).
+  const loadedKeyRef = useRef(reloadKey);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 원격 조회
+    if (loadedKeyRef.current === reloadKey) return;
+    loadedKeyRef.current = reloadKey;
     void load();
   }, [load, reloadKey]);
 
@@ -104,9 +100,9 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
       setItems((prev) => [created, ...(prev ?? [])]);
       setDraft(EMPTY_GRANT);
       setFormOpen(false);
-      setNotice({ kind: "ok", text: "이용권을 줬어요." });
+      setNotice({ at: "form", kind: "ok", text: "이용권을 줬어요." });
     } catch (cause) {
-      setNotice({ kind: "error", text: adminErrorMessage(cause, "이용권을 주지 못했어요.") });
+      setNotice({ at: "form", kind: "error", text: adminErrorMessage(cause, "이용권을 주지 못했어요.") });
     } finally {
       setBusy(false);
     }
@@ -132,11 +128,11 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
       setItems((prev) => (prev ?? []).map((e) => (e.entitlementId === updated.entitlementId ? updated : e)));
       const { entitlement } = revoking;
       setRevoking(null);
-      setNotice({ kind: "ok", text: "이용권을 회수했어요." });
+      setNotice({ at: entitlement.entitlementId, kind: "ok", text: "이용권을 회수했어요." });
       // 배분을 회수하면 그 양이 부모로 돌아가고, 부모를 회수하면 활성 배분도 함께 회수된다 — 목록을 다시 받는다.
       if (entitlement.parentEntitlementId || (entitlement.allocatedQuota ?? 0) > 0) await load();
     } catch (cause) {
-      setNotice({ kind: "error", text: adminErrorMessage(cause, "이용권을 회수하지 못했어요.") });
+      setNotice({ at: revoking.entitlement.entitlementId, kind: "error", text: adminErrorMessage(cause, "이용권을 회수하지 못했어요.") });
       void load();
     } finally {
       setBusy(false);
@@ -155,11 +151,11 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
       } else {
         await resizeAllocation(allocating.entitlementId, quota);
       }
-      setNotice({ kind: "ok", text: allocating.mode === "allocate" ? "행사에 배분했어요." : "배분량을 바꿨어요." });
+      setNotice({ at: allocating.entitlementId, kind: "ok", text: allocating.mode === "allocate" ? "행사에 배분했어요." : "배분량을 바꿨어요." });
       setAllocating(null);
       await load();
     } catch (cause) {
-      setNotice({ kind: "error", text: adminErrorMessage(cause, "배분하지 못했어요.") });
+      setNotice({ at: allocating.entitlementId, kind: "error", text: adminErrorMessage(cause, "배분하지 못했어요.") });
     } finally {
       setBusy(false);
     }
@@ -169,22 +165,21 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {notice ? <KindNotice notice={notice} /> : null}
-
       <AdminToggleForm
         label="수동 이용권 주기"
         open={formOpen}
         onOpen={() => setFormOpen(true)}
         onClose={() => setFormOpen(false)}
         onSubmit={() => void grant()}
-        submitLabel={busy ? "주는 중…" : "이용권 주기"}
+        submitLabel={busy ? <Busy>주는 중</Busy> : "이용권 주기"}
         submitDisabled={!canGrant || busy}
+        notice={notice?.at === "form" ? <KindNotice notice={notice} /> : null}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <WorkspaceIdField value={draft.workspaceId} onChange={(workspaceId) => set({ workspaceId })} />
           <div className="flex flex-col gap-2">
             <TextField label="행사 ID" value={draft.eventId} onChange={(v) => set({ eventId: v })} help="적으면 그 행사에만 적용돼요." />
-            <AdminSearchField kind="event" onPick={(ev) => set({ eventId: ev.eventId, workspaceId: ev.workspaceId })} />
+            <AdminSearchField kind="event" pickedIds={[draft.eventId.trim()]} onPick={(ev) => set({ eventId: ev.eventId, workspaceId: ev.workspaceId })} />
           </div>
           <TextField label="시작" type="datetime-local" value={draft.validFrom} onChange={(v) => set({ validFrom: v })} required help="한국 시간" />
           <TextField label="끝" type="datetime-local" value={draft.validTo} onChange={(v) => set({ validTo: v })} required help="한국 시간" />
@@ -206,7 +201,14 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
         <TermsFields value={draft.terms} onChange={(t) => set({ terms: t })} />
       </AdminToggleForm>
 
-      <AdminListBody error={error} items={items} emptyText="아직 이용권이 없어요.">
+      <AdminListBody
+        error={error}
+        onRetry={() => void load()}
+        items={items}
+        emptyText="아직 이용권이 없어요."
+        statusLabels={STATUS_LABEL}
+        keep={(e) => e.entitlementId === notice?.at}
+      >
         {(items) => (
           <ul className="flex flex-col gap-3">
             {items.map((e) => {
@@ -229,7 +231,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                             : "수동 부여"}
                       </span>
                     </p>
-                    <StatusPill>{e.status === "ACTIVE" ? "유효" : "회수됨"}</StatusPill>
+                    <StatusPill>{STATUS_LABEL[e.status]}</StatusPill>
                   </div>
                   <p>
                     {formatDateTime(e.validFrom)} ~ {formatDateTime(e.validTo)}
@@ -297,7 +299,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                             required
                             help="이 공간의 행사만 배분할 수 있어요. 기간·기능·조건은 기업 총량을 따라요."
                           />
-                          <AdminSearchField kind="event" onPick={(ev) => setAllocating({ ...alloc, eventId: ev.eventId })} />
+                          <AdminSearchField kind="event" pickedIds={[alloc.eventId.trim()]} onPick={(ev) => setAllocating({ ...alloc, eventId: ev.eventId })} />
                         </div>
                       ) : null}
                       <TextField
@@ -319,7 +321,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                           disabled={busy || quotaOf(alloc.quota) === null || (alloc.mode === "allocate" && !alloc.eventId.trim())}
                           className="hc-button-primary h-11 rounded-full px-4 font-semibold disabled:opacity-50"
                         >
-                          {busy ? "저장하는 중…" : alloc.mode === "allocate" ? "배분하기" : "바꾸기"}
+                          {busy ? <Busy>저장 중</Busy> : alloc.mode === "allocate" ? "배분하기" : "바꾸기"}
                         </button>
                         <button type="button" disabled={busy} onClick={() => setAllocating(null)} className="h-11 rounded-full px-4">
                           그만두기
@@ -361,7 +363,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                           onClick={() => void revoke()}
                           className="h-11 rounded-full border border-(--hc-danger-border) bg-(--hc-danger-soft-bg) px-4 font-semibold text-(--hc-danger) disabled:opacity-50"
                         >
-                          {busy ? "회수하는 중…" : "회수하기"}
+                          {busy ? <Busy>회수 중</Busy> : "회수하기"}
                         </button>
                         <button type="button" disabled={busy} onClick={() => setRevoking(null)} className="h-11 rounded-full px-4">
                           그만두기
@@ -369,6 +371,7 @@ export function AdminEntitlements({ reloadKey }: { reloadKey: number }) {
                       </div>
                     </div>
                   ) : null}
+                  {notice?.at === e.entitlementId ? <KindNotice notice={notice} /> : null}
                 </li>
               );
             })}

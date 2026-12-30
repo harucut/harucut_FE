@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { appLoginProviderOf, canonicalOAuthCallbackUrl } from '@harucut/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  Alert,
   ActivityIndicator,
   BackHandler,
   Platform,
@@ -178,6 +179,25 @@ export function HarucutWebShell() {
     void ensureAndroidChannel();
   }, []);
 
+  /**
+   * 새 WebView 를 올려 이 주소를 연다. 새 인스턴스를 올리는 자리는 전부 여기를 지난다.
+   *
+   * 옛 인스턴스와 함께 그 문서도 사라진다 — 보내던 조각은 이어 붙일 수도, 답을 돌려줄 수도 없어 끊는다
+   * (native-bridge.ts cancelTransfers). 옛 인스턴스 기준 값도 비운다: `canGoBack` 이 남으면 기록이 빈 WebView 에
+   * goBack() 을 불러 뒤로가기가 먹통이 된다. 실패 화면에서도 불리므로 그 화면을 걷는다 — 안 걷으면 주소만 바뀌고
+   * 사용자는 실패 화면에 남는다.
+   */
+  const openFresh = useCallback((uri: string) => {
+    cancelTransfers();
+    currentUrlRef.current = null;
+    historyResetPendingRef.current = false;
+    canGoBackRef.current = false;
+    documentReadyRef.current = false;
+    setLoadFailed(false);
+    setIsLoading(true);
+    setWebViewSession((session) => ({ key: session.key + 1, uri }));
+  }, []);
+
   /*
     서버 푸시를 눌렀을 때 갈 곳(푸시 data.type). 합성 완료·실패는 기록, 결제·구독 안내는 마이페이지.
     알림이 셸을 연 경우(앱이 꺼져 있었음)와 켜져 있던 경우를 같이 받는다. 주소는 우리 웹 안으로만 연다.
@@ -197,13 +217,8 @@ export function HarucutWebShell() {
         webViewRef.current.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`);
         return;
       }
-      // 아직 뜨는 중이면 그 문서를 버리고 목적지를 시작 주소로 새로 띄운다. 실패해도 「다시 시도」가 이 주소를 연다.
-      cancelTransfers();
-      currentUrlRef.current = null;
-      historyResetPendingRef.current = false;
-      canGoBackRef.current = false;
-      documentReadyRef.current = false;
-      setWebViewSession((session) => ({ key: session.key + 1, uri: url }));
+      // 아직 뜨는 중이거나 실패 화면이면 목적지를 시작 주소로 새로 띄운다.
+      openFresh(url);
     };
     // 처리한 응답은 지운다 — 남겨 두면 다음에 앱을 그냥 열어도(셸이 다시 마운트되면) 같은 알림으로 또 이동한다.
     const handle = (response: Notifications.NotificationResponse | null) => {
@@ -216,7 +231,7 @@ export function HarucutWebShell() {
       .catch(() => undefined);
     const subscription = Notifications.addNotificationResponseReceivedListener(handle);
     return () => subscription.remove();
-  }, []);
+  }, [openFresh]);
 
   const reply = useCallback((askerUrl: string, id: string, result: BridgeResult) => {
     /*
@@ -355,14 +370,6 @@ export function HarucutWebShell() {
    */
   const remountWebView = useCallback((options?: { keepRetryBudget?: boolean }) => {
     const lastUrl = currentUrlRef.current;
-
-    // 옛 인스턴스와 함께 그 문서도 사라진다 — 보내던 조각은 이어 붙일 수도, 답을 돌려줄
-    // 수도 없다. 문서가 사라지는 다른 자리와 똑같이 끊는다(native-bridge.ts cancelTransfers).
-    cancelTransfers();
-
-    currentUrlRef.current = null;
-    historyResetPendingRef.current = false;
-    canGoBackRef.current = false;
     /*
       예산은 기본적으로 되돌린다 — 사용자가 「다시 시도」를 누른 것처럼, 새로 시작하는
       자리에서는 한 번의 사고 때문에 남은 기회가 없으면 안 된다.
@@ -373,11 +380,8 @@ export function HarucutWebShell() {
     */
     if (!options?.keepRetryBudget) contentProcessReloadsRef.current = 0;
 
-    setWebViewSession((session) => ({
-      key: session.key + 1,
-      uri: lastUrl && isWebOrigin(lastUrl) ? lastUrl : START_URL,
-    }));
-  }, []);
+    openFresh(lastUrl && isWebOrigin(lastUrl) ? lastUrl : START_URL);
+  }, [openFresh]);
 
   /**
    * 실패 화면으로 내린다.
@@ -478,8 +482,6 @@ export function HarucutWebShell() {
               여기서 reload() 를 부를 상대가 없다. 실패 화면은 WebView 를 트리에서 빼고
               그리므로 그 사이 ref 는 비어 있다. 새 인스턴스를 올려 마지막 주소를 다시 연다.
             */
-            setLoadFailed(false);
-            setIsLoading(true);
             remountWebView();
           }}
           style={styles.retryButton}>
@@ -570,7 +572,7 @@ export function HarucutWebShell() {
           iOS 는 decidePolicyForNavigationAction 에서만 이 이벤트가 나오므로(RNCWebViewImpl.m)
           같은 문서 안 이동은 애초에 오지 않는다.
 
-          다만 loading 은 진행률만이 아니다 — 14.0.1 은
+          다만 loading 은 진행률만이 아니다 — 13.16.1 은
           `loading = !mLastLoadFailed && getProgress() != 100` 로 만든다
           (RNCWebViewClient.createWebViewEvent). 로드가 실패하면 onReceivedError 가
           mLastLoadFailed 를 세우고 완료 이벤트를 **합성해** 내보내는데, 그 뒤 다음
@@ -589,13 +591,6 @@ export function HarucutWebShell() {
         onShouldStartLoadWithRequest={(request) => {
           // WKWebView는 iframe 탐색도 알린다. 하위 프레임이 Safari나 외부 앱을 열게 하지 않는다.
           if (request.isTopFrame === false) return true;
-          const openFresh = (uri: string) => {
-            cancelTransfers();
-            currentUrlRef.current = null;
-            historyResetPendingRef.current = false;
-            canGoBackRef.current = false;
-            setWebViewSession((session) => ({ key: session.key + 1, uri }));
-          };
           const canonicalCallback = canonicalOAuthCallbackUrl(request.url, WEB_ORIGIN);
           if (canonicalCallback) {
             openFresh(canonicalCallback);
@@ -617,7 +612,8 @@ export function HarucutWebShell() {
                     openFresh(uri);
                   }
                 })
-                .catch(() => undefined)
+                // 브라우저를 못 띄웠다. 말하지 않으면 버튼을 눌러도 아무 일이 없는 화면이 된다.
+                .catch(() => Alert.alert('로그인 창을 열지 못했어요', '잠시 후 다시 시도해 주세요.'))
                 .finally(() => {
                   appLoginPendingRef.current = false;
                 });
@@ -641,7 +637,7 @@ export function HarucutWebShell() {
           로드 실패.
 
           이 두 문에는 **최상위 문서의 실패만** 온다 — 정상적으로 열린 페이지에서 이미지·
-          폰트·iframe 이 500 을 받아도 여기까지 오지 않는다. 14.0.1 소스로 확인했다.
+          폰트·iframe 이 500 을 받아도 여기까지 오지 않는다. 13.16.1 소스로 확인했다.
 
           - 안드로이드 `onHttpError` — `RNCWebViewClient.onReceivedHttpError` 가
             `request.isForMainFrame()` 일 때만 이벤트를 쏜다. 프레임워크 콜백 자체는 모든
@@ -707,15 +703,11 @@ export function HarucutWebShell() {
             스스로 끝나지 않는다. 예산은 문서가 한 번 다 뜨면 `onLoadEnd` 가 되돌린다.
           */
           if (contentProcessReloadsRef.current >= MAX_CONTENT_PROCESS_RELOADS) {
-            // 여기서는 remountWebView 를 안 부르므로 조각을 직접 끊는다.
-            cancelTransfers();
-            setLoadFailed(true);
+            showFailureScreen();
             return;
           }
 
           contentProcessReloadsRef.current += 1;
-          setIsLoading(true);
-          // 조각을 끊는 일은 remountWebView 가 한다 — 새 인스턴스를 올리는 자리는 전부 같다.
           remountWebView({ keepRetryBudget: true });
         }}
         /*

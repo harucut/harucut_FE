@@ -2,21 +2,14 @@
 
 import { Group, Image as KonvaImage, Rect } from "@/lib/reactKonva";
 import useImage from "use-image";
-import type { GroupConfig } from "konva/lib/Group";
-import type Konva from "konva";
 import { componentImageSrc } from "@/lib/canvas/componentSource";
 import type { EditorComponent } from "@/lib/types/themeEditor";
 import { useEffect } from "react";
+import type { NodeGroupConfig } from "../utils";
 
 type Props = {
   c: EditorComponent;
-  common: Partial<GroupConfig> & {
-    onClick: () => void;
-    onTap: () => void;
-    onMouseDown: () => void;
-    onTouchStart: () => void;
-    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
-  };
+  common: NodeGroupConfig;
   outline: React.ReactNode;
   onAssetReady?: () => void;
 };

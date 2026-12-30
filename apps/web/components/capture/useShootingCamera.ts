@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GuestNoticeState } from "@/lib/guestTrialStore";
+import { subscribeNever } from "@/hooks/useInNativeShell";
 import { nativeHaptic } from "@/lib/nativeBridge";
 import { applyBeautyToCanvas } from "@/lib/beautyGpu";
 import { isCaptureBeautyOn } from "@/lib/captureBeauty";
@@ -13,7 +14,6 @@ import { facingConstraint, facingFromTrack, isHandheldCameraDevice, type CameraF
 
 // 촬영 총 장수. 개인 촬영과 행사·부스 촬영이 같다 — 8장을 찍고 4장을 고른다(2026-11-30 「둘을 완벽하게 동일한걸로 해」).
 export const MAX_SHOTS = 8;
-const subscribeNever = () => () => undefined;
 const isHandheld = () => isHandheldCameraDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0);
 /**
  * 같은 컷을 다시 거는 최대 횟수. 이걸 넘기면 촬영을 멈추고 사람에게 알린다.
@@ -453,11 +453,11 @@ export function useShootingCamera(options: ShootingCameraOptions) {
     ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     ctx.restore();
 
-    // 기본 보정(켜져 있으면). 화면 미리보기와 같은 셰이더다(lib/beautyGpu.ts). 못 그리면 원본 그대로 담는다.
-    if (isCaptureBeautyOn()) applyBeautyToCanvas(canvas);
-
     // 비트맵은 GPU 메모리를 잡는다. 8 연사면 금세 쌓이므로 그린 뒤 바로 놓아준다.
     if (source !== video && "close" in source) source.close();
+
+    // 기본 보정(켜져 있으면). 화면 미리보기와 같은 셰이더다(lib/beautyGpu.ts). 못 그리면 원본 그대로 담는다.
+    if (isCaptureBeautyOn()) await applyBeautyToCanvas(canvas);
 
     // toDataURL 은 메인 스레드에서 동기로 JPEG 을 인코딩한다. 촬영 한 장에 100ms 대가
     // 통째로 멈춰서, 8 연사 동안 카운트다운과 프리뷰가 눈에 띄게 끊겼다.

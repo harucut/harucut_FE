@@ -142,5 +142,5 @@ it("찾는 동안에는 다시 찾지 못한다", async () => {
   render(<AdminUsers />);
   fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "minji@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "찾기" }));
-  expect(await screen.findByRole("button", { name: "찾는 중…" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "찾는 중" })).toBeDisabled();
 });

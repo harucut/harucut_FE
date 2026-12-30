@@ -10,7 +10,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import MyPage from "@/app/mypage/page";
 import type { UserInfo } from "@/lib/api-types";
-import { listMyMedia } from "@/lib/userMediaApi";
+import { listMyMediaPage } from "@/lib/userMediaApi";
+import { enterShell, leaveShell } from "@/tests/nativeShell";
 
 const mockGetMyUserInfo = jest.fn();
 
@@ -27,7 +28,7 @@ jest.mock("@/lib/userApi", () => ({
 
 // 요금제 칸은 숨김 스위치(PRICING_VISIBLE)로 가려 두었을 뿐 그대로 있다 — 켠 상태로 시험한다.
 jest.mock("@/constants/company", () => ({ ...jest.requireActual("@/constants/company"), PRICING_VISIBLE: true }));
-jest.mock("@/lib/userMediaApi", () => ({ listMyMedia: jest.fn(async () => []) }));
+jest.mock("@/lib/userMediaApi", () => ({ listMyMediaPage: jest.fn(async () => ({ items: [], total: 0 })) }));
 jest.mock("@/lib/remoteFrameApi", () => ({ listMyFrames: jest.fn(async () => []) }));
 
 // 화면 껍데기와 곁다리 패널은 이 테스트가 보는 것과 무관하고, 각자 자기 조회를 돈다.
@@ -153,16 +154,16 @@ describe("정지 계정", () => {
   });
 
   it("보여 주지 않을 통계는 부르지 않는다", async () => {
-    jest.mocked(listMyMedia).mockClear();
+    jest.mocked(listMyMediaPage).mockClear();
     await renderBlocked();
     await act(async () => {});
-    expect(listMyMedia).not.toHaveBeenCalled();
+    expect(listMyMediaPage).not.toHaveBeenCalled();
   });
 
   it("정지되지 않은 계정은 통계를 부른다", async () => {
-    jest.mocked(listMyMedia).mockClear();
+    jest.mocked(listMyMediaPage).mockClear();
     await renderWithPlanTier("BASIC");
-    await waitFor(() => expect(listMyMedia).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listMyMediaPage).toHaveBeenCalledTimes(2));
   });
 
   it("탈퇴 확인창이 복구해도 제한이 남는다고 말한다", async () => {
@@ -227,6 +228,17 @@ describe("약관 및 정책", () => {
     await renderWithPlanTier("BASIC");
 
     expect(document.getElementById("mypage-section-notif")).toBeNull();
+  });
+
+  it("알림 칸은 앱 셸 안에서는 있다", async () => {
+    enterShell();
+    try {
+      await renderWithPlanTier("BASIC");
+
+      expect(document.getElementById("mypage-section-notif")).not.toBeNull();
+    } finally {
+      leaveShell();
+    }
   });
 
   it("이용이 제한된 계정도 약관과 개인정보처리방침을 연다", async () => {

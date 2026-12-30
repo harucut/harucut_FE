@@ -1,5 +1,5 @@
-import { drawCoverInCell, traceCellShape, withCell, type CellGeometry } from "@/lib/canvas/draw";
-import { recordingContext } from "@/lib/canvas/fakeCanvas";
+import { traceCellShape, withCell, type CellGeometry } from "@/lib/canvas/draw";
+import { recordingContext } from "@/tests/fakeCanvas";
 
 /** 부른 순서와 숫자 인자(소수 둘째 자리까지)만 본다 — jsdom 에는 canvas 가 없다. */
 function recorder() {
@@ -32,13 +32,5 @@ describe("자유 칸 그리기", () => {
     const square = recorder();
     traceCellShape(square.ctx, { x: 0, y: 0, width: 100, height: 100 }, { type: "RECT", cornerRadius: 999 });
     expect(square.calls()[1]).toEqual(["moveTo", 50, 0]);
-  });
-
-  it("사진은 칸 모양으로 자른 뒤 cover 로 깐다", () => {
-    const { ctx, calls } = recorder();
-    drawCoverInCell(ctx, {} as CanvasImageSource, 800, 600, CELL);
-    const names = calls().map((c) => c[0]);
-    expect(names.indexOf("clip")).toBeLessThan(names.indexOf("drawImage"));
-    expect(calls().find((c) => c[0] === "drawImage")).toEqual(["drawImage", -200, -150, 400, 300]);
   });
 });

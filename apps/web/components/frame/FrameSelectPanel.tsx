@@ -11,6 +11,7 @@ import type { FourcutFilterId } from "@/lib/frameFilters";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 import { Sentences } from "@/components/ui/Sentences";
 import { SegmentButton } from "@/components/ui/SegmentButton";
+import { Busy } from "@/components/ui/Busy";
 
 type FrameSelectPanelProps = {
   frameId: FrameId | null;
@@ -19,7 +20,7 @@ type FrameSelectPanelProps = {
   maxSelect: number;
   emptyStateText?: string;
   incompleteButtonLabel?: string;
-  nextButtonLabel: string;
+  nextButtonLabel: ReactNode;
   onToggleSelect: (index: number) => void;
   onNext: () => void;
   /** 「꾸미기」 쪽 내용. 주면 미리보기 아래에 [사진 | 꾸미기] 전환이 생긴다. */
@@ -32,7 +33,7 @@ type FrameSelectPanelProps = {
    * 따로 불러오기 화면을 지나지 않고 여기서 불러온다. 사진이 없을 때도 이 칸 하나가 목록이다.
    */
   onAddPhotos?: () => void;
-  /** 불러오는 중 — 칸이 「불러오는 중…」으로 잠긴다. */
+  /** 불러오는 중 — 칸이 「불러오는 중」으로 잠긴다. */
   addingPhotos?: boolean;
   /** 더 담을 자리가 없다. */
   addPhotosDisabled?: boolean;
@@ -206,8 +207,8 @@ export function FrameSelectPanel({
                       style={{ aspectRatio }}
                       className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-(--hc-border-strong) bg-(--hc-surface) text-[13px] font-semibold text-(--hc-text) transition hover:bg-(--hc-surface-muted) disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <ImagePlus aria-hidden className="size-5" />
-                      {addingPhotos ? "불러오는 중…" : "사진 불러오기"}
+                      {addingPhotos ? null : <ImagePlus aria-hidden className="size-5" />}
+                      {addingPhotos ? <Busy>불러오는 중</Busy> : "사진 불러오기"}
                     </button>
                   ) : null}
                   {baseItems.map((item, index) => {

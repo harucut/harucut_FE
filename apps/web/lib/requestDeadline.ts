@@ -29,6 +29,8 @@ export async function withRequestDeadline<T>(
     controller.abort();
   }, milliseconds);
   const relayAbort = () => controller.abort();
+  // 이미 취소된 signal 은 abort 이벤트를 다시 내지 않는다.
+  if (signal?.aborted) controller.abort();
   signal?.addEventListener("abort", relayAbort, { once: true });
   try {
     return await operation(controller.signal);

@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import {
   SERVER_DRAFT_DEBOUNCE_MS,
   SERVER_DRAFT_DISCOVERY_DEADLINE_MS,
+  SERVER_DRAFT_RETRY_MS,
   useServerFrameDraft,
 } from "@/components/theme/editor/useServerFrameDraft";
 import { clearEditorDraft } from "@/lib/themeEditorDraft";
@@ -195,6 +196,79 @@ it("저장을 마치면 서버 초안을 지우고 더 쓰지 않는다", async 
   act(() => useThemeEditorStore.getState().setBackgroundColor("00ff00"));
   await afterDebounce();
   expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+describe("실패한 저장", () => {
+  const rejected = () => Object.assign(new Error("bad request"), { status: 400, code: "GEN-002" });
+  const afterRetry = () => act(async () => void (await jest.advanceTimersByTimeAsync(SERVER_DRAFT_RETRY_MS + 10)));
+  const edit = (color: string) => act(() => useThemeEditorStore.getState().setBackgroundColor(color));
+
+  it("편집이 더 없어도 잠시 뒤 한 번 더 쓰고, 또 실패하면 회선이 돌아올 때 쓴다", async () => {
+    mockCreate.mockRejectedValueOnce(rejected()).mockRejectedValueOnce(rejected());
+    const { result } = renderDraftHook();
+    await flush();
+    edit("ff0000");
+    await afterDebounce();
+    expect(result.current.status).toBe("error");
+
+    await afterRetry();
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    await afterRetry();
+    await afterRetry();
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    expect(mockCreate).toHaveBeenCalledTimes(3);
+    expect(result.current.status).toBe("saved");
+  });
+
+  it("편집기를 나가면 다시 쓰지 않는다", async () => {
+    mockCreate.mockRejectedValueOnce(rejected());
+    const { unmount } = renderDraftHook();
+    await flush();
+    edit("ff0000");
+    await afterDebounce();
+    unmount();
+    await afterRetry();
+    window.dispatchEvent(new Event("online"));
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  // 답만 못 받고 서버에는 만들어졌을 수 있다. 그대로 다시 만들면 두 벌이 되고, 남은 한 벌이 다음 방문에 열린다.
+  it("답을 못 받은 새 초안이 서버에 있으면 두 벌 만들지 않고 이어받는다", async () => {
+    mockCreate.mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+    const { result } = renderDraftHook();
+    await flush();
+    edit("ff0000");
+    await afterDebounce();
+
+    const lost = { draftId: "DrLost", frameId: null, revision: 1, updatedAt: "2026-10-26T01:00:00Z" };
+    mockList.mockResolvedValue([lost]);
+    mockGet.mockResolvedValue({ ...lost, document: serverDoc("ff0000") });
+    await afterRetry();
+    expect(result.current.status).toBe("saved");
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+
+    edit("00ff00");
+    await afterDebounce();
+    expect(mockUpdate).toHaveBeenCalledWith("DrLost", expect.objectContaining({ revision: 1 }));
+  });
+
+  it("답을 못 받은 수정이 서버에 남았으면 새 revision 으로 잇고 충돌로 묻지 않는다", async () => {
+    const { result } = renderDraftHook();
+    await flush();
+    edit("ff0000");
+    await afterDebounce();
+    mockUpdate.mockRejectedValueOnce(Object.assign(new Error("gateway"), { status: 504 }));
+    edit("00ff00");
+    await afterDebounce();
+
+    mockGet.mockResolvedValue({ draftId: "Dr1", frameId: null, revision: 8, updatedAt: "x", document: serverDoc("00ff00") });
+    edit("0000ff");
+    await afterDebounce();
+    expect(mockUpdate).toHaveBeenLastCalledWith("Dr1", expect.objectContaining({ revision: 8 }));
+    expect(result.current.conflict).toBeNull();
+  });
 });
 
 describe("Codex 리뷰 반영", () => {

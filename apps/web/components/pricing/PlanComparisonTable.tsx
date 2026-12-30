@@ -44,12 +44,13 @@ export function PlanComparisonTable({
       <table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-(--hc-border)">
-            <th className="w-[40%] py-3 pr-3 text-left text-[12px] font-medium text-(--hc-muted)">
+            <th scope="col" className="w-[40%] py-3 pr-3 text-left text-[12px] font-medium text-(--hc-muted)">
               기능
             </th>
             {PLANS.map((plan) => (
               <th
                 key={plan.id}
+                scope="col"
                 className={`px-2 py-3 text-center sm:px-3 ${
                   plan.hot ? "bg-(--hc-accent-soft-bg)" : ""
                 }`}

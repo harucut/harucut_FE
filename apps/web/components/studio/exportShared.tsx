@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import type { ExportStatus } from "@/lib/studio/photosApi";
+import { Busy } from "@/components/ui/Busy";
 
 /** 사진 묶음(행사 하나 · 여러 행사)이 같이 쓰는 것 — 상태 이름, 다시 묻는 간격, 목록 받기와 목록 그리기. */
 
@@ -123,7 +124,8 @@ export function ExportList<E extends ExportItem>({
   detail,
 }: {
   exports: E[] | null;
-  busy: boolean;
+  /** 지금 하는 일. 받고 있는 묶음이면 그 exportId. */
+  busy: string | null;
   onDownload: (item: E) => void;
   summaryClassName?: string;
   detail?: (item: E) => ReactNode;
@@ -144,11 +146,11 @@ export function ExportList<E extends ExportItem>({
           {item.status === "DONE" ? (
             <button
               type="button"
-              disabled={busy}
+              disabled={busy !== null}
               onClick={() => onDownload(item)}
               className="hc-button-primary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
             >
-              받기
+              {busy === item.exportId ? <Busy>준비 중</Busy> : "받기"}
             </button>
           ) : null}
         </li>

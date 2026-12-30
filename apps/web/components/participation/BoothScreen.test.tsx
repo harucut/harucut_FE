@@ -336,7 +336,7 @@ describe("연결 화면의 개인 계정 로그아웃", () => {
   function serve(logoutStatus: number) {
     const fetchMock = jest.fn(async (url: string) => {
       const status = url === "/api/auth/status" ? 200 : logoutStatus;
-      return { ok: status >= 200 && status < 300, status };
+      return { ok: status >= 200 && status < 300, status, headers: new Headers(), text: async () => "" };
     });
     global.fetch = fetchMock as unknown as typeof fetch;
     return fetchMock;

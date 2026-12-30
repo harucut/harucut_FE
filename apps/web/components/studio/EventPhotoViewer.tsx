@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { getEventPhotoDownload, type Photo } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 원본 주소(5분)를 이만큼만 다시 쓴다. 넘으면 새로 받는다. */
 const FULL_URL_TTL_MS = 4 * 60_000;
@@ -23,6 +24,7 @@ export function EventPhotoViewer({
   canDelete,
   busy,
   notice,
+  covered,
   label,
   onIndexChange,
   onClose,
@@ -39,6 +41,8 @@ export function EventPhotoViewer({
   busy: boolean;
   notice: string | null;
   label: (photo: Photo) => string;
+  /** 지우기 확인·끊는 이유 창이 위에 떠 있다. 그동안 화살표 키로 사진을 넘기지 않는다(입력칸의 커서 이동이다). */
+  covered: boolean;
   onIndexChange: (index: number) => void;
   onClose: () => void;
   onDownload: (photo: Photo) => void;
@@ -74,13 +78,14 @@ export function EventPhotoViewer({
   }, [canDownload, eventId, photoId]);
 
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowLeft" && hasPrev) onIndexChange(index - 1);
       if (event.key === "ArrowRight" && hasNext) onIndexChange(index + 1);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [hasNext, hasPrev, index, onIndexChange]);
+  }, [covered, hasNext, hasPrev, index, onIndexChange]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     swipeRef.current = { pointerId: event.pointerId, startX: event.clientX };
@@ -168,7 +173,7 @@ export function EventPhotoViewer({
                   onClick={() => onDownload(photo)}
                   className="h-11 flex-1 rounded-full bg-white text-[14px] font-semibold text-black transition disabled:opacity-50"
                 >
-                  저장
+                  {busy && !covered ? <Busy>저장 중</Busy> : "저장"}
                 </button>
               ) : null}
               {canDelete ? (

@@ -107,12 +107,21 @@ const guestBlockedRoutes = ["/history", "/theme"];
 for (const route of guestBlockedRoutes) {
   test(`redirects guests away from ${route}`, async ({ page }) => {
     await enableGuestContext(page);
-    await page.goto(route);
+    const response = await page.goto(route);
 
+    /*
+      프록시가 보낸 곳은 마지막 응답의 주소로 본다. `guestNotice` 는 화면이 뜨면 GuestTrialBridge 가 읽고
+      주소에서 걷어내므로, `page.url()` 을 기다리며 보면 이미 지워진 뒤일 수 있다(경로를 먼저 기다리는 사이에
+      지워져 6번에 1번꼴로 실패했다). 응답의 주소는 바뀌지 않는다.
+    */
+    const redirected = new URL(response!.url());
+    expect(redirected.pathname).toBe("/create");
+    expect(redirected.searchParams.get("guestNotice")).toBe("restricted");
+
+    // 쿼리가 실제로 읽혔다 — 안내가 뜨고, 주소는 /create 에 남고, 쓰고 난 쿼리는 걷힌다.
+    await expect(page.getByText("지금은 체험 기능만 이용할 수 있어요")).toBeVisible();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/create");
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get("guestNotice"))
-      .toBe("restricted");
+    await expect.poll(() => new URL(page.url()).searchParams.get("guestNotice")).toBeNull();
   });
 }
 
@@ -174,6 +183,13 @@ test.describe("정지 계정", () => {
   async function signIn(page: Page, status: string) {
     await stubAuthenticatedApi(page);
     await page.context().addCookies([{ name: "accessToken", value: accessToken(status), url: baseURL() }]);
+    if (status !== "BLOCKED") return;
+    // 내 정보도 정지로 답한다. 정상으로 답하면 마이페이지가 「그새 풀렸다」로 보고 주소의 표시를 지워, 확인과 경주한다.
+    await page.route("**/api/client/user-info", (route) =>
+      route.fulfill({
+        json: { code: "GEN-000", status: 200, data: { id: "UsE2E", email: "blocked@example.com", username: "정지 계정", profileUrl: null, userStatus: "BLOCKED" } },
+      }),
+    );
   }
 
   for (const route of ["/home", "/create", "/history", "/theme", "/studio", "/admin"]) {
@@ -186,11 +202,6 @@ test.describe("정지 계정", () => {
 
   test("마이페이지는 제한 안내와 로그아웃·탈퇴만 보여 준다", async ({ page }) => {
     await signIn(page, "BLOCKED");
-    await page.route("**/api/client/user-info", (route) =>
-      route.fulfill({
-        json: { code: "GEN-000", status: 200, data: { id: "UsE2E", email: "blocked@example.com", username: "정지 계정", profileUrl: null, userStatus: "BLOCKED" } },
-      }),
-    );
     await page.goto("/mypage");
     await expect(page.getByRole("heading", { name: "이용이 제한된 계정이에요" })).toBeVisible();
     await expect(page.getByRole("button", { name: "로그아웃", exact: true })).toBeVisible();

@@ -1,0 +1,39 @@
+name: retry-unassigned-runner
+
+# GitHub 의 맥 서버가 모자라면 작업이 시작도 못 하고 15분 뒤 실패로 끝난다("not acquired by Runner", 2026-12-30 #671).
+# 코드와 상관없는 실패라 자동으로 다시 돌린다. 한 번이라도 시작한 뒤의 실패(진짜 실패)는 건드리지 않는다.
+# workflow_run 은 기본 브랜치(main)에 있는 파일로만 돈다 — 운영에 나간 뒤부터 작동한다.
+on:
+  workflow_run:
+    workflows: [ios-qa, mobile-qa]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.run_attempt < 4 &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          unassigned=false
+          for job in $(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" -q '.jobs[] | select((.steps | length) == 0 and (.conclusion == "cancelled" or .conclusion == "failure")) | .id'); do
+            if gh api "repos/$REPO/check-runs/$job/annotations" -q '.[].message' | grep -q 'not acquired by Runner'; then
+              unassigned=true
+            fi
+          done
+          if [ "$unassigned" = "true" ]; then
+            sleep 300
+            gh run rerun "$RUN_ID" --repo "$REPO" --failed
+          else
+            echo "서버를 못 받은 실패가 아니다. 다시 돌리지 않는다."
+          fi

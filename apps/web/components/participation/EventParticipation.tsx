@@ -8,6 +8,7 @@ import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { frameIdFromFrameType } from "@/lib/frameApi";
 import { uploadCaptureInput } from "@/lib/event/captureUpload";
+import { toConsentDecisions } from "@/lib/event/consentDecisions";
 import {
   forgetParticipant,
   readParticipant,
@@ -60,6 +61,7 @@ import { safeAssetUrl } from "@/lib/event/pageTheme";
 import { FreeTextComposer, type FreeTextValue } from "@/components/participation/FreeTextComposer";
 import { FrameWithPhotos, frameFitStyle, rotatedPhotos } from "@/components/participation/FrameWithPhotos";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 개인 휴대폰 참가 `/e/{slug}`(기획 R5 4절, ADR-0007 §5).
@@ -112,6 +114,14 @@ export function sortedFrames(event: PublicEvent): EventFrameRef[] {
 function defaultFrameOf(event: PublicEvent) {
   const list = sortedFrames(event);
   return list.find((f) => f.isDefault) ?? list[0] ?? null;
+}
+
+/**
+ * 이 행사에서 더 찍을 수 없는 이유인가. 행사 마감(EVENT-001), 공간 정지(EVENT-006), 촬영 한도 소진·이용권 끝(ENT-002),
+ * 기능 권한 회수(ENT-004).
+ */
+function isCaptureClosed(code: string | undefined) {
+  return code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004";
 }
 
 /** 홈의 「만드는 중」 사진을 다시 묻는 간격과 횟수(5초 × 24 = 2분). */
@@ -321,15 +331,7 @@ export function EventParticipation({ slug, initialEvent = null }: { slug: string
     setError(null);
     setBusy(true);
     try {
-      const { status } = await submitConsents(
-        session.token,
-        event.eventId,
-        event.consentItems.map((item) => ({
-          code: item.code,
-          version: item.version,
-          decision: decisions[item.code] ? "AGREED" : "DECLINED",
-        })),
-      );
+      const { status } = await submitConsents(session.token, event.eventId, toConsentDecisions(event.consentItems, decisions));
       if (status !== "ACTIVE") {
         setError("필수 안내에 동의하면 촬영할 수 있어요.");
         return;
@@ -421,22 +423,24 @@ export function EventParticipation({ slug, initialEvent = null }: { slug: string
         {step.kind === "loading" ? (
           <>
             <h1 className="sr-only">{eventName}</h1>
-            <p role="status" className="text-[15px] text-(--ev-muted)">행사 정보를 불러오고 있어요…</p>
+            <p role="status" className="ev-scrim text-[15px] text-(--ev-muted)">행사 정보를 불러오고 있어요…</p>
           </>
         ) : null}
 
         {step.kind === "unavailable" ? (
           <div className="flex flex-1 flex-col justify-center gap-3 pb-[40svh]">
-            <EventTitle>{eventName}</EventTitle>
-            <p role="alert" className="text-[16px] leading-relaxed text-(--ev-muted)"><Sentences text={step.message} /></p>
+            <div className="ev-readable flex flex-col gap-3">
+              <EventTitle>{eventName}</EventTitle>
+              <p role="alert" className="text-[16px] leading-relaxed text-(--ev-muted)"><Sentences text={step.message} /></p>
+            </div>
           </div>
         ) : null}
 
         {error ? (
-          <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)"><Sentences text={error} /></p>
+          <p role="alert" className="ev-scrim text-[14px] font-semibold text-(--ev-danger)"><Sentences text={error} /></p>
         ) : null}
         {notice ? (
-          <p role="status" className="text-[14px] font-semibold"><Sentences text={notice} /></p>
+          <p role="status" className="ev-scrim text-[14px] font-semibold"><Sentences text={notice} /></p>
         ) : null}
 
         {step.kind === "intro" && event ? (
@@ -596,7 +600,7 @@ export function IntroStep({ event, frames, busy, onJoin }: { event: PublicEvent;
       <EventActionBar>
         {event.captureOpen ? (
           <EventButton onClick={onJoin} disabled={busy} aria-busy={busy}>
-            {busy ? "잠시만요…" : "참여하기"}
+            {busy ? <Busy>잠시만요</Busy> : "참여하기"}
           </EventButton>
         ) : null}
         {event.captureOpen ? (
@@ -659,7 +663,7 @@ export function ConsentStep({
       </ul>
       <EventActionBar>
         <EventButton size={booth ? "booth" : "lg"} disabled={missingRequired || busy} aria-busy={busy} onClick={() => onSubmit(checked)}>
-          {busy ? "잠시만요…" : "동의하고 계속"}
+          {busy ? <Busy>잠시만요</Busy> : "동의하고 계속"}
         </EventButton>
       </EventActionBar>
     </section>
@@ -712,7 +716,7 @@ export function HomeStep({
       </div>
       {hasResults ? (
         <div className="flex flex-col gap-2.5">
-          <h2 className="text-[16px] font-bold">이 행사에서 만든 사진</h2>
+          <h2 className="ev-scrim self-start text-[16px] font-bold">이 행사에서 만든 사진</h2>
           <ul className="flex flex-col gap-2.5">
             {results.map((job, index) => {
               // 기한이 지난 사진은 받을 수 없다. 누르면 실패할 버튼을 두지 않고 지났다고 말한다.
@@ -723,8 +727,11 @@ export function HomeStep({
                 {job.thumbnailUrl ? (
                   // 짧은 서명 URL 이라 next/image 로 보내지 않는다. Referer 도 보내지 않는다.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={job.thumbnailUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-14 shrink-0 rounded-lg object-cover" />
-                ) : null}
+                  <img src={job.thumbnailUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-14 shrink-0 rounded-lg bg-(--ev-bg) object-cover" />
+                ) : (
+                  // 아직 사진이 없어도 자리는 잡아 둔다. 완성되면 글이 옆으로 밀리지 않는다.
+                  <span aria-hidden className="size-14 shrink-0 rounded-lg bg-(--ev-bg)" />
+                )}
                 <span className="min-w-0 flex-1 text-[14px] font-semibold">
                   {index + 1}번째 사진 · {expired ? "받을 수 있는 기간이 지났어요" : job.status === "DONE" ? "완성" : job.status === "PENDING" ? "만드는 중" : "실패"}
                   {/* 실패 코드가 있으면 무엇을 하면 되는지 말해 준다(원본 없음 → 다시 찍기 등). */}
@@ -771,7 +778,7 @@ export function HomeStep({
         </div>
       ) : null}
       {optionalItems.length > 0 ? (
-        <details className="text-[13px] text-(--ev-muted)">
+        <details className="ev-scrim text-[13px] text-(--ev-muted)">
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">선택 동의 철회</summary>
           <ul className="flex flex-col gap-2 pb-2">
             {optionalItems.map((item) => (
@@ -935,7 +942,7 @@ export function CameraProblem({
           {copied ? "링크를 복사했어요. Safari나 Chrome에 붙여 넣어 주세요" : "링크 복사"}
         </EventButton>
       )}
-      {copied === false ? <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)"><Sentences text="복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요." /></p> : null}
+      {copied === false ? <p role="alert" className="ev-scrim text-[14px] font-semibold text-(--ev-danger)"><Sentences text="복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요." /></p> : null}
       {onLeave ? (
         <EventButton tone="quiet" size="md" onClick={onLeave}>
           {leaveLabel ?? "뒤로"}
@@ -1037,10 +1044,12 @@ export function CaptureAndSend({
   const runRef = useRef<CaptureRun | null>(null);
   // 올린 사진: 「칸:사진 번호」 → 서버 에셋. 같은 칸에 같은 사진이면 다시 올리지 않는다.
   const uploadedRef = useRef(new Map<string, string>());
-  const idempotencyKeyRef = useRef<string | null>(null);
-  // 같은 멱등키로 입력이나 문구가 다르면 서버가 409 MEDIA-001 이다. 보낸 사진이나 자유 문구(D06)가 바뀌면 키를 새로 잡는다.
+  /*
+    이 회차에서 보낸 접수들. 같은 내용이면 같은 멱등키로 보낸다 — 같은 키로 사진이나 자유 문구(D06)가 다르면 서버가 409
+    MEDIA-001 이다. 답을 못 받은 접수를 다시 물을 때도 여기서 찾는다(PART-009).
+  */
+  const submissionsRef = useRef<{ sentKey: string; input: Parameters<typeof submitEventCompose>[2]; files: File[] }[]>([]);
   const [freeText, setFreeText] = useState<FreeTextValue>(() => ({ text: "", styleId: event.freeText?.styles[0]?.id ?? "" }));
-  const sentInputRef = useRef<string | null>(null);
   // 문구 미리보기는 회차에 고정된 행사 설정으로 그린다 — 회차가 바뀌면(PART-003 뒤 새 회차) 다시 그린다.
   const [captureRunId, setCaptureRunId] = useState<string | null>(null);
 
@@ -1061,8 +1070,7 @@ export function CaptureAndSend({
       runRef.current = run;
       setCaptureRunId(run.captureRunId);
       uploadedRef.current = new Map();
-      idempotencyKeyRef.current = crypto.randomUUID();
-      sentInputRef.current = null;
+      submissionsRef.current = [];
       // 요청한 손님의 자격도 함께 넘긴다 — 늦게 끝난 앞 손님의 회차가 다음 손님에게 붙지 않게(부스).
       onRunOpenedRef.current?.(run, token);
     })().finally(() => {
@@ -1084,12 +1092,15 @@ export function CaptureAndSend({
   }, [onSessionEnded, onUnavailable, onConsentRequired, openRun, notify]);
 
   useEffect(() => {
+    // 화면을 떠난 뒤에 온 실패로 다음 화면(부스는 다음 손님)을 움직이지 않는다.
+    let left = false;
     void handlersRef.current.openRun().catch((cause) => {
+      if (left) return;
       const { status, code } = getApiErrorDetails(cause);
       if (status === 401) handlersRef.current.onSessionEnded();
       else if (code === "PART-002" && handlersRef.current.onConsentRequired) handlersRef.current.onConsentRequired();
-      // ENT-002: 이 행사의 촬영 한도를 다 썼거나 이용권이 끝났다. ENT-004: 기능 권한이 회수됐다. 찍기 전에 막는다(접수에서도 다시 본다).
-      else if (code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004") handlersRef.current.onUnavailable(cause);
+      // 찍기 전에 막는다(접수에서도 다시 본다).
+      else if (isCaptureClosed(code)) handlersRef.current.onUnavailable(cause);
       // 촬영 화면은 행사 화면을 덮는다. 오류는 개인 촬영과 같은 안내 창으로 알리고, 보낼 때 회차를 다시 연다.
       else
         handlersRef.current.notify({
@@ -1098,6 +1109,9 @@ export function CaptureAndSend({
           title: "촬영을 시작하지 못했어요",
         });
     });
+    return () => {
+      left = true;
+    };
   }, []);
 
   const hasShots = photos.length > 0;
@@ -1131,65 +1145,123 @@ export function CaptureAndSend({
     };
   }, []);
 
-  const send = async (retriedForNewRun = false) => {
+  // 진행 표시(sending)는 다음 렌더에야 버튼을 잠근다. 빨리 두 번 누르면 같은 사진이 두 번 올라가 두 장이 만들어졌다.
+  const sendingRef = useRef(false);
+  const send = async () => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    try {
+      await sendOnce();
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  /**
+   * 접수한다. 회차 하나에 결과는 하나라, 먼저 보낸 접수가 답만 못 온 채 서버에 닿아 있으면 새로 고른 사진은 거절된다
+   * (PART-009). 그때는 먼저 보낸 접수를 같은 키로 다시 물어 그 결과로 간다 — 부스 손님은 이 길이 아니면 QR 을 못 받는다.
+   */
+  const submitOrResume = async (submission: (typeof submissionsRef.current)[number]) => {
+    try {
+      const { resultToken } = await submitEventCompose(token, event.eventId, submission.input);
+      return { resultToken, files: submission.files };
+    } catch (cause) {
+      if (getApiErrorDetails(cause).code !== "PART-009") throw cause;
+      for (const earlier of submissionsRef.current) {
+        if (earlier === submission) continue;
+        try {
+          const { resultToken } = await submitEventCompose(token, event.eventId, earlier.input);
+          return { resultToken, files: earlier.files };
+        } catch (earlierCause) {
+          // 서버가 거절한 것은 받아들여진 접수가 아니다. 다음 것을 묻는다. 다만 자격이 끝났거나(401) 지금 답할 수 없다는
+          // 것(429·5xx·무응답)은 거절이 아니라서 그대로 알린다.
+          const { status } = getApiErrorDetails(earlierCause);
+          if (!status || status === 401 || status === 429 || status >= 500) throw earlierCause;
+        }
+      }
+      throw cause;
+    }
+  };
+
+  const sendOnce = async (retriedForNewRun = false): Promise<void> => {
     setError(null);
     const chosen = selected.map((index) => (index == null ? null : (photos[index] ?? null)));
     if (chosen.some((photo) => photo === null)) return;
     const files = (chosen as string[]).map((photo, slot) => dataUrlToFile(photo, `shot-${slot + 1}.jpg`));
     try {
+      onProgress(`사진 올리는 중 (1/${SHOT_COUNT})`);
       if (!runRef.current) await openRun();
       const run = runRef.current!;
-      const sources: string[] = [];
-      for (let slot = 0; slot < SHOT_COUNT; slot += 1) {
-        if (!aliveRef.current) return;
-        const key = `${slot}:${selected[slot]}`;
-        let assetId = uploadedRef.current.get(key);
-        if (!assetId) {
-          onProgress(`사진 올리는 중 (${slot + 1}/${SHOT_COUNT})`);
-          assetId = await uploadCaptureInput({
-            token,
-            eventId: event.eventId,
-            captureRunId: run.captureRunId,
-            slotIndex: slot,
-            photo: files[slot],
-          });
-          uploadedRef.current.set(key, assetId);
+      // 이 회차의 기록이다. 새 회차가 열리면 ref 의 것이 바뀌므로 여기서 잡아 둔다.
+      const uploaded = uploadedRef.current;
+      const keyOf = (slot: number) => `${slot}:${selected[slot]}`;
+      const waiting = files.map((_, slot) => slot).filter((slot) => !uploaded.has(keyOf(slot)));
+      let done = SHOT_COUNT - waiting.length;
+      let failed = false;
+      const uploadNext = async () => {
+        while (waiting.length > 0 && !failed && aliveRef.current) {
+          const slot = waiting.shift()!;
+          try {
+            const assetId = await uploadCaptureInput({
+              token,
+              eventId: event.eventId,
+              captureRunId: run.captureRunId,
+              slotIndex: slot,
+              photo: files[slot],
+            });
+            uploaded.set(keyOf(slot), assetId);
+          } catch (cause) {
+            failed = true;
+            throw cause;
+          }
+          done += 1;
+          if (aliveRef.current && !failed && done < SHOT_COUNT) onProgress(`사진 올리는 중 (${done + 1}/${SHOT_COUNT})`);
         }
-        sources.push(assetId);
-      }
+      };
+      // 두 장씩 올린다. 서버의 사진 검증이 한꺼번에 둘까지라 넷을 같이 보내면 검증 대기로 되돌아온다.
+      // 하나가 실패해도 올리던 다른 장은 끝까지 기다린다 — 다시 보낼 때 그 장은 건너뛴다.
+      const results = await Promise.allSettled([uploadNext(), uploadNext()]);
       if (!aliveRef.current) return;
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+      const sources = files.map((_, slot) => uploaded.get(keyOf(slot))!);
       onProgress("사진을 만드는 중");
       // 비워 두면 싣지 않는다 — 서버는 프레임 그대로 만든다(공백만 보내면 PART-008 EMPTY). 서버와 같은 규칙으로 정리해 보낸다.
       const freeTextToSend = normalizeFreeText(freeText.text);
       const sentFreeText =
         event.freeText && freeTextToSend !== "" ? { text: freeTextToSend, styleId: freeText.styleId } : undefined;
       const sentKey = JSON.stringify({ sources, freeText: sentFreeText ?? null });
-      if (sentInputRef.current !== null && sentInputRef.current !== sentKey) {
-        idempotencyKeyRef.current = crypto.randomUUID();
+      let submission = submissionsRef.current.find((sent) => sent.sentKey === sentKey);
+      if (!submission) {
+        submission = {
+          sentKey,
+          files,
+          input: {
+            captureRunId: run.captureRunId,
+            frameVersionId: frame.frameVersionId,
+            sourceAssetIds: sources,
+            idempotencyKey: crypto.randomUUID(),
+            ...(sentFreeText ? { freeText: sentFreeText } : {}),
+          },
+        };
+        submissionsRef.current.push(submission);
       }
-      sentInputRef.current = sentKey;
-      const accepted = await submitEventCompose(token, event.eventId, {
-        captureRunId: run.captureRunId,
-        frameVersionId: frame.frameVersionId,
-        sourceAssetIds: sources,
-        idempotencyKey: idempotencyKeyRef.current!,
-        ...(sentFreeText ? { freeText: sentFreeText } : {}),
-      });
+      const accepted = await submitOrResume(submission);
       if (!aliveRef.current) return;
-      onDone(accepted.resultToken, run, files);
+      onDone(accepted.resultToken, run, accepted.files);
     } catch (cause) {
       if (!aliveRef.current) return;
-      onProgress(null);
       const { status, code } = getApiErrorDetails(cause);
-      if (status === 401) return onSessionEnded();
-      if (code === "PART-002" && onConsentRequired) return onConsentRequired();
-      if (code === "PART-004" && onFrameRejected) return onFrameRejected();
-      if (code === "EVENT-001" || code === "EVENT-006" || code === "ENT-002" || code === "ENT-004") return onUnavailable(cause);
       if (code === "PART-003" && !retriedForNewRun) {
         // 회차가 끝났다(유효시간 초과 등). 새 회차를 열고 같은 사진을 처음부터 올린다.
         runRef.current = null;
-        return send(true);
+        return sendOnce(true);
       }
+      onProgress(null);
+      if (status === 401) return onSessionEnded();
+      if (code === "PART-002" && onConsentRequired) return onConsentRequired();
+      if (code === "PART-004" && onFrameRejected) return onFrameRejected();
+      if (isCaptureClosed(code)) return onUnavailable(cause);
       setError(freeTextErrorMessage(cause) ?? participantErrorMessage(cause, "사진을 보내지 못했어요. 다시 시도해 주세요."));
     }
   };
@@ -1248,7 +1320,7 @@ export function CaptureAndSend({
 
   return (
     <section className="ev-step flex flex-1 flex-col gap-4">
-      <div className="flex min-h-11 items-center gap-2">
+      <div className="ev-scrim flex min-h-11 items-center gap-2">
         <button
           type="button"
           onClick={retakeAll}
@@ -1261,12 +1333,13 @@ export function CaptureAndSend({
         <h2 className={`font-extrabold tracking-[-0.01em] ${booth ? "text-[clamp(1.5rem,4vmin,2.5rem)]" : "text-[18px]"}`}>사진 선택</h2>
       </div>
       {error ? (
-        <p role="alert" className="text-[14px] font-semibold text-(--ev-danger)">
+        <p role="alert" className="ev-scrim text-[14px] font-semibold text-(--ev-danger)">
           <Sentences text={error} />
         </p>
       ) : null}
       {sending ? (
-        <p role="status" className="text-center text-[15px] font-semibold text-(--ev-muted)">
+        // 화면에서는 아래 단추가 같은 말을 한다. 위에 줄을 끼우면 사진이 밀린다.
+        <p role="status" className="sr-only">
           <Sentences text={sending} />
         </p>
       ) : null}
@@ -1281,7 +1354,7 @@ export function CaptureAndSend({
           stacked={!booth}
           emptyStateText="찍은 사진이 없어요. 다시 찍어 주세요."
           incompleteButtonLabel="4장을 골라 주세요"
-          nextButtonLabel="이 사진으로 만들기"
+          nextButtonLabel={sending ? <Busy>{sending}</Busy> : "이 사진으로 만들기"}
           nextDisabled={Boolean(sending) || freeTextBlocked}
           onToggleSelect={(index) => setSelected((prev) => toggleIndexInSlots(prev, index))}
           onNext={() => void send()}
@@ -1310,7 +1383,7 @@ export function CaptureAndSend({
       </div>
       {/* 회선이 멈춰도 나갈 길이 있다. 찍은 사진을 잃으니 한 번 더 눌러야 나간다. */}
       {onLeave ? (
-        <button type="button" onClick={leave} className="mx-auto flex min-h-11 items-center px-3 text-[14px] font-semibold text-(--ev-muted)">
+        <button type="button" onClick={leave} className="ev-scrim mx-auto flex min-h-11 items-center px-3 text-[14px] font-semibold text-(--ev-muted)">
           {leaveText}
         </button>
       ) : null}

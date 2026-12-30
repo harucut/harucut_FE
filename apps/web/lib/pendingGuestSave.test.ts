@@ -1087,3 +1087,135 @@ describe("pendingGuestSave", () => {
     expect(await getPendingGuestSave(NOW)).toBeNull();
   });
 });
+
+/*
+  3차 정리(2026-12-25) — 한 번도 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+*/
+describe("원본을 Blob 으로 바꾸는 자리", () => {
+  const stored = async () => {
+    const blobs = storedRecord()!.sources;
+    return Promise.all(
+      blobs.map(async (blob) => ({ type: blob.type, body: String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())) })),
+    );
+  };
+
+  it("base64 가 아닌 data URL 은 퍼센트 인코딩을 풀어 담는다", async () => {
+    const sources = [...SOURCES.slice(0, 3), "data:text/plain,hello%20world"];
+    expect(await setPendingGuestSave({ ...ENTRY, sources }, NOW)).toBe(true);
+    expect((await stored())[3]).toEqual({ type: "text/plain", body: "hello world" });
+  });
+
+  it("MIME 이 빈 data URL 은 application/octet-stream 으로 담는다", async () => {
+    const sources = [...SOURCES.slice(0, 3), "data:;base64,QUJD"];
+    expect(await setPendingGuestSave({ ...ENTRY, sources }, NOW)).toBe(true);
+    expect((await stored())[3]).toEqual({ type: "application/octet-stream", body: "ABC" });
+  });
+
+  it("data URL 이 아닌 원본(blob: 등)은 브라우저로 받아 온 것을 담는다", async () => {
+    const fetched = new Blob(["PHOTO"], { type: "image/jpeg" });
+    const fetchMock = jest.fn(async () => ({ blob: async () => fetched }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const sources = [...SOURCES.slice(0, 3), "blob:http://localhost/abc"];
+
+    expect(await setPendingGuestSave({ ...ENTRY, sources }, NOW)).toBe(true);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("blob:http://localhost/abc");
+    expect(storedRecord()!.sources[3]).toBe(fetched);
+  });
+
+  it("원본을 받아 오지 못하면 던지지 않고 실패로 답하며 저장소도 열지 않는다", async () => {
+    global.fetch = jest.fn(async () => { throw new Error("revoked"); }) as unknown as typeof fetch;
+    const sources = [...SOURCES.slice(0, 3), "blob:http://localhost/gone"];
+
+    expect(await setPendingGuestSave({ ...ENTRY, sources }, NOW)).toBe(false);
+    expect(store.openCount).toBe(0);
+    expect(storedRecord()).toBeNull();
+  });
+
+  it("깨진 base64 도 던지지 않고 실패로 답한다", async () => {
+    const sources = [...SOURCES.slice(0, 3), "data:image/jpeg;base64,***"];
+    expect(await setPendingGuestSave({ ...ENTRY, sources }, NOW)).toBe(false);
+    expect(storedRecord()).toBeNull();
+  });
+});
+
+describe("식별자 없는 한 벌(예전 판이 남긴 것)", () => {
+  it.each([["없음", undefined], ["빈 글자", ""], ["숫자", 7]])("recordId 가 %s 이면 「없다」로 답하고 지운다", async (_label, recordId) => {
+    await setPendingGuestSave(ENTRY, NOW);
+    const record = storedRecord() as Record<string, unknown> | null;
+    if (record) record.recordId = recordId;
+
+    expect(await readPendingGuestSave(NOW)).toEqual({ status: "empty" });
+    expect(storedRecord()).toBeNull();
+  });
+
+  it("그런 한 벌에는 멱등키도 붙이지 않는다", async () => {
+    await setPendingGuestSave(ENTRY, NOW);
+    const record = storedRecord() as Record<string, unknown> | null;
+    if (record) delete record.recordId;
+
+    expect(await ensurePendingGuestSaveComposeKey(NOW)).toBeNull();
+  });
+});
+
+describe("키를 붙이러 간 사이 한 벌이 사라졌을 때", () => {
+  it("다른 탭이 지웠으면 키는 주되 못 남겼다고 답하고, 읽어 둔 원본을 싣는다", async () => {
+    await setPendingGuestSave(ENTRY, NOW);
+    store.afterRead = () => {
+      store.afterRead = null;
+      store.data.delete(RECORD_KEY);
+    };
+
+    const result = await ensureReadableComposeKey(NOW);
+
+    expect(typeof result?.key).toBe("string");
+    expect(result?.persisted).toBe(false);
+    expect(result?.entry.composeIdempotencyKey).toBe(result?.key);
+    expect(result?.entry.sources).toEqual(SOURCES);
+    expect(storedRecord()).toBeNull();
+  });
+
+  it("못 쓰는 한 벌로 바뀌어 있으면 거기에는 키를 붙이지 않는다", async () => {
+    await setPendingGuestSave(ENTRY, NOW);
+    const old = storedRecord();
+    store.afterRead = () => {
+      store.afterRead = null;
+      store.data.set(RECORD_KEY, { ...(old as object), frameId: "not-a-frame" });
+    };
+
+    const result = await ensureReadableComposeKey(NOW);
+
+    expect(result?.persisted).toBe(false);
+    expect(storedRecord()?.composeIdempotencyKey).toBeUndefined();
+    expect(storedRecord()?.frameId).toBe("not-a-frame");
+  });
+});
+
+describe("dropPendingGuestSaveComposeKey 가 손을 떼는 자리", () => {
+  it("저장소를 못 열면 false 이고 키는 그대로 남는다", async () => {
+    await setPendingGuestSave(ENTRY, NOW);
+    const key = (await ensureReadableComposeKey(NOW))!.key;
+    store.openFails = true;
+
+    expect(await dropPendingGuestSaveComposeKey(key)).toBe(false);
+
+    store.openFails = false;
+    expect(storedRecord()?.composeIdempotencyKey).toBe(key);
+  });
+
+  it("보관물이 없으면 false", async () => {
+    expect(await dropPendingGuestSaveComposeKey("아무-키")).toBe(false);
+    expect(storedRecord()).toBeNull();
+  });
+
+  it("쓰기가 중단되면 던지지 않고 false, 연 저장소는 닫는다", async () => {
+    await setPendingGuestSave(ENTRY, NOW);
+    const key = (await ensureReadableComposeKey(NOW))!.key;
+    const closedBefore = store.closeCount;
+    store.rejectWrites = true;
+
+    expect(await dropPendingGuestSaveComposeKey(key)).toBe(false);
+    expect(store.closeCount).toBe(closedBefore + 1);
+  });
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
@@ -27,7 +27,7 @@ export const COMPONENT_TYPE_LABEL: Record<EditorComponent["type"], string> = {
   PHOTO: "사진",
 };
 
-export function LayersPanel() {
+export const LayersPanel = memo(function LayersPanel() {
   const {
     components,
     activeId,
@@ -67,6 +67,7 @@ export function LayersPanel() {
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">레이어</p>
         {/* 지운 걸 되돌릴 길이 없으면 편집을 조심스러워한다. 이동·크기·삭제·추가 모두 여러 단계로 오간다. */}
+        {/* size-9 가 아니라 h-9 w-9 로 적는다 — 터치 화면에서 44px 로 넓히는 전역 규칙(globals.css)이 그 두 클래스를 본다. */}
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -74,7 +75,7 @@ export function LayersPanel() {
             disabled={!canUndo}
             aria-label="되돌리기"
             title="되돌리기 (Ctrl/⌘+Z)"
-            className="flex size-9 items-center justify-center rounded-full border border-(--hc-border-strong) text-(--hc-text) disabled:opacity-35"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-(--hc-border-strong) text-(--hc-text) disabled:opacity-35"
           >
             <Undo2 className="size-4" aria-hidden />
           </button>
@@ -84,7 +85,7 @@ export function LayersPanel() {
             disabled={!canRedo}
             aria-label="다시 하기"
             title="다시 하기 (Ctrl/⌘+Shift+Z)"
-            className="flex size-9 items-center justify-center rounded-full border border-(--hc-border-strong) text-(--hc-text) disabled:opacity-35"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-(--hc-border-strong) text-(--hc-text) disabled:opacity-35"
           >
             <Redo2 className="size-4" aria-hidden />
           </button>
@@ -96,7 +97,7 @@ export function LayersPanel() {
           아직 추가한 요소가 없어요.
         </div>
       ) : (
-        <div className="flex flex-col gap-2 max-h-50 overflow-y-auto custom-scroll">
+        <div className="flex flex-col gap-2 custom-scroll lg:max-h-50 lg:overflow-y-auto">
           {list.map((c, idx) => (
             <LayerRow
               key={c.id}
@@ -117,7 +118,7 @@ export function LayersPanel() {
       )}
     </section>
   );
-}
+});
 
 function LayerRow({
   c,
@@ -201,10 +202,11 @@ function LayerRow({
     },
   ];
 
+  // 터치 화면은 단추 여섯이 44px 씩이라 이름과 한 줄에 들어가지 않는다. 이름 아래 줄로 내린다.
   return (
     <div
       className={[
-        "rounded-xl border p-2 flex items-center gap-2",
+        "rounded-xl border p-2 flex flex-wrap items-center gap-2",
         active
           ? "border-(--hc-primary-line) bg-(--hc-accent-soft-bg) shadow-[0_14px_32px_var(--hc-shadow)]"
           : "border-(--hc-border) bg-(--hc-surface-strong)",
@@ -214,7 +216,7 @@ function LayerRow({
       <button
         type="button"
         onClick={onSelect}
-        className="flex items-center gap-2 flex-1 min-w-0"
+        className="flex min-w-0 flex-1 items-center gap-2 pointer-coarse:basis-full"
       >
         {c.type !== "TEXT" ? (
           <div className="h-8 w-8 overflow-hidden rounded-lg border border-zinc-800 bg-(--hc-surface-muted)">
@@ -239,7 +241,7 @@ function LayerRow({
         </div>
       </button>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 pointer-coarse:w-full pointer-coarse:flex-wrap pointer-coarse:justify-between pointer-coarse:gap-0">
         {actions.map(({ key, ...action }) => (
           <MiniIconBtn key={key} {...action} />
         ))}
@@ -271,7 +273,7 @@ function MiniIconBtn({
       aria-label={title}
       disabled={disabled}
       className={[
-        "rounded-lg border p-2 inline-flex items-center justify-center",
+        "h-8 w-8 rounded-lg border inline-flex items-center justify-center",
         danger
           ? "border-(--hc-danger-border) bg-(--hc-danger-soft-bg) text-(--hc-danger) hover:brightness-110"
           : active

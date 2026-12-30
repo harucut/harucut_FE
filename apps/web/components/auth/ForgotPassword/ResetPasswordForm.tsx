@@ -1,8 +1,10 @@
 "use client";
 
+import { validatePassword } from "@/lib/authValidation";
 import { AuthField } from "@/components/auth/AuthField";
 import type { Errors } from "@/app/forgot-password/_hooks/useForgotPasswordFlow";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 type Props = {
   newPassword: string;
@@ -52,6 +54,7 @@ export function ResetPasswordForm({
         value={newPassword}
         onChange={(e) => setNewPassword(e.target.value)}
         error={errors.newPassword}
+        check={validatePassword}
       />
 
       <AuthField
@@ -65,6 +68,7 @@ export function ResetPasswordForm({
         value={confirmPassword}
         onChange={(e) => setConfirmPassword(e.target.value)}
         error={errors.confirmPassword}
+        check={(value) => (newPassword && value !== newPassword ? "비밀번호가 서로 일치하지 않아요." : null)}
       />
 
       {errors.common ? (
@@ -77,7 +81,7 @@ export function ResetPasswordForm({
         disabled={isSubmitting}
         className="hc-button-primary mt-1 inline-flex h-12 items-center justify-center rounded-full text-[15px] font-extrabold disabled:opacity-50"
       >
-        {isSubmitting ? "변경 중…" : "비밀번호 변경하기"}
+        {isSubmitting ? <Busy>변경 중</Busy> : "비밀번호 변경하기"}
       </button>
 
       <div className="flex items-center justify-between gap-3 text-[13px]">

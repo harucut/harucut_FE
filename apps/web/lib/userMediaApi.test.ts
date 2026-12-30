@@ -4,7 +4,7 @@
  * 목록은 **페이지 래퍼**({content,totalPages,number})로 오지만 배열로 올 수도 있어
  * 양쪽을 방어한다. 삭제는 되돌릴 수 없어서 호출 경로가 정확해야 한다.
  */
-import { deleteMedia, getMediaDownloadUrl, listRecentMedia, listMyMedia, listMyMediaPage, listMyMediaOfMonth, findMyMedia } from "@/lib/userMediaApi";
+import { deleteMedia, getMediaDownloadUrl, listRecentMedia, listMyMediaPage, listMyMediaOfMonth, findMyMedia } from "@/lib/userMediaApi";
 import { EmptyResponseError } from "@/lib/apiEnvelope";
 
 const mockGet = jest.fn();
@@ -64,7 +64,7 @@ describe("운영 미디어 날짜", () => {
   const local = { mediaId: 1, s3Key: "a.jpg", createdAt: "2026-10-18T23:24:59.641949" };
   it("홈·기록·단건 조회 모두 시간대 없는 운영 시각을 KST로 보정한다", async () => {
     mockGet.mockResolvedValue({ data: { data: { content: [local], totalPages: 1, number: 0 } } });
-    for (const items of [await listRecentMedia(), await listMyMedia(), [await findMyMedia(1)]]) {
+    for (const items of [await listRecentMedia(), (await listMyMediaPage(0, 30)).items, [await findMyMedia(1)]]) {
       expect(items[0]?.createdAt).toBe("2026-10-18T23:24:59.641949+09:00");
       expect(new Date(items[0]!.createdAt!).toISOString()).toBe("2026-10-18T14:24:59.641Z");
     }
@@ -76,7 +76,7 @@ describe("운영 미디어 날짜", () => {
       { ...local, createdAt: undefined },
     ];
     mockGet.mockResolvedValue({ data: { data: content } });
-    expect(await listMyMedia()).toEqual(content);
+    expect((await listMyMediaPage(0, 30)).items).toEqual(content);
   });
 });
 

@@ -23,11 +23,9 @@
 - **등록 항목끼리 S3 키를 공유하지 않는다.** 관리자 삭제는 미리보기·배경 파일도 지운다.
   사용자가 소재를 적용하면 내려받아 편집하며 저장 시 자기 경로로 복사한다.
 - 비회원은 인증이 필요한 목록 API를 사용하지 않으므로 번들 스티커만 제공한다.
-- 회원 합성에 쓰는 CLASSIC/WIDE/GRID/POLAROID 기본 시스템 프레임 4종은 **서버가 기동할 때 채운다**(BE `SystemFrameSeeder`,
-  harucut/Harucut `feat/system-frames-seed` — 2026-11-15 요청, 머지 전). 관리자 API로 따로 등록하지 않아도 된다. 이미 있으면
+- 회원 합성에 쓰는 CLASSIC/WIDE/GRID/POLAROID 기본 시스템 프레임 4종은 **서버가 기동할 때 채운다**(BE `SystemFrameSeeder`). 관리자 API로 따로 등록하지 않아도 된다. 이미 있으면
   건드리지 않는다 — 「이미 있다」는 isSystem·같은 frameType·제목이 `[`·`【` 로 시작하지 않는 프레임이다(소재는 세지 않는다).
   값: 제목 세로·가로·네모·즉석사진 4컷, 배경 단색 `#fafaf7`(FE `DEFAULT_FRAME_BACKGROUND_COLOR`), 소재·자유 칸 없음.
-  그 코드가 운영에 배포되기 전에는 운영에 4종이 없다 — FE 는 기기 합성 폴백을 걷었으므로 BE 배포가 먼저다.
   `[배경]`·`[스티커]` 항목은 합성 기준에서 제외한다.
 
 담당자 확인: 운영 등록과 회원 계정으로 실제 저장·합성까지 확인해야 한다. 로컬 목록 테스트만으로
@@ -51,4 +49,4 @@
 - **생성:** 위 언어 + 평평한 `#FF00FF` 배경, 흰 다이컷 테두리, 피사체에 그 색 금지. 한글 스티커는 철자를 그대로 적어 주고 결과를 눈으로 확인한다.
 - **배경 지우기:** 생성기는 알파를 주지 않는다. 가장자리에서 들어가는 flood fill 로 키 색만 지운다(`min(r,b)-g` 가 큰 픽셀). 테두리에 갇힌 구멍은 키 색에 아주 가까운 픽셀을 씨앗으로 더한다. 경계의 섞인 색은 배경을 빼서 복원한다.
 - **검사:** 네 귀퉁이 alpha 0, 키 색 잔여 0 을 기계로 보고, 체커보드와 어두운 바탕에 깔아 눈으로 본다.
-- **넣기:** `public/stickers/NN-영문이름.png`(긴 변 1024px 이하, 팔레트 PNG) → `scripts/generate-stickers.mjs` 의 `LABELS` 에 한국어 이름 추가 → `pnpm generate:stickers`.
+- **넣기:** `apps/web/public/stickers/NN-영문이름.png`(긴 변 1024px 이하, 팔레트 PNG) → `apps/web/scripts/generate-stickers.mjs` 의 `LABELS` 에 한국어 이름 추가 → `pnpm --dir apps/web generate:stickers`(루트에는 이 스크립트가 없다).

@@ -1,22 +1,22 @@
 /**
  * 촬영 기본 보정. 라이브 미리보기와 저장할 사진이 **같은 셰이더**를 탄다(화면에서 본 그대로 찍힌다).
  *
- * 두 가지를 한다.
- * 1. 얼굴 피부(2026-12-06): 얼굴을 찾았으면(lib/faceSkinMask.ts) 눈·눈썹·입술·코를 뺀 피부만 매끈하게 하고
- *    작고 어두운 점(잡티)은 더 세게 덮는다. 주변 피부의 **가운데 밝기** 색을 기준으로 평균을 내서, 점 자체가
- *    기준이 되어 스스로를 지키지 않게 한다. 매끈 35%, 잡티 85%, 피부 중간톤 +0.065. 반경은 얼굴 폭의 2.8%.
- *    2026-12-05 Codex 실습에서 고른 값 그대로다(인공 점 8개 진하기 평균 52.6% 줄임, 눈·입·코 음영 유지).
- * 2. 화면 전체(2026-12-03 QA 「너무 쌩이라 찍기 힘들다」): 중간톤 +0.10, 노출 ×1.025, 채도 ×1.03.
- *    예전에는 화면 전체에 피부결 흐림(bilateral 28%)도 걸었는데 얼굴을 못 고르니 배경·머리까지 흐렸다. 이제 흐림은
- *    피부에만 한다.
+ * 보정은 **얼굴에만** 건다(2026-12-30 「얼굴이 트래킹되면서 거기에 맞춰서, 여러 명이면 여러 명」). 예전에는 밝기·채도를 화면
+ * 전체에 걸어 배경까지 뜨고 「전체 보정」으로 보였다. 얼굴이 없으면 원본 그대로다. 자리는 lib/face/faceMask.ts 가 그린다.
+ * 1. 밝기·채도: 얼굴 안은 가득, 바깥은 옅어지며 살빛(목·귀)에만. 얼굴선에서 밝기가 끊기지 않게 한다.
+ * 2. 피부결: 눈·눈썹·입술·코를 뺀 피부만 매끈하게 하고 작고 어두운 점(잡티)은 더 세게 덮는다. 주변 피부의 **가운데 밝기**
+ *    색을 기준으로 평균을 내서, 점 자체가 기준이 되어 스스로를 지키지 않게 한다. 매끈 35%, 잡티 85%, 반경은 얼굴 폭의 2.8%.
+ *    2026-12-05 Codex 실습에서 고른 값이다(인공 점 8개 진하기 평균 52.6% 줄임, 눈·입·코 음영 유지).
  *
- * 얼굴을 아직 못 찾았거나(모델 받는 중·실패) 얼굴이 없으면 2 만 한다 — 셔터도 같은 상태를 본다.
+ * 얼굴 안에서의 세기는 예전 값(피부 +0.065, 중간톤 +0.10, 노출 ×1.025, 채도 ×1.03) 그대로다 — 얼굴은 같고 배경만 원본이다.
  * 미리보기는 작고 저장은 커서, 반경을 그림 짧은 변 720px 기준으로 늘린다 — 같은 얼굴은 같은 정도로 보인다.
  * WebGL2 가 없거나 실패하면 보정을 끈다 — 미리보기와 저장을 함께. 「화면은 보정, 결과는 원본」이 되지 않게.
  */
 
-import { detectFaces, drawSkinMask, type FaceLandmarks } from "@/lib/faceSkinMask";
 import { createFullscreenProgram } from "@/lib/canvas/glQuad";
+import { detectFaces } from "@/lib/face/faceClient";
+import { drawFaceMask, TONE_AT_OVAL } from "@/lib/face/faceMask";
+import { facesInPhoto } from "@/lib/face/faceTracker";
 import { isSoftwareGl } from "@/lib/softwareGl";
 
 /*
@@ -83,7 +83,7 @@ void main() {
   outColor = vec4(total > 1e-5 ? sum / total : center, isolated * selfDark);
 }`;
 
-/* 2 차: 화면으로(위아래를 뒤집어 읽는다). 피부는 평균과 섞고, 그다음 화면 전체 톤. */
+/* 2 차: 화면으로(위아래를 뒤집어 읽는다). 피부는 평균과 섞고, 그다음 얼굴 자리에 밝기·채도. 얼굴이 없으면 원본. */
 const FINAL = `#version 300 es
 precision highp float;
 in vec2 uv;
@@ -103,16 +103,26 @@ const float SKIN_LIFT = 0.065;
 const float LIFT = 0.10;
 const float EXPOSURE = 1.025;
 const float SATURATION = 1.03;
+// 얼굴 윤곽 위의 파랑 값(lib/face/faceMask.ts).
+const float TONE_AT_OVAL = ${TONE_AT_OVAL.toFixed(4)};
+// 살빛인가(0..1). 밝기를 뺀 색(Cb·Cr)만 본다 — 피부색이 어둡든 밝든 이 둘레에 모인다.
+float skinTone(vec3 c) {
+  float y = dot(c, vec3(0.299, 0.587, 0.114));
+  vec2 chroma = vec2((c.b - y) * 0.564, (c.r - y) * 0.713);
+  vec2 d = (chroma - vec2(-0.075, 0.095)) / vec2(0.055, 0.055);
+  return exp(-dot(d, d) * 0.7);
+}
 void main() {
   vec2 p = vec2(uv.x, 1.0 - uv.y);
   vec3 color = texture(source, p).rgb;
   if (useFace) {
     // 마스크를 3×3 으로 한 번 더 번진다 — 얼굴 윤곽·눈가에 보정 경계가 서지 않게(사파리는 ctx.filter 가 없다).
-    float mask = 0.0;
+    vec2 blurred = vec2(0.0);
     for (int y = -1; y <= 1; y++) {
-      for (int x = -1; x <= 1; x++) mask += texture(skinMask, p + vec2(float(x), float(y)) * maskTexel * 1.5).r;
+      for (int x = -1; x <= 1; x++) blurred += texture(skinMask, p + vec2(float(x), float(y)) * maskTexel * 1.5).rb;
     }
-    mask /= 9.0;
+    float mask = blurred.x / 9.0;
+    float area = blurred.y / 9.0;
     vec4 meanSample = texture(meanTex, p);
     vec3 mean = meanSample.rgb;
     float darkness = dot(mean - color, vec3(0.2126, 0.7152, 0.0722));
@@ -133,12 +143,16 @@ void main() {
     float connected = mix(MILD, KEEP, smoothstep(0.10, 0.22, darkness));
     vec3 skin = mix(color, mean, mix(SMOOTH, mix(connected, SPOT, smoothstep(0.2, 0.6, spot)), dark));
     skin += SKIN_LIFT * skin * (1.0 - skin);
+    // 얼굴 안(윤곽보다 안쪽)은 색을 가리지 않고, 바깥은 살빛만. 머리카락·옷·배경은 원본으로 남는다.
+    float inside = smoothstep(TONE_AT_OVAL * 0.9, 1.0, area);
+    float around = smoothstep(0.0, TONE_AT_OVAL, area) * skinTone(color);
+    float tone = max(inside, around);
     color = mix(color, clamp(skin, 0.0, 1.0), mask);
+    vec3 toned = (color + LIFT * color * (1.0 - color)) * EXPOSURE;
+    float luma = dot(toned, vec3(0.2126, 0.7152, 0.0722));
+    toned = vec3(luma) + (toned - vec3(luma)) * SATURATION;
+    color = mix(color, toned, tone);
   }
-  color = color + LIFT * color * (1.0 - color);
-  color *= EXPOSURE;
-  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = vec3(luma) + (color - vec3(luma)) * SATURATION;
   outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }`;
 
@@ -149,9 +163,9 @@ export type BeautyRenderer = {
   canvas: HTMLCanvasElement;
   /**
    * `source` 전체를 캔버스 크기(width×height)로 그린다. 크기가 다르면 캔버스를 맞춘다.
-   * `skinMask` 는 lib/faceSkinMask.ts 의 drawSkinMask 결과(같은 그림 기준). null 이면 얼굴 보정 없이.
+   * `faceMask` 는 lib/face/faceMask.ts 의 drawFaceMask 결과(같은 그림 기준). null 이면 원본 그대로 그린다.
    */
-  draw: (source: TexImageSource, width: number, height: number, skinMask?: HTMLCanvasElement | null) => boolean;
+  draw: (source: TexImageSource, width: number, height: number, faceMask?: HTMLCanvasElement | null) => boolean;
   dispose: () => void;
 };
 
@@ -220,7 +234,7 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
 
     return {
       canvas,
-      draw(source, width, height, skinMask) {
+      draw(source, width, height, faceMask) {
         if (gl.isContextLost() || width < 1 || height < 1 || width > maxSize || height > maxSize) return false;
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
@@ -228,12 +242,12 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
         gl.bindTexture(gl.TEXTURE_2D, sourceTexture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
 
-        const useFace = Boolean(skinMask && skinMask.width > 0 && skinMask.height > 0);
+        const useFace = Boolean(faceMask && faceMask.width > 0 && faceMask.height > 0);
         const radiusScale = Math.max(1, Math.min(width, height) / BASE_SHORT_SIDE);
         if (useFace) {
           gl.activeTexture(gl.TEXTURE1);
           gl.bindTexture(gl.TEXTURE_2D, maskTexture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, skinMask!);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faceMask!);
           gl.activeTexture(gl.TEXTURE2);
           gl.bindTexture(gl.TEXTURE_2D, meanTexture);
           if (meanWidth !== width || meanHeight !== height) {
@@ -261,7 +275,7 @@ export function createBeautyRenderer(canvas: HTMLCanvasElement): BeautyRenderer 
         gl.useProgram(finalProgram);
         gl.uniform1i(useFaceLocation, useFace ? 1 : 0);
         if (useFace) {
-          gl.uniform2f(maskTexelLocation, 1 / skinMask!.width, 1 / skinMask!.height);
+          gl.uniform2f(maskTexelLocation, 1 / faceMask!.width, 1 / faceMask!.height);
           gl.uniform2f(finalSizeLocation, width, height);
           gl.uniform1f(finalRadiusScaleLocation, radiusScale);
         }
@@ -299,17 +313,20 @@ export function beautySupported() {
 
 /**
  * 다 그린 2D 캔버스(찍은 한 장)에 보정을 입힌다. 성공하면 true. 실패하면 캔버스는 그대로다.
+ * 얼굴이 없으면 손대지 않고 true.
  * 그린 직후 같은 작업 안에서 되돌려 그린다 — preserveDrawingBuffer 를 끈 WebGL 캔버스도 그 사이에는 남아 있다.
  */
-export function applyBeautyToCanvas(target: HTMLCanvasElement): boolean {
+export async function applyBeautyToCanvas(target: HTMLCanvasElement): Promise<boolean> {
   const renderer = sharedRenderer();
   const ctx = target.getContext("2d");
   if (!renderer || !ctx) return false;
   // 찍은 그림에서 얼굴을 다시 찾는다(이미지 모드) — 잘리고 거울상이 된 이 그림 좌표 그대로다.
-  const faces: FaceLandmarks[] | null = detectFaces(target);
+  const found = await detectFaces(target);
+  if (!found) return true;
+  const faces = facesInPhoto(found, target.width / target.height);
   captureMask ??= document.createElement("canvas");
-  const mask = faces && drawSkinMask(captureMask, faces, target.width, target.height) ? captureMask : null;
-  if (!renderer.draw(target, target.width, target.height, mask)) {
+  if (!drawFaceMask(captureMask, faces, target.width, target.height)) return true;
+  if (!renderer.draw(target, target.width, target.height, captureMask)) {
     captureRenderer = undefined;
     return false;
   }

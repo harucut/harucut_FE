@@ -3,7 +3,7 @@ import {
   PREVIEW_MAX_EDGE,
   renderThemePreviewPng,
 } from "@/lib/canvas/renderThemePreview";
-import { installFakeCanvas, recordingContext } from "@/lib/canvas/fakeCanvas";
+import { installFakeCanvas, recordingContext } from "@/tests/fakeCanvas";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 // jsdom 에는 2D 컨텍스트가 없다. 좌표를 받아 적는 가짜 캔버스를 끼워, **어떤 좌표계로**

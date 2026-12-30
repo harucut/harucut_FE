@@ -29,6 +29,7 @@ import {
   resolveRedirectTarget,
 } from "@/lib/redirect";
 import type { AuthFieldName } from "@/components/auth/authFields";
+import { Busy } from "@/components/ui/Busy";
 
 type LoginFieldName = Extract<AuthFieldName, "email" | "password">;
 
@@ -185,7 +186,8 @@ function LoginPageContent() {
       // 실패 원인은 하나가 아니다 — 가입되지 않은 계정(AUTH-020), 이메일 미인증(AUTH-004),
       // 네트워크 장애까지 전부 "비밀번호가 틀렸다"로 말하면
       // 사용자는 맞는 비밀번호를 계속 다시 친다. 서버 코드에 맞는 문구를 쓴다.
-      const message = getUserFacingApiErrorMessage(error, "이메일 또는 비밀번호가 올바르지 않아요.");
+      // 코드를 모르는 실패(서버 오류·빈 응답)도 비밀번호 탓으로 말하지 않는다 — 틀린 비밀번호는 AUTH-001 문구가 말한다.
+      const message = getUserFacingApiErrorMessage(error, LOGIN_FAILED_MESSAGE);
       // 칸에서 생긴 오류는 그 칸을 빨갛게 하고 문장도 칸 아래에 둔다. 위쪽 상자는 칸과 상관없는 것(서버 연결 등)만 쓴다.
       switch (getApiErrorDetails(error).code) {
         case "AUTH-001":
@@ -221,7 +223,12 @@ function LoginPageContent() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form
+        onSubmit={handleSubmit}
+        // 둘 중 어느 쪽이 틀렸는지 모른다. 한 칸을 고치면 두 칸의 빨강을 함께 걷는다.
+        onChange={() => setErrors((prev) => (prev.credentials ? {} : prev))}
+        className="flex flex-col gap-4"
+      >
         {searchParams.get("joined") === "1" && !errors.common ? (
           <p role="status" className="hc-feedback rounded-xl border px-3.5 py-2.5 text-[13px]">
             <Sentences text="가입이 끝났어요. 방금 만든 계정으로 로그인해 주세요." />
@@ -265,6 +272,7 @@ function LoginPageContent() {
             placeholder={field.placeholder}
             required
             error={errors[field.name as LoginFieldName]}
+            check={field.name === "email" ? (value) => validateEmail(value.trim()) : undefined}
             invalid={Boolean(errors.credentials)}
           />
         ))}
@@ -289,7 +297,7 @@ function LoginPageContent() {
           disabled={isSubmitting}
           className="hc-button-ink inline-flex h-12 items-center justify-center rounded-full text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isSubmitting ? "로그인 중…" : "로그인"}
+          {isSubmitting ? <Busy>로그인 중</Busy> : "로그인"}
         </button>
 
         {/* 비회원 체험 — 로그인 바로 아래. 가입 없이 촬영을 먼저 체험할 수 있게.
@@ -307,6 +315,9 @@ function LoginPageContent() {
     </AuthPageShell>
   );
 }
+
+/** 서버가 이유(코드)를 알려 주지 않은 실패에 쓰는 한 줄. 비밀번호 탓으로 말하지 않는다. */
+const LOGIN_FAILED_MESSAGE = "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
 export default function LoginPage() {
   return (

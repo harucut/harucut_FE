@@ -188,7 +188,7 @@ describe("사진 불러오기 칸", () => {
 
   it("불러온 사진 앞에 칸이 있고, 불러오는 동안·가득 차면 잠긴다", () => {
     const { rerender } = renderPanel({ onAddPhotos: jest.fn(), images: ["/1.png"], addingPhotos: true });
-    expect(screen.getByRole("button", { name: "불러오는 중…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "불러오는 중" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "1번 사진 선택" })).toBeInTheDocument();
 
     rerender(

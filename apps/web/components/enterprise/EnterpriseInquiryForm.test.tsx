@@ -58,6 +58,9 @@ it("참가 방식을 모두 끄거나 이메일 형식이 틀리면 막는다", 
   fireEvent.click(screen.getByLabelText("참가자 휴대폰(QR)"));
   fill(/회신받을 이메일/, "haru@");
   expect(screen.getByRole("button", { name: "문의 남기기" })).toBeDisabled();
+  // 치는 동안에는 말하지 않는다. 다음 칸으로 넘어갈 때 그 칸 아래에 알린다.
+  expect(screen.queryByText("이메일 주소를 확인해 주세요.")).not.toBeInTheDocument();
+  fireEvent.blur(screen.getByLabelText(/회신받을 이메일/));
   expect(screen.getByText("이메일 주소를 확인해 주세요.")).toBeInTheDocument();
 });
 

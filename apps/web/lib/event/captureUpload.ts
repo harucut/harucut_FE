@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiRequestError } from "@/lib/clientApi";
-import { getApiErrorDetails } from "@/lib/apiError";
+import { retryWhileVerifying } from "@/lib/assetVerification";
 import { completeCaptureUpload, createCaptureUploadIntent } from "@/lib/event/eventApi";
 
 /** 브라우저가 스스로 정하는 헤더. 서명에 들어 있어도 직접 넣지 않는다(넣으면 무시되거나 요청이 깨진다). */
@@ -10,8 +10,6 @@ const BROWSER_MANAGED = new Set(["host", "content-length"]);
 const UPLOAD_TIMEOUT_MS = 90_000;
 /** 검증 대기(ASSET-006, 503)일 때 같은 complete 를 다시 부르는 간격과 횟수. */
 const COMPLETE_RETRY_MS = [1_500, 3_000, 6_000];
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * 이번 회차에서 찍은 한 장을 행사 촬영 입력(CAPTURE_INPUT)으로 올리고 검증까지 마친다.
@@ -57,14 +55,6 @@ export async function uploadCaptureInput(args: {
     throw new ApiRequestError({ status: put.status, code: undefined, apiMessage: null });
   }
 
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await completeCaptureUpload(args.token, intent.assetId);
-      return intent.assetId;
-    } catch (error) {
-      const { code } = getApiErrorDetails(error);
-      if (code !== "ASSET-006" || attempt >= COMPLETE_RETRY_MS.length) throw error;
-      await sleep(COMPLETE_RETRY_MS[attempt]);
-    }
-  }
+  await retryWhileVerifying(() => completeCaptureUpload(args.token, intent.assetId), COMPLETE_RETRY_MS);
+  return intent.assetId;
 }

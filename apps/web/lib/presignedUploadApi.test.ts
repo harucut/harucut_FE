@@ -216,3 +216,112 @@ describe("getImageUrlByKey", () => {
     expect(mockGet).not.toHaveBeenCalled();
   });
 });
+
+/*
+  3차 정리(2026-12-25) — 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+  서버는 filename 의 확장자와 contentType 이 같은 항목일 때만 주소를 내준다(아니면 415 GEN-051).
+*/
+describe("resolveUpload — 형식과 파일명 표", () => {
+  it.each([
+    // [파일명, MIME, 형식, 보내는 파일명]
+    ["photo.png", "image/png", "PNG", "photo.png"],
+    ["photo.jpeg", "image/jpeg", "JPEG", "photo.jpg"],
+    ["photo.JPEG", "", "JPEG", "photo.jpg"],
+    ["anim.gif", "image/gif", "GIF", "anim.gif"],
+    ["sticker.WebP", "", "WEBP", "sticker.webp"],
+    ["photo.jpg", "IMAGE/JPG", "JPEG", "photo.jpg"],
+    // 확장자가 없으면 이름 전체가 몸통이다.
+    ["clipboard", "image/png", "PNG", "clipboard.png"],
+    // 점으로 시작하는 이름은 점 앞이 비어 있어 이름 전체를 몸통으로 본다.
+    [".hidden", "image/png", "PNG", ".hidden.png"],
+    // 몸통이 빈칸뿐이면 upload 로 채운다.
+    ["   .png", "image/png", "PNG", "upload.png"],
+    ["", "image/webp", "WEBP", "upload.webp"],
+    // 마지막 점만 확장자로 본다. 몸통의 앞뒤 빈칸은 뗀다.
+    [" my.photo.final .jfif", "image/jpeg", "JPEG", "my.photo.final.jpg"],
+    // 확장자 뒤 빈칸은 떼고 본다(MIME 이 없을 때).
+    ["photo.png ", "", "PNG", "photo.png"],
+  ])("%j (%j) → %s, %j", (name, type, contentType, filename) => {
+    expect(resolveUpload(new File(["x"], name, { type }))).toEqual({ contentType, filename });
+  });
+
+  it.each([
+    ["iphone.heic", "image/heic", "(image/heic)"],
+    // MIME 이 없으면 괄호 안에 파일명을 적는다.
+    ["memo.txt", "", "(memo.txt)"],
+    ["noext", "", "(noext)"],
+    ["doc.pdf", "application/pdf", "(application/pdf)"],
+  ])("%j (%j) 는 UploadValidationError — 문구 끝에 %s", (name, type, tail) => {
+    const file = new File(["x"], name, { type });
+    let thrown: unknown;
+    try {
+      resolveUpload(file);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(UploadValidationError);
+    expect((thrown as Error).message.endsWith(` ${tail}`)).toBe(true);
+    expect(isSupportedUploadFile(file)).toBe(false);
+  });
+});
+
+describe("uploadToS3WithPresigned — 실패가 나가는 모양", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+  });
+
+  const png = () => new File(["x"], "photo.png", { type: "image/png" });
+
+  // S3 가 거절한 것은 UploadValidationError 가 아니다 — 영문 문구라 화면에 그대로 띄우면 안 된다.
+  it.each([403, 400, 500])("S3 가 %d 을 주면 key 를 돌려주지 않고 던진다", async (status) => {
+    mockPost.mockResolvedValueOnce(presigned("uploads/users/u/photo.png", "photo.png"));
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status });
+
+    const failure = await uploadToS3WithPresigned({ file: png(), type: PRESIGNED_UPLOAD_TYPES.FOURCUT_SOURCE }).catch((e) => e);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(UploadValidationError);
+    expect(failure.message).toBe(`S3 upload failed: ${status}`);
+  });
+
+  it("지원하지 않는 형식은 발급 요청 전에 막는다", async () => {
+    await expect(
+      uploadToS3WithPresigned({ file: new File(["x"], "a.heic", { type: "image/heic" }), type: PRESIGNED_UPLOAD_TYPES.FOURCUT_SOURCE }),
+    ).rejects.toBeInstanceOf(UploadValidationError);
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("발급 응답에 data 가 없으면 S3 로 보내지 않고 던진다", async () => {
+    mockPost.mockResolvedValueOnce({ data: { code: "GEN-000", status: 200 } });
+    await expect(uploadToS3WithPresigned({ file: png(), type: PRESIGNED_UPLOAD_TYPES.FOURCUT_SOURCE })).rejects.toThrow();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("발급 요청이 실패하면 그 오류를 그대로 올린다", async () => {
+    const denied = Object.assign(new Error("denied"), { code: "GEN-051", status: 415 });
+    mockPost.mockRejectedValueOnce(denied);
+    await expect(uploadToS3WithPresigned({ file: png(), type: PRESIGNED_UPLOAD_TYPES.FOURCUT_SOURCE })).rejects.toBe(denied);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("정확히 10MB 는 보낸다(상한 포함)", async () => {
+    mockPost.mockResolvedValueOnce(presigned("uploads/users/u/big.png", "big.png"));
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: true, status: 200 });
+    const file = new File([new Uint8Array(MAX_UPLOAD_BYTES)], "big.png", { type: "image/png" });
+
+    await expect(uploadToS3WithPresigned({ file, type: PRESIGNED_UPLOAD_TYPES.FOURCUT_SOURCE })).resolves.toEqual({ key: "uploads/users/u/big.png" });
+    expect(mockPost.mock.calls[0][1]).toMatchObject({ fileSize: MAX_UPLOAD_BYTES });
+  });
+});
+
+describe("getImageUrlByKey — 주소 만들기", () => {
+  it("key 는 쿼리에 인코딩해 싣고, 받은 주소의 앞뒤 빈칸은 뗀다", async () => {
+    mockGet.mockReset();
+    mockGet.mockResolvedValueOnce({ data: { code: "GEN-000", status: 200, data: "  https://cdn.example.com/a.png?sig=1 \n" } });
+
+    await expect(getImageUrlByKey("uploads/users/u 1/a&b.png")).resolves.toBe("https://cdn.example.com/a.png?sig=1");
+    expect(mockGet).toHaveBeenCalledWith("/api/client/user/files/presigned-img?key=uploads%2Fusers%2Fu%201%2Fa%26b.png");
+  });
+});

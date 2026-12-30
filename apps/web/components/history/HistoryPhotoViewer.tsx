@@ -6,6 +6,7 @@ import { useModalDialog } from "@/hooks/useModalDialog";
 import { Sentences } from "@/components/ui/Sentences";
 import { getUserMediaDate, getUserMediaPreviewUrl, getUserMediaTitle } from "@/lib/userMediaPreview";
 import type { UserMedia } from "@/lib/api-types";
+import { Busy } from "@/components/ui/Busy";
 
 /** 이만큼 밀면 옆 사진으로 넘어간다(스튜디오 사진 보기와 같은 값). */
 const SWIPE_THRESHOLD_PX = 48;
@@ -278,8 +279,8 @@ export function HistoryPhotoViewer({
               disabled={downloading}
               className="hc-button-primary flex h-13 flex-1 items-center justify-center gap-2 rounded-full text-[16px] font-extrabold disabled:opacity-60"
             >
-              <Download aria-hidden className="size-4.5" strokeWidth={2.2} />
-              {downloading ? "저장 중" : "사진 저장"}
+              {downloading ? null : <Download aria-hidden className="size-4.5" strokeWidth={2.2} />}
+              {downloading ? <Busy>저장 중</Busy> : "사진 저장"}
             </button>
             <button
               type="button"

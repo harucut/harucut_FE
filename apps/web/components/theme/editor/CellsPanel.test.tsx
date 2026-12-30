@@ -22,7 +22,7 @@ describe("사진 칸 자유 편집", () => {
 
     fireEvent.click(toggle);
     expect(useThemeEditorStore.getState().cells).toHaveLength(4);
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(within(screen.getByRole("group", { name: "고칠 칸" })).getAllByRole("button")).toHaveLength(4);
 
     useThemeEditorStore.getState().undo();
     expect(useThemeEditorStore.getState().cells).toBeNull();
@@ -32,7 +32,8 @@ describe("사진 칸 자유 편집", () => {
     useThemeEditorStore.getState().setFreeCells(true);
     render(<CellsPanel />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "2번 칸" }));
+    fireEvent.click(screen.getByRole("button", { name: "2번 칸" }));
+    expect(screen.getByRole("button", { name: "2번 칸", pressed: true })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("너비(px)"), { target: { value: "50" } });
     fireEvent.change(screen.getByLabelText("회전(도)"), { target: { value: "-4.5" } });
     fireEvent.change(screen.getByLabelText("넣을 사진"), { target: { value: "3" } });

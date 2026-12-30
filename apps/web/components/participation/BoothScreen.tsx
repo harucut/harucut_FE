@@ -15,10 +15,8 @@ import {
 } from "@/components/participation/EventParticipation";
 import { useEventCamera } from "@/components/participation/useEventCamera";
 import { useModalDialog } from "@/hooks/useModalDialog";
-import { forgetStudioAccess } from "@/hooks/useStudioAccess";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
-import { unregisterPushDevice } from "@/lib/pushDevices";
-import { withRequestDeadline } from "@/lib/requestDeadline";
+import { endDeviceSession } from "@/lib/deviceSession";
 import {
   forgetBoothDevice,
   readBoothDevice,
@@ -34,9 +32,11 @@ import {
   startBoothGuest,
   submitConsents,
 } from "@/lib/event/eventApi";
+import { toConsentDecisions } from "@/lib/event/consentDecisions";
 import { RESULT_FAILED_RETAKE_COPY, pageThemeCopy } from "@/lib/event/pageTheme";
 import type { CaptureRun, EventFrameRef, PublicEvent, ResultStatus } from "@/lib/event/types";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 현장 부스 `/booth`(기획 R5 4절 「부스의 등록과 한 팀의 이용 과정」, ADR-0007 §7).
@@ -88,6 +88,11 @@ function setBoothDevice(value: StoredBoothDevice | null) {
   if (value) saveBoothDevice(value);
   else forgetBoothDevice();
   window.dispatchEvent(new Event(BOOTH_DEVICE_CHANGED));
+}
+
+/** 회차를 닫는다. 이미 닫혔거나(만료) 버전이 바뀌었으면 그대로 둔다 — 다음 손님 시작 때 서버가 활성 회차를 다시 판정한다. */
+function closeRunQuietly(deviceToken: string, run: Pick<CaptureRun, "captureRunId" | "stateVersion">) {
+  return closeBoothRun(deviceToken, run.captureRunId, run.stateVersion).catch(() => {});
 }
 
 /** 대기 화면에서 행사 상태를 다시 묻는 간격. */
@@ -146,11 +151,7 @@ export function BoothScreen() {
     setWarning(false);
     setPhase({ kind: "idle" });
     if (device && current?.run) {
-      try {
-        await closeBoothRun(device.token, current.run.captureRunId, current.run.stateVersion);
-      } catch {
-        // 이미 닫혔거나(만료) 버전이 바뀌었다 — 다음 손님 시작 때 서버가 활성 회차를 다시 판정한다.
-      }
+      await closeRunQuietly(device.token, current.run);
     }
   }, [device, guest]);
 
@@ -169,7 +170,7 @@ export function BoothScreen() {
         setEvent(me.event);
         const current = await getBoothCurrentRun(device.token, 0, controller.signal);
         if (current?.captureRunId) {
-          await closeBoothRun(device.token, current.captureRunId, current.stateVersion).catch(() => {});
+          await closeRunQuietly(device.token, current);
         }
         if (controller.signal.aborted) return;
         setPhase({ kind: "idle" });
@@ -286,7 +287,7 @@ export function BoothScreen() {
         if (getApiErrorDetails(cause).code !== "BOOTH-004") throw cause;
         // 앞 손님의 회차가 닫히지 못하고 남았다(닫기 실패, 회차 응답 전에 떠남). 그대로 두면 만료까지 다음 손님이 못 찍는다.
         const current = await getBoothCurrentRun(device.token, 0);
-        if (current?.captureRunId) await closeBoothRun(device.token, current.captureRunId, current.stateVersion).catch(() => {});
+        if (current?.captureRunId) await closeRunQuietly(device.token, current);
         issued = await startBoothGuest(device.token);
       }
       setGuestsStarted(true);
@@ -311,7 +312,7 @@ export function BoothScreen() {
       setFrame(null);
       setWarning(false);
       setPhase({ kind: "unavailable", message: participantErrorMessage(cause, "지금은 촬영할 수 없어요.") });
-      if (device && current?.run) void closeBoothRun(device.token, current.run.captureRunId, current.run.stateVersion).catch(() => {});
+      if (device && current?.run) void closeRunQuietly(device.token, current.run);
     },
     [device, guest],
   );
@@ -321,15 +322,7 @@ export function BoothScreen() {
     setError(null);
     setBusy(true);
     try {
-      const { status } = await submitConsents(
-        guest.token,
-        event.eventId,
-        event.consentItems.map((item) => ({
-          code: item.code,
-          version: item.version,
-          decision: decisions[item.code] ? "AGREED" : "DECLINED",
-        })),
-      );
+      const { status } = await submitConsents(guest.token, event.eventId, toConsentDecisions(event.consentItems, decisions));
       if (status !== "ACTIVE") {
         setError("필수 안내에 동의하면 촬영할 수 있어요.");
         return;
@@ -366,7 +359,7 @@ export function BoothScreen() {
             <EventLogo className="h-[clamp(2.25rem,5vmin,3.5rem)] w-auto max-w-[40vw] shrink-0 object-contain" />
             {/* 대기 화면은 행사 이름이 크게 나온다. 손님이 이용 중일 때만 작게 둔다. */}
             {phase.kind === "idle" ? null : (
-              <h1 className="min-w-0 truncate text-[clamp(1rem,2.4vmin,1.5rem)] font-bold">{eventName}</h1>
+              <h1 className="ev-scrim min-w-0 truncate text-[clamp(1rem,2.4vmin,1.5rem)] font-bold">{eventName}</h1>
             )}
           </div>
           {/* 운영자가 준비할 때만 보인다. 손님 앞에 띄울 버튼이 아니다. */}
@@ -378,7 +371,7 @@ export function BoothScreen() {
           ) : null}
         </header>
 
-        {error ? <p role="alert" className="text-[clamp(1rem,2.2vmin,1.25rem)] font-semibold text-(--ev-danger)"><Sentences text={error} /></p> : null}
+        {error ? <p role="alert" className="ev-scrim text-[clamp(1rem,2.2vmin,1.25rem)] font-semibold text-(--ev-danger)"><Sentences text={error} /></p> : null}
         {warning ? (
           <p
             role="status"
@@ -390,13 +383,13 @@ export function BoothScreen() {
 
         {phase.kind === "checking" ? (
           <p role="status" className="flex flex-1 items-center justify-center text-[clamp(1rem,2.4vmin,1.5rem)] text-(--ev-muted)">
-            부스를 준비하고 있어요…
+            <span className="ev-scrim">부스를 준비하고 있어요…</span>
           </p>
         ) : null}
 
         {phase.kind === "unavailable" ? (
           <p role="alert" className="flex flex-1 items-center justify-center break-keep text-center text-[clamp(1.125rem,3vmin,2rem)] font-semibold text-(--ev-muted)">
-            <Sentences text={phase.message} />
+            <span className="ev-scrim"><Sentences text={phase.message} /></span>
           </p>
         ) : null}
 
@@ -454,7 +447,7 @@ export function BoothScreen() {
             onDone={(resultToken, run, photos) => {
               // 전송이 끝나기 전에 유휴로 넘어갔으면 이 결과는 떠난 손님의 것이다. 다음 손님에게 QR 을 띄우지 않는다.
               if (guestTokenRef.current !== guest.token) {
-                if (device) void closeBoothRun(device.token, run.captureRunId, run.stateVersion).catch(() => {});
+                if (device) void closeRunQuietly(device.token, run);
                 return;
               }
               setGuest((current) => (current ? { ...current, run } : current));
@@ -464,12 +457,16 @@ export function BoothScreen() {
             onConsentRequired={() => {
               // 손님이 찍는 사이 재게시로 새 필수 동의가 생겼다. 최신 항목을 받아 이 손님에게 다시 묻는다.
               if (!device) return;
+              const asked = guest.token;
               void getBoothMe(device.token)
                 .then((me) => {
                   if (me.event) setEvent(me.event);
                 })
                 .catch(() => {})
-                .finally(() => setPhase({ kind: "consent" }));
+                // 답을 기다리는 사이 이 손님이 떠났으면 다음 화면을 바꾸지 않는다.
+                .finally(() => {
+                  if (guestTokenRef.current === asked) setPhase({ kind: "consent" });
+                });
             }}
             onFrameRejected={() => void finishGuest()}
             onUnavailable={endGuestUnavailable}
@@ -558,7 +555,7 @@ export function BoothIdleView({
             ) : null}
             {blocked ? <p role="alert" className="break-keep text-[clamp(1rem,2.4vmin,1.5rem)] font-semibold text-(--ev-danger)"><Sentences text={blocked} /></p> : null}
             <EventButton size="booth" disabled={busy || Boolean(blocked)} aria-busy={busy} onClick={onStart}>
-              {busy ? "잠시만요…" : "사진 찍기"}
+              {busy ? <Busy>잠시만요</Busy> : "사진 찍기"}
             </EventButton>
           </>
         ) : (
@@ -826,7 +823,7 @@ function PairingForm({ initialCode, busy, onSubmit }: { initialCode: string; bus
         />
       </label>
       <EventButton type="submit" size="xl" disabled={code.trim().length < 8 || busy} aria-busy={busy}>
-        {busy ? "잠시만요…" : "연결"}
+        {busy ? <Busy>잠시만요</Busy> : "연결"}
       </EventButton>
       <PersonalSessionNotice />
     </form>
@@ -869,17 +866,7 @@ function PersonalSessionNotice() {
             setLeaving(true);
             setMessage(null);
             try {
-              forgetStudioAccess();
-              // 마이페이지 로그아웃과 같은 순서다. 푸시 해제는 쿠키가 있을 때 해야 하고, 실패해도 로그아웃은 한다.
-              await unregisterPushDevice();
-              const response = await withRequestDeadline(30_000, (signal) =>
-                fetch("/api/client/logout", { method: "DELETE", signal }),
-              );
-              // 이미 끊긴 세션(401)도 나간 것이다. 쿠키가 남았으면 여기서 멈춘다 — 이 기기는 아직 그 계정이다.
-              if (!response.ok && response.status !== 401) {
-                setMessage("로그아웃하지 못했어요. 잠시 후 다시 눌러 주세요.");
-                return;
-              }
+              await endDeviceSession();
               // 손님이 쓰는 기기다. 촬영 보관물에는 계정 구분이 없어 남기면 다음 계정이 앞사람 사진을 이어받는다. 다 지운 뒤에 끝났다고 말한다.
               // 부스는 편집기를 쓰지 않는다. 그 스토어까지 끌고 오지 않게 쓸 때만 불러온다.
               const { clearLocalUserData } = await import("@/lib/localUserData");
@@ -896,7 +883,7 @@ function PersonalSessionNotice() {
         }}
         className="h-11 rounded-full border border-(--ev-border) px-4 text-[14px] font-bold disabled:opacity-60"
       >
-        {leaving ? "로그아웃 중…" : "로그아웃"}
+        {leaving ? <Busy>로그아웃 중</Busy> : "로그아웃"}
       </button>
     </div>
   );

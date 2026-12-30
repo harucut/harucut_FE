@@ -13,8 +13,8 @@ import type { ImageSegmenter } from "@mediapipe/tasks-vision";
  * 백엔드 스펙(`FrameCreateRequest.cellCutouts` 스웨거 설명)이 못박는다 —
  * *"서버는 이 값으로 아무것도 그리지 않는다. 누끼(배경 제거 + 검은 배경)는 프론트가 원본
  * 픽셀에 구워서 업로드해야 한다."* `cellCutouts` 토글은 편집기가 저장 프레임을 다시 열 때
- * 어느 칸이 누끼인지 **복원하는 용도**다. 근거와 미해결 쟁점은
- * `docs/backend-contract.md` 「누끼 한 줄은 지금 스웨거와 반대다」 절.
+ * 어느 칸이 누끼인지 **복원하는 용도**다. 근거는
+ * `docs/backend-contract.md` 「누끼는 프론트가 굽는다」 절.
  *
  * ## 무엇으로 하나 — 사람 전용 모델
  *

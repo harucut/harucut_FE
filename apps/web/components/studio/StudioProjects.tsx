@@ -1,61 +1,45 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { StudioBrandDefaults } from "@/components/studio/StudioBrandDefaults";
 import { StudioProjectMembers } from "@/components/studio/StudioProjectMembers";
-import { useBusyRun } from "@/components/studio/studioShared";
-import { getUserFacingApiErrorMessage } from "@/lib/apiError";
+import { LoadErrorRetry, useBusyRun, useLoad } from "@/components/studio/studioShared";
 import {
   createProject,
   getWorkspaceBrandDefaults,
   listProjects,
   updateProject,
   updateWorkspaceBrandDefaults,
-  type BrandDefaults,
   type Project,
 } from "@/lib/studio/projectsApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 프로젝트와 브랜드 기본값(ADR-0009 §2, P3-1). 조직 공간 OWNER·ADMIN 만 쓴다.
  * 프로젝트는 선택이다 — 단일 행사 고객은 쓰지 않아도 된다. 보관한 프로젝트에는 새 행사를 넣을 수 없다(PROJECT-001).
  */
 export function StudioProjects({ workspaceId }: { workspaceId: string }) {
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const [workspaceDefaults, setWorkspaceDefaults] = useState<BrandDefaults | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, setData, error, load } = useLoad(
+    useCallback(async () => {
+      const [projects, workspaceDefaults] = await Promise.all([listProjects(workspaceId), getWorkspaceBrandDefaults(workspaceId)]);
+      return { projects, workspaceDefaults };
+    }, [workspaceId]),
+    "프로젝트를 불러오지 못했어요.",
+  );
   const [newName, setNewName] = useState("");
   const { busy, notice, run } = useBusyRun();
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ projectId: string; name: string } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [list, defaults] = await Promise.all([listProjects(workspaceId), getWorkspaceBrandDefaults(workspaceId)]);
-      setProjects(list);
-      setWorkspaceDefaults(defaults);
-      setError(null);
-    } catch (cause) {
-      setError(getUserFacingApiErrorMessage(cause, "프로젝트를 불러오지 못했어요."));
-    }
-  }, [workspaceId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
-
+  const setProjects = (change: (projects: Project[]) => Project[]) =>
+    setData((prev) => prev && { ...prev, projects: change(prev.projects) });
   const replace = (updated: Project) =>
-    setProjects((prev) => (prev ?? []).map((p) => (p.projectId === updated.projectId ? updated : p)));
+    setProjects((prev) => prev.map((p) => (p.projectId === updated.projectId ? updated : p)));
 
-  if (error) {
-    return (
-      <p role="alert" className="text-[13px] text-(--hc-danger)">
-        <Sentences text={error} />
-      </p>
-    );
-  }
-  if (!projects || !workspaceDefaults) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
+  if (error) return <LoadErrorRetry compact message={error} onRetry={() => void load()} />;
+  if (!data) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
+  const { projects, workspaceDefaults } = data;
 
   return (
     <div className="flex flex-col gap-4">
@@ -75,7 +59,7 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
               scopeLabel="공간"
               onSave={async (patch) => {
                 const saved = await updateWorkspaceBrandDefaults(workspaceId, patch);
-                setWorkspaceDefaults(saved);
+                setData((prev) => prev && { ...prev, workspaceDefaults: saved });
                 return saved;
               }}
             />
@@ -93,7 +77,7 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
             "create",
             async () => {
               const created = await createProject(workspaceId, name);
-              setProjects((prev) => [created, ...(prev ?? [])]);
+              setProjects((prev) => [created, ...prev]);
               setNewName("");
             },
             "프로젝트를 만들지 못했어요.",
@@ -115,7 +99,7 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
           disabled={!newName.trim() || busy !== null}
           className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
         >
-          {busy === "create" ? "만드는 중…" : "프로젝트 만들기"}
+          {busy === "create" ? <Busy>만드는 중</Busy> : "프로젝트 만들기"}
         </button>
       </form>
 
@@ -152,8 +136,8 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
                       onChange={(e) => setRenaming({ projectId: project.projectId, name: e.target.value })}
                       className="hc-input h-11 min-w-0 flex-1 rounded-xl border px-3 text-[14px]"
                     />
-                    <button type="submit" disabled={busy !== null} className="h-11 rounded-full px-3 text-[13px] font-semibold">
-                      저장
+                    <button type="submit" disabled={busy !== null} className="h-11 rounded-full px-3 text-[13px] font-semibold disabled:opacity-50">
+                      {busy === project.projectId ? <Busy>저장 중</Busy> : "저장"}
                     </button>
                     <button type="button" onClick={() => setRenaming(null)} className="h-11 rounded-full px-3 text-[13px]">
                       취소

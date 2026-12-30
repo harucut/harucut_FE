@@ -1,6 +1,6 @@
 "use client";
 
-import { parseServerDateTime } from "@harucut/shared";
+import { kstDateParts, parseServerDateTime } from "@harucut/shared";
 import type { UserMedia } from "@/lib/api-types";
 import { isMachineName, withoutExtension } from "@/lib/mediaName";
 
@@ -18,12 +18,8 @@ export function getUserMediaDate(item: UserMedia): Date | null {
 export function getUserMediaDateLabel(item: UserMedia, now = new Date()) {
   const date = getUserMediaDate(item);
   if (!date) return null;
-  const sameYear = date.getFullYear() === now.getFullYear();
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  return sameYear
-    ? `${month}월 ${day}일`
-    : `${date.getFullYear()}년 ${month}월 ${day}일`;
+  const { year, month, day } = kstDateParts(date);
+  return year === kstDateParts(now).year ? `${month}월 ${day}일` : `${year}년 ${month}월 ${day}일`;
 }
 
 /**

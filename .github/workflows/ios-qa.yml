@@ -20,8 +20,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ios:
+  # 같은 앱 코드를 두 번 빌드하지 않는다. PR 의 paths 는 push 가 아니라 PR 전체를 보므로, 앱을 한 번 고친 PR 은 웹만 고친
+  # push 에도 매번 앱을 다시 빌드했다. 빌드가 성공하면 입력의 해시로 표시를 남기고, 같은 해시면 건너뛴다.
+  # 실패한 빌드는 표시가 없으니 다시 돈다. 손으로 돌리면(workflow_dispatch) 늘 빌드한다.
+  ios-inputs:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      built: ${{ steps.marker.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: key
+        run: echo "key=ios-qa-ok-${{ hashFiles('apps/mobile/**', 'packages/shared/**', 'pnpm-lock.yaml', '.github/workflows/ios-qa.yml') }}" >> "$GITHUB_OUTPUT"
+      - id: marker
+        uses: actions/cache/restore@v6
+        with:
+          path: .qa-ok
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+  ios:
+    needs: ios-inputs
+    if: github.event_name == 'workflow_dispatch' || needs.ios-inputs.outputs.built != 'true'
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -54,3 +76,14 @@ jobs:
           path: apps/mobile/build/harucut.xcarchive/
           if-no-files-found: error
           retention-days: 14
+
+  ios-mark:
+    needs: [ios-inputs, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir .qa-ok && echo "$GITHUB_SHA" > .qa-ok/sha
+      - uses: actions/cache/save@v6
+        with:
+          path: .qa-ok
+          key: ${{ needs.ios-inputs.outputs.key }}

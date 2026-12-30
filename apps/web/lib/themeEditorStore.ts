@@ -4,6 +4,7 @@ import { FREE_CELL_COUNT, cellsFromLayout, clampCell, swapShotIndex, type FreeCe
 import { create } from "zustand";
 import type { FrameId } from "@/constants/frames";
 import { DEFAULT_EDITOR_BACKGROUND_COLOR } from "@/constants/colors";
+import { toStoredHexColor } from "@/lib/hexColor";
 import { readableTextColorOn } from "@/lib/themeBackground";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { removeImageBackground } from "@/lib/backgroundRemoval";
@@ -91,21 +92,6 @@ type ImagePatch = Partial<
 };
 
 type UpdatePatch = TextPatch | ImagePatch;
-
-function normalizeHexColor(input: string) {
-  const cleaned = input.trim().replace(/^#/, "");
-  const hex = cleaned
-    .replace(/[^0-9a-fA-F]/g, "")
-    .slice(0, 6)
-    .toLowerCase();
-  if (hex.length === 3) {
-    return hex
-      .split("")
-      .map((c) => `${c}${c}`)
-      .join("");
-  }
-  return hex.padEnd(6, "0");
-}
 
 /**
  * 사진 자산을 갈아치우는 작업(누끼·저장 업로드)을 한 줄로 세운다.
@@ -203,7 +189,6 @@ type State = {
   setCutMode: (on: boolean) => void;
   setBackgroundColor: (color: string) => void;
   setBackgroundImage: (file: File) => void;
-  setBackgroundImageKey: (key: string, assetId?: string) => void;
   setBackgroundImageUrl: (url: string) => void;
   clearBackgroundImage: () => void;
 
@@ -221,7 +206,7 @@ type State = {
     reason?: "IN_USE" | "NOT_FOUND";
   };
   resetPhotos: () => void;
-  // 저장 시: 캔버스에서 실제 쓰는 사진·스티커를 S3에 올리고 글자 층을 굽는다.
+  // 저장 시: 배경과 캔버스에서 실제 쓰는 사진·스티커를 S3에 올리고 글자 층을 굽는다.
   // 컴포넌트 source는 S3 key가 되고, 그릴 주소는 renderUrl로 옮긴다.
   // 안 쓰는 자산은 올리지 않는다. (자세한 이유는 아래 구현부 주석)
   finalizeAssetsForSave: () => Promise<void>;
@@ -419,6 +404,27 @@ function withUploadedImages(
   };
 }
 
+/**
+ * 이 기기에만 있는 배경 이미지를 올려 key 를 채운다. 최종 저장과 서버 초안이 같이 쓴다 — 둘 다 자산 줄 안에서
+ * 부르므로 같은 배경을 두 번 올리지 않는다. 그리는 주소(url)는 고른 파일의 로컬 주소 그대로 둔다.
+ * 올리자마자 key 를 적는다. 뒤 단계가 실패해 다시 저장해도 배경은 다시 올리지 않는다.
+ */
+async function uploadPendingBackground(
+  get: () => State,
+  set: (update: (s: State) => Partial<State>) => void,
+) {
+  const { background, pendingBackgroundFile: file } = get();
+  if (!file || background.type !== "IMAGE" || background.key) return;
+
+  const { key, assetId } = await uploadAsset({ file, purpose: "FRAME_ASSET" });
+  set((s) =>
+    // 그 사이 다른 배경을 골랐으면 옛 배경의 key 를 붙이지 않는다.
+    s.background.type === "IMAGE" && s.pendingBackgroundFile === file
+      ? { background: { ...s.background, key, assetId } }
+      : s,
+  );
+}
+
 /** 레이어를 한 칸 옮긴다(+1 위로, -1 아래로). 없는 레이어거나 이미 끝이면 그대로 둔다. */
 function moveLayer(s: State, id: string, delta: 1 | -1): State | Pick<State, "past" | "future" | "components"> {
   const idx = s.components.findIndex((c) => c.id === id);
@@ -438,10 +444,31 @@ function toggleFlag(s: State, id: string, flag: "hidden" | "locked"): Pick<State
   };
 }
 
-// 프레임 변경/리셋 시 에디터 상태 초기화 (메모리 정리 포함)
-function resetEditorState(get: () => State) {
-  const state = get();
+/**
+ * 빈 편집기. 처음·판형 바꾸기·리셋·저장본 열기·초안 열기가 모두 여기서 시작한다 — 자리마다 따로 적으면 새 상태를
+ * 더할 때 한 곳이 빠진다(누끼 모드가 그랬다. 켠 채 다른 프레임을 열면 켜진 채였다).
+ *
+ * 되돌리기 이력도 비운다. 남겨 두면 새 프레임에서 되돌리기를 눌렀을 때 이전 프레임의 요소가 지금 프레임에
+ * 끼어들어 그대로 저장된다.
+ */
+function emptyEditor() {
+  return {
+    tab: "PHOTO" as ComponentType,
+    components: [] as EditorComponent[],
+    ...emptyHistory(),
+    activeId: null,
+    cellCutouts: normalizeCutouts(undefined),
+    cutMode: false,
+    cells: null,
+    assets: { photos: [] as Asset[] },
+    background: { type: "COLOR", value: DEFAULT_EDITOR_BACKGROUND_COLOR } as ThemeBackground,
+    backgroundColor: DEFAULT_EDITOR_BACKGROUND_COLOR,
+    pendingBackgroundFile: null,
+  };
+}
 
+/** 지금 편집기가 쥔 것(자산 줄·blob 주소)을 놓고 빈 편집기를 준다. */
+function resetEditorState(state: State) {
   // 자산이 통째로 바뀌므로 앞선 누끼·업로드는 여기서 의미가 없다. 줄을 비워
   // 한 세션 안으로 가둔다(위 resetAssetQueue 주석).
   resetAssetQueue();
@@ -450,45 +477,12 @@ function resetEditorState(get: () => State) {
   for (const p of state.assets.photos) revokeUrl(p.src);
   revokeBackground(state.background);
 
-  return {
-    tab: "PHOTO" as ComponentType,
-    components: [],
-    ...emptyHistory(),
-    activeId: null,
-    cellCutouts: [false, false, false, false],
-    cells: null,
-    assets: {
-      photos: [],
-    },
-    background: {
-      type: "COLOR" as const,
-      value: DEFAULT_EDITOR_BACKGROUND_COLOR,
-    },
-    pendingBackgroundFile: null,
-  };
+  return emptyEditor();
 }
 
 export const useThemeEditorStore = create<State>((set, get) => ({
   frameId: null,
-  tab: "PHOTO",
-
-  assets: {
-    photos: [],
-  },
-
-  components: [],
-  past: [],
-  future: [],
-  activeId: null,
-  background: {
-    type: "COLOR",
-    value: DEFAULT_EDITOR_BACKGROUND_COLOR,
-  },
-  backgroundColor: DEFAULT_EDITOR_BACKGROUND_COLOR,
-  pendingBackgroundFile: null,
-  cellCutouts: [false, false, false, false],
-  cutMode: false,
-  cells: null,
+  ...emptyEditor(),
 
   // 프레임 변경 시 에디터 상태 초기화
   setFrameId: (id) =>
@@ -496,15 +490,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       // 같은 프레임 다시 선택하면 아무 것도 안 함
       if (s.frameId === id) return s;
 
-      return {
-        frameId: id,
-        ...resetEditorState(() => s),
-        background: {
-          type: "COLOR",
-          value: DEFAULT_EDITOR_BACKGROUND_COLOR,
-        },
-        backgroundColor: DEFAULT_EDITOR_BACKGROUND_COLOR,
-      };
+      return { frameId: id, ...resetEditorState(s) };
     }),
 
   setTab: (t) => set({ tab: t }),
@@ -541,7 +527,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     set((s) => {
       // 색을 고르면 배경 이미지는 해제한다.
       revokeBackground(s.background);
-      const normalized = normalizeHexColor(color);
+      const normalized = toStoredHexColor(color);
       return {
         // 색상 입력은 값이 바뀔 때마다 들어온다. 한 번 고르는 동안은 한 단계로 묶는다.
         ...record(s, "background-color"),
@@ -563,11 +549,6 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         pendingBackgroundFile: file,
       };
     }),
-  setBackgroundImageKey: (key, assetId) =>
-    set((s) => {
-      if (s.background.type !== "IMAGE") return s;
-      return { background: { ...s.background, key, ...(assetId ? { assetId } : {}) } };
-    }),
   // 저장된 원격 IMAGE 배경(key만 있음)을 편집/썸네일에 렌더하도록 해석된 url을 주입.
   // 재업로드 대상이 아니므로 pendingBackgroundFile은 건드리지 않는다(기존 key 보존).
   setBackgroundImageUrl: (url) =>
@@ -580,7 +561,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       revokeBackground(s.background);
       return {
         ...record(s),
-        background: { type: "COLOR", value: normalizeHexColor(s.backgroundColor) },
+        background: { type: "COLOR", value: toStoredHexColor(s.backgroundColor) },
         pendingBackgroundFile: null,
       };
     }),
@@ -743,6 +724,8 @@ export const useThemeEditorStore = create<State>((set, get) => ({
    */
   finalizeAssetsForSave: () =>
     runOnAssetQueue(async () => {
+      await uploadPendingBackground(get, set);
+
       // 같은 원본을 두 번 올리지 않도록 경로별로 한 번만 올린다(uploadOnce).
       const uploaded = new Map<string, UploadedImage>();
 
@@ -862,20 +845,8 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         await uploadOnce(uploaded, asset.src, asset.file);
       }
 
-      const { background, pendingBackgroundFile } = get();
-      const backgroundUpload =
-        pendingBackgroundFile && background.type === "IMAGE" && !background.key
-          ? await uploadAsset({ file: pendingBackgroundFile, purpose: "FRAME_ASSET" })
-          : null;
-
-      if (uploaded.size === 0 && !backgroundUpload) return;
-      set((s) => ({
-        ...withUploadedImages(s, uploaded),
-        // 그 사이 다른 배경을 골랐으면 옛 배경의 key 를 붙이지 않는다.
-        ...(backgroundUpload && s.background.type === "IMAGE" && s.pendingBackgroundFile === pendingBackgroundFile
-          ? { background: { ...s.background, key: backgroundUpload.key, assetId: backgroundUpload.assetId } }
-          : {}),
-      }));
+      if (uploaded.size > 0) set((s) => withUploadedImages(s, uploaded));
+      await uploadPendingBackground(get, set);
     }, ASSET_QUEUE_WAIT_LIMIT_MS),
 
   // 에셋(사진/스티커)을 캔버스 중앙에 추가
@@ -1066,7 +1037,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
   reset: () => {
     set((s) => ({
       frameId: null,
-      ...resetEditorState(() => s),
+      ...resetEditorState(s),
     }));
   },
 
@@ -1087,7 +1058,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       background.type === "COLOR"
         ? {
             type: "COLOR",
-            value: normalizeHexColor(backgroundColor),
+            value: toStoredHexColor(backgroundColor),
           }
         : background;
 
@@ -1135,30 +1106,13 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       })) as EditorComponent[];
 
       return {
+        ...emptyEditor(),
         frameId: data.frameId,
-        tab: "PHOTO",
         components: normalizeZ(mapped),
-        activeId: null,
-        // 다른 프레임을 열면 되돌리기 이력은 버린다. 남겨 두면 새 프레임에서 되돌리기를
-        // 눌렀을 때 이전 프레임의 요소가 지금 프레임에 끼어들어 그대로 저장된다.
-        ...emptyHistory(),
-
-        cellCutouts: Array.isArray(data.cellCutouts)
-          ? normalizeCutouts(data.cellCutouts)
-          : [false, false, false, false],
+        cellCutouts: normalizeCutouts(data.cellCutouts),
         cells: restoreCells(data.cells),
-        background: data.background ?? {
-          type: "COLOR",
-          value: DEFAULT_EDITOR_BACKGROUND_COLOR,
-        },
-        backgroundColor:
-          data.background?.type === "COLOR"
-            ? normalizeHexColor(data.background.value)
-            : DEFAULT_EDITOR_BACKGROUND_COLOR,
-        pendingBackgroundFile: null,
-        assets: {
-          photos: [],
-        },
+        ...(data.background ? { background: data.background } : {}),
+        ...(data.background?.type === "COLOR" ? { backgroundColor: toStoredHexColor(data.background.value) } : {}),
       };
     });
   },
@@ -1198,8 +1152,8 @@ export const useThemeEditorStore = create<State>((set, get) => ({
       }
 
       return {
+        ...emptyEditor(),
         frameId: draft.frameId,
-        tab: "PHOTO" as ComponentType,
         components: normalizeZ(
           draft.components.map((c) => ({
             ...c,
@@ -1207,15 +1161,11 @@ export const useThemeEditorStore = create<State>((set, get) => ({
             hidden: options?.preserveHidden ? Boolean(c.hidden) : false,
           })) as EditorComponent[],
         ),
-        activeId: null,
-        // 다른 프레임을 열면 되돌리기 이력은 버린다. 남겨 두면 새 프레임에서 되돌리기를
-        // 눌렀을 때 이전 프레임의 요소가 지금 프레임에 끼어들어 그대로 저장된다.
-        ...emptyHistory(),
         background: draft.background,
         backgroundColor:
           draft.background.type === "COLOR"
-            ? normalizeHexColor(draft.background.value)
-            : normalizeHexColor(draft.backgroundColor),
+            ? toStoredHexColor(draft.background.value)
+            : toStoredHexColor(draft.backgroundColor),
         pendingBackgroundFile,
         cellCutouts: normalizeCutouts(draft.cellCutouts),
         // 고정 레이아웃 초안에는 칸 키가 없다.

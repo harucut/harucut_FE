@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExportList, ExportLoadError, openWithoutReferrer, useExportList } from "@/components/studio/exportShared";
+import { eventDateCopy, sortEvents } from "@/components/studio/studioFormat";
 import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
@@ -17,6 +18,7 @@ import {
 import { listProjects, type Project } from "@/lib/studio/projectsApi";
 import type { StudioEvent } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /** 범위 키 — 「공간 전체」는 빈 문자열, 프로젝트는 그 id. */
 function scopeOf(workspaceId: string, key: string): MultiExportScope {
@@ -96,7 +98,7 @@ export function StudioMultiExports({
   }
 
   // 공간을 바꾼 직후엔 부모가 아직 앞 공간의 행사 목록을 들고 있다 — 이 공간의 행사만 고르게 한다(Codex #558).
-  const ownEvents = events.filter((e) => e.workspaceId === workspaceId);
+  const ownEvents = sortEvents(events.filter((e) => e.workspaceId === workspaceId));
   const candidates = scopeKey ? ownEvents.filter((e) => e.settings.projectId === scopeKey) : ownEvents;
   const nameOf = (eventId: string) =>
     ownEvents.find((e) => e.eventId === eventId)?.settings.name || eventId;
@@ -199,7 +201,10 @@ export function StudioMultiExports({
                   )
                 }
               />
-              {event.settings.name || "이름 없는 행사"}
+              <span className="min-w-0 break-words">
+                {event.settings.name || "이름 없는 행사"}
+                <span className="ml-2 text-[12px] text-(--hc-muted)">{eventDateCopy(event)}</span>
+              </span>
             </label>
           ))}
         </fieldset>
@@ -211,7 +216,7 @@ export function StudioMultiExports({
         onClick={() => void create()}
         className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
       >
-        {busy === "create" ? "만드는 중…" : `고른 행사 사진 묶기 (${pickedCount})`}
+        {busy === "create" ? <Busy>만드는 중</Busy> : `고른 행사 사진 묶기 (${pickedCount})`}
       </button>
       <p className="text-[12px] text-(--hc-muted)">
         <Sentences text={`고른 행사마다 보이는 완성 사진을 모두 담아요. 합쳐서 ${MAX_EXPORT_PHOTOS.toLocaleString("ko-KR")}장까지, 행사마다 폴더로 나뉘고, 다 된 묶음은 24시간 동안 받을 수 있어요. 사진 묶음 권한이 있는 행사만 담을 수 있어요.`} />
@@ -227,7 +232,7 @@ export function StudioMultiExports({
 
       <ExportList
         exports={exports}
-        busy={busy !== null}
+        busy={busy}
         onDownload={(item) => void download(item)}
         summaryClassName="min-w-0"
         detail={(item) =>

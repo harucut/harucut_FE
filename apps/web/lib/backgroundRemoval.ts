@@ -24,7 +24,7 @@ function getRemoveBackgroundModule() {
   return removeBackgroundModulePromise;
 }
 
-export function buildBackgroundRemovedFileName(fileName: string) {
+function buildBackgroundRemovedFileName(fileName: string) {
   const trimmed = fileName.trim();
   const withoutExtension = trimmed.replace(/\.[^.]+$/, "") || "photo";
   return `${withoutExtension}-cutout.png`;

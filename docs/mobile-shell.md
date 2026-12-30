@@ -30,8 +30,8 @@
 **앱에 web 타깃은 없다.** Expo 프로젝트라 `expo start --web` 이 있을 법하지만 이 앱에서는
 성립하지 않는다 — 셸이 그리는 것은 WebView 하나인데 `react-native-webview` 에 web 구현이
 없다(패키지의 `lib/` 에 `.web.js` 가 하나도 없다). 그 위에서 돌리면 빈 화면이다.
-그래서 `web` 스크립트와 `app.json` 의 web 블록, web 전용 의존성(`react-native-web`·`react-dom`)을
-두지 않는다. 웹을 보고 싶으면 그냥 웹을 연다 — 그게 이 앱이 띄우는 것과 같은 화면이다.
+그래서 `web` 스크립트와 `app.json` 의 web 블록, `react-native-web` 을 두지 않는다. `react-dom` 은 Expo 57 의
+공식 의존성 조합을 맞추려고 들어 있을 뿐이다. 웹을 보고 싶으면 그냥 웹을 연다 — 그게 이 앱이 띄우는 것과 같은 화면이다.
 
 ## 브리지 판 수 — 옛 앱이 최신 웹을 연다
 
@@ -43,7 +43,7 @@
 로 조용히 지나가고, 답을 기다리던 웹은 타임아웃(60~120초)까지 버튼이 묶인다.
 
 그래서 **웹이 답을 기다리는 메시지를 새로 넣을 때 `BRIDGE_VERSION` 을 올린다**
-(`apps/mobile/lib/native-bridge.ts`). 웹은 보내기 전에 그 숫자를 보고, 모르는 셸이면 보내지
+(`packages/shared/src/native-bridge-protocol.ts` — 기능별 첫 판도 그 파일의 `BRIDGE_FEATURE_VERSION` 이 갖는다). 웹은 보내기 전에 그 숫자를 보고, 모르는 셸이면 보내지
 않고 곧바로 진행한다.
 
 | 판 수 | 더해진 것 | 웹이 보는 곳 |
@@ -53,6 +53,8 @@
 | 3 | `iap-products` · `iap-purchase` · `iap-restore` · `iap-finish`(앱 구독, P4-B) | `supportsStorePurchase` 의 `STORE_PURCHASE_SHELL_VERSION`(`packages/shared/src/store-purchase.ts`). 모르는 셸이면 업데이트를 안내한다 — 웹 결제로 우회하지 않는다 |
 | 4 | `push-token`(서버 푸시 기기 등록) | `nativePushToken` 의 `PUSH_TOKEN_SHELL_VERSION`. 알림 권한이 있을 때만 토큰을 준다 — 권한은 묻지 않는다 |
 | 5 | `share-image`(사진 파일 공유, `expo-sharing`) | `nativeShareImage` 의 `SHARE_IMAGE_SHELL_VERSION`. 모르는 셸이면 예전처럼 링크를 `share` 로 넘긴다(`lib/share.ts` 의 `sharePhoto`). 답은 공유 창이 닫혀야 와서 10분까지 기다린다 |
+| 6 | `share-instagram-story`(인스타그램 스토리로 바로) | `BRIDGE_FEATURE_VERSION.instagramStory`. 모르는 셸이면 `share-image` 로 공유 창을 띄운다 |
+| 7 | Apple 로그인도 시스템 브라우저로 연다(메시지는 그대로) | `BRIDGE_FEATURE_VERSION.appleLogin`. 모르는 셸이면 업데이트를 안내한다 |
 
 답을 기다리지 않는 메시지(`haptic`·`theme`)는 옛 셸이 흘려도 잃을 것이 없어 판 수를 보지 않는다.
 
@@ -74,47 +76,31 @@
 
 ## 셸이 WebView 를 부리는 길 — `ref`
 
-셸이 WebView 에 지시하는 것은 전부 `webViewRef` 를 거친다. 그런데 **`<WebView>` 에 `ref` 가
-붙어 있지 않았다** — 선언만 있고 element 에는 넘기지 않아 `webViewRef.current` 가 늘 `null`
-이었다. `?.` 로 이어 놓은 **여섯 자리**가 통째로 무동작이었다.
+셸이 WebView 에 지시하는 것은 전부 `webViewRef` 를 거친다. `<WebView>` 에서 `ref` 를 빼면 `?.` 때문에 오류 없이
+전부 무동작이 되고, 웹은 답을 기다리다 타임아웃까지 묶인다(저장·공유·알림이 전부 실패한다).
 
-| 자리 | 하는 일 | 붙기 전 |
-|---|---|---|
-| `reply()` | `injectJavaScript` 로 브리지 응답을 웹에 돌려준다 | **답이 한 번도 가지 않았다** |
-| 하드웨어 뒤로가기 | `goBack` | 눌러도 아무 일 없음 |
-| 실패 화면 `다시 시도` | `reload` | 무동작 |
-| `onContentProcessDidTerminate` | `reload` | 흰 화면 그대로 |
-| `onRenderProcessGone` | `reload` | 흰 화면 그대로 |
-| `onOpenWindow` | `injectJavaScript` 로 같은 웹 안에서 연다 | 링크가 죽어 있었다 |
-
-가장 무거운 것은 `reply()` 다. 웹은 답을 기다리다 타임아웃까지 묶인다 —
-`save-end` 120초, `share`·`notify-permission` 120초, 나머지 60초
-(`apps/web/lib/nativeBridge.ts`). 즉 앱 안의 **저장·공유·알림 버튼이 전부 실패**했다.
-
-`ref` 를 붙이면서, 애초에 `reload()` 로는 되살아나지 않는 두 자리를 새 인스턴스로 바꿨다.
+되살릴 때 `reload()` 로 되는 자리와 새 인스턴스를 올려야 하는 자리가 다르다.
 
 - **실패 화면의 `다시 시도`** — 실패 화면은 WebView 를 트리에서 빼고 그린다. 그 사이 ref 는
   비어 있어 `reload()` 를 부를 상대가 없다. `key` 를 바꿔 새 인스턴스를 올리고, 실패했던
   주소를 다시 연다.
 - **`onRenderProcessGone`(안드로이드)** — 안드로이드는 이 콜백이 온 WebView 를 죽은 객체로
   규정한다(`WebViewClient.onRenderProcessGone` 문서: 이후 어떤 메서드도 부르지 말고 뷰
-  계층에서 걷어낼 것). `reload()` 로는 살아나지 않아 새 인스턴스를 올린다.
-
-`onContentProcessDidTerminate`(iOS·macOS)는 그대로 `reload()` 다 — 여기서는 WebView 객체가
-살아 있고, URL 이 비었을 때도 라이브러리가 `source` 로 되돌아간다
-(`apple/RNCWebViewImpl.m` 의 `reload`). **다만 횟수를 센다** — 아래 "되살리기를 언제 멈추나".
+  계층에서 걷어낼 것). 그래서 새 인스턴스를 올린다.
+- **`onContentProcessDidTerminate`(iOS·macOS)** — `reload()` 다. 여기서는 WebView 객체가
+  살아 있고, URL 이 비었을 때도 라이브러리가 `source` 로 되돌아간다
+  (`apple/RNCWebViewImpl.m` 의 `reload`). **다만 횟수를 센다** — 아래 "되살리기를 언제 멈추나".
 
 새 인스턴스를 올릴 때는 `canGoBack` 같은 이전 인스턴스 기준 값도 같이 비운다. 남겨 두면
 기록이 빈 WebView 에 `goBack()` 을 불러 뒤로가기가 먹통이 된다.
 
-### 지금 남은 자리와, 실패 화면에서 닿지 않는 것
-
-지금 `webViewRef.current` 를 쓰는 자리는 **다섯**이다. 위 표에서 `reload` 두 자리가 remount 로
-바뀌고, 로그인 기록 정리(`clearHistory`)가 새로 들어왔다.
+### `ref` 를 쓰는 자리와, 실패 화면에서 닿지 않는 것
 
 | 자리 | 실패 화면에서는 |
 |---|---|
 | `reply()` | **닿지 않는다.** 물어본 문서가 이미 사라져 답할 곳도 없다 |
+| 푸시 알림을 눌렀을 때의 이동 | **ref 를 쓰지 않는다.** 실패 화면을 걷고 새 인스턴스로 목적지를 연다(`openFresh`) |
+| 앱 로그인 뒤의 이동 | 시스템 브라우저에 다녀온 사이 실패했으면 위 줄과 같이 `openFresh` 로 연다 |
 | `handleNavigation` 의 `clearHistory` | WebView 콜백이라 애초에 오지 않는다 |
 | 하드웨어 뒤로가기 `goBack` | **부르지 않는다** — 아래 참고 |
 | `onContentProcessDidTerminate` 의 `reload` | WebView 콜백이라 애초에 오지 않는다 |
@@ -185,13 +171,13 @@
 - iOS: `decidePolicyForNavigationAction` 에서만 이 이벤트가 나오므로 같은 문서 안 이동은
   애초에 오지 않는다 — 그대로 끊는다
 
-`loading` 은 진행률만이 아니다. 14.0.1 은 `!mLastLoadFailed && getProgress() != 100` 으로
+`loading` 은 진행률만이 아니다. 13.16.1 은 `!mLastLoadFailed && getProgress() != 100` 으로
 만든다(`RNCWebViewClient.createWebViewEvent`). 로드가 실패하면 `onReceivedError` 가
 `mLastLoadFailed` 를 세우고 완료 이벤트를 **합성해** 내보내는데, 그 뒤 다음 `onPageStarted`
 까지 이 값은 진행률과 무관하게 거짓이다. 즉 **실패 뒤에 오는 이벤트로는 이 문을 통과하지
 못한다** — 그래서 실패 경로는 `onError` 가 직접 끊는다.
 
-문서가 사라지는 자리는 다섯이고, 다섯이 모두 끊는다.
+문서가 사라지는 자리는 모두 전송을 끊는다(`cancelTransfers`).
 
 | 자리 | 무엇이 사라지나 |
 |---|---|
@@ -200,13 +186,12 @@
 | `onError` · 5xx `onHttpError` | 로드 실패 — 실패 화면이 WebView 를 트리에서 뺀다 |
 | `onRenderProcessGone` | 렌더 프로세스 사망 (안드로이드) |
 | 실패 화면 `다시 시도` | 새 인스턴스로 교체 |
-
-뒤의 둘은 같은 `remountWebView()` 를 거치므로 끊는 자리도 하나다.
+| 푸시 알림·앱 로그인 콜백으로 새로 띄울 때 | 새 인스턴스로 교체 |
 
 ### `onError`·`onHttpError` 는 최상위 문서만 들고 온다
 
 정상적으로 열린 페이지에서 이미지·폰트·iframe 이 500 을 받아도 이 두 문에는 오지 않는다.
-`react-native-webview` 14.0.1 소스로 확인했다.
+`react-native-webview` 13.16.1 소스로 확인했다.
 
 - 안드로이드 `onHttpError` — `RNCWebViewClient.onReceivedHttpError` 가
   `request.isForMainFrame()` 일 때만 이벤트를 쏜다. 프레임워크 콜백 자체는 모든 리소스에서
@@ -346,64 +331,17 @@ iOS 는 이 개념이 없어 아무 일도 안 하고 성공으로 답한다(웹
 돌아오는 것은 실기기에서만 보인다. 지금 확인된 것은 브리지 프로토콜 왕복
 (`apps/web/lib/nativeBridge.test.ts`)과 라이브러리 소스의 분기 조건까지다.
 
-## 소셜 로그인 — 지금 구조로는 구글이 언제 막혀도 이상하지 않다
+## 소셜 로그인
 
-### 지금 흐름 (실측)
+### 지금 흐름
 
-```
-GET /oauth2/authorization/google      → 302 accounts.google.com
-   (사용자 로그인)                     → 302 {baseUrl}/login/oauth2/code/google
-CustomOAuth2SuccessHandler            → Set-Cookie: accessToken, refreshToken
-                                      → 302 {FRONTEND_URL}/oauth2/callback
-```
+카카오·네이버는 WebView 안에서 끝난다. 백엔드가 `Set-Cookie`(accessToken·refreshToken)를 붙여
+`{FRONTEND_URL}/oauth2/callback` 으로 302 하므로, 쿠키가 WebView 저장소에 남는다.
 
-`CustomOAuth2SuccessHandler` 를 jar 에서 열어 확인했다 — 세션을 **쿠키로만** 넘긴다.
-URL 에 토큰도, 교환용 코드도 없다.
-
-셸은 이 흐름을 **WebView 안에 붙잡아 둔다**(`onShouldStartLoadWithRequest` 에서
-`/oauth2/authorization/`·kakao·naver·google 도메인을 통과시킨다). 쿠키가 WebView 저장소에
-남아야 로그인이 유지되기 때문이다.
-
-### 문제
-
-구글 OAuth 2.0 정책은 **임베디드 WebView 를 금지한다.** 걸리면 `disallowed_useragent` 로
-로그인이 막힌다. 카카오·네이버는 현재 WebView 를 허용한다.
-
-> 직접 테스트한 결과: 안드로이드 WebView UA(`; wv`) + `X-Requested-With: com.harucut.app`
-> 로 구글 인증 URL 을 따라가 봤을 때 **오늘은 차단되지 않았다**(로그인 화면까지 200).
-> 즉 지금은 동작할 수 있다. 그러나 이건 구글이 언제든 조일 수 있는 정책 위반 상태이고,
-> 조여지는 순간 **앱의 구글 로그인이 통째로 죽는다.** 배포 후에 알게 되는 종류의 사고다.
-
-### 왜 "그냥 외부 브라우저로 열면 된다"가 안 되나
-
-외부 브라우저(Custom Tabs / `ASWebAuthenticationSession`)로 열면 구글 정책은 지켜진다.
-그런데 **쿠키가 브라우저 쿠키통에 저장된다.** WebView 는 그 쿠키를 볼 수 없다.
-사용자는 브라우저에서 로그인을 마치고 앱으로 돌아오는데 앱은 여전히 로그아웃 상태다.
-
-**즉 백엔드가 도와주지 않으면 이 문제는 프론트에서 풀 수 없다.**
-
----
-
-## 백엔드에 요청할 것
-
-**정본은 [`docs/app-shell-backend-requests.md`](./app-shell-backend-requests.md) 다.**
-목록도 개수도 여기 옮겨 적지 않는다 — 두 곳에 적으면 한쪽만 갱신돼 어긋난다.
-(바로 이 자리가 「여기 옮겨 적지 않는다」고 해 놓고 세 항목을 그대로 베껴 두고 있었다.
-그 사이 정본은 일곱 항목이 됐다.)
-
-**셸 때문에 생긴 것**만 짚어 둔다 — 그 셋이 이 문서의 관심사다: §1 OAuth 일회용 코드,
-§2 비회원 합성 경로, §3 푸시 기기 토큰 등록. 나머지(§4~§7)와 각 항목이 오늘도 막혀
-있는지는 정본의 맨 아래 표에서 본다.
-
-### 구글 차단은 지금 재현되지 않는다 — 그래서 더 위험하다
-
-직접 확인했다. 안드로이드 WebView UA(`; wv`) + `X-Requested-With: com.harucut.app` 로
-구글 인증 URL 을 따라가 봤을 때 **오늘은 막히지 않았다** — 로그인 화면까지 200 으로 열렸고,
-일반 Chrome UA 대조군과 응답 차이가 없었다.
-
-즉 지금은 동작할 수 있다. 그러나 정책 위반 상태인 것은 그대로라, 구글이 조이는 순간
-**배포된 앱의 구글 로그인이 통째로 죽는다.** 배포 후에 알게 되는 종류의 사고다.
-"오늘 되니까 괜찮다"로 읽지 말 것.
+구글·Apple 은 셸이 시작 주소를 가로채 시스템 브라우저로 연다. 구글은 임베디드 WebView 의 OAuth 를
+정책으로 금지한다. 시스템 브라우저의 쿠키는 WebView 가 볼 수 없어서, 백엔드가 쿠키 대신 1회용 코드를
+`harucut://oauth2/callback` 으로 돌려주고 WebView 안의 웹이 그 코드를 쿠키로 바꾼다. 단계는 위 표의
+「구글·Apple 로그인」 줄에 있다. **실기기 왕복은 확인하지 못했다.**
 
 ## 알림을 눌렀을 때
 
@@ -425,27 +363,11 @@ URL 에 토큰도, 교환용 코드도 없다.
 지금은 없다. 아래는 **해결된 기록**이다.
 
 - ~~**안드로이드 알림 아이콘**~~ (2026-09-02 해결). 안드로이드는 상태바 아이콘을 그릴 때
-  **알파 채널만** 본다 — 색은 버리고 실루엣을 `app.json` 의 `color`(`#1ED760`)로 칠한다.
-  그래서 풀컬러 `icon.png` 를 주면 바깥 라운드 사각형이 불투명이라 **초록 사각형 하나**만
+  **알파 채널만** 본다 — 색은 버리고 실루엣을 `app.json` 의 `color`(`#C8F135`)로 칠한다.
+  그래서 풀컬러 `icon.png` 를 주면 바깥 라운드 사각형이 불투명이라 **단색 사각형 하나**만
   뜬다. 디자인을 기다리는 대신 **웹 로고에서 실루엣을 구워** 쓴다:
   `node scripts/gen-notification-icon.mjs` → `apps/mobile/assets/images/notification-icon.png`
   (96×96, 몸통을 버리고 네 칸만 흰색). 좌표의 소유자는
   `packages/shared/src/brand-mark.ts` 이고 웹 헤더의 `BrandMark` 도 같은 값을 읽는다 —
   마크를 고치려면 shared 를 고치고 스크립트를 다시 돌린다.
   결과 검사: 알파가 **네 개의 띠**로 끊겨 있어야 한다(불투명 18%). 한 덩어리면 사각형이다.
-
-## 이번에 고친 것
-
-1. **WebView 프로세스가 죽으면 흰 화면으로 남던 것** — `onContentProcessDidTerminate`(iOS)·
-   `onRenderProcessGone`(안드로이드)를 받아 다시 띄운다. 앱을 백그라운드에 두면 OS 가
-   메모리 회수로 콘텐츠 프로세스를 먼저 죽이는데, 아무도 되살리지 않으면 사용자는
-   강제 종료 말고 할 게 없었다. 셸 앱에서 가장 흔한 "먹통" 신고가 이 자리다.
-   되살리는 방법은 플랫폼마다 다르다 — 위 "셸이 WebView 를 부리는 길" 참고.
-2. **`target="_blank"` 링크가 안드로이드에서 아무 반응이 없던 것** — `setSupportMultipleWindows`
-   기본값이 `true` 인데 `onOpenWindow` 핸들러가 없으면 링크가 그냥 무시된다.
-   회원가입 화면이 약관·개인정보처리방침을 이 방식으로 연다 — **동의를 받는 화면에서
-   정작 그 문서를 열 수 없었다.**
-3. **라이트 테마에서 상태바 글자가 안 보이던 것** — 셸이 `style="light"` 로 못박고 있었다.
-   웹이 테마를 알려 주고(`nativeSetColorScheme`) 셸이 맞춘다.
-4. **새로고침할 방법이 없던 것** — `pullToRefreshEnabled`.
-5. **알림** — 권한 요청(마이페이지 → 설정)과 합성 완료 로컬 알림.

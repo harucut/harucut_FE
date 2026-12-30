@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { GrantChecks, OperatorGrantList, useOperatorGrants } from "@/components/studio/operatorGrants";
-import { getUserFacingApiErrorMessage } from "@/lib/apiError";
+import { useBusyRun } from "@/components/studio/studioShared";
 import {
   EVENT_OPERATIONS,
   OPERATION_LABEL,
@@ -11,6 +11,7 @@ import {
   type EventOperation,
 } from "@/lib/studio/accessApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 /**
  * 행사 운영자 배정(ADR-0009 §3, P3-2). OWNER·ADMIN 이 공간의 운영 담당(OPERATOR)에게 이 행사의 운영 권한을 준다.
@@ -34,6 +35,7 @@ export function StudioEventOperators({
     draft,
     setDraft,
     error,
+    load,
   } = useOperatorGrants(
     workspaceId,
     useCallback(async () => {
@@ -45,30 +47,27 @@ export function StudioEventOperators({
     }, [eventId]),
     "운영자를 불러오지 못했어요.",
   );
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, notice, setNotice, run } = useBusyRun();
 
-  const save = async (userId: string) => {
-    setBusy(userId);
-    setNotice(null);
-    try {
-      const operations = EVENT_OPERATIONS.filter((op) => (draft[userId] ?? []).includes(op));
-      const grant = await assignEventOperator(eventId, userId, operations);
-      const next = grant.operations ?? operations;
-      setAssigned((prev) => ({ ...prev, [userId]: next }));
-      setDraft((prev) => ({ ...prev, [userId]: next }));
-      setNotice(next.length ? "운영 권한을 저장했어요." : "운영 권한을 뺐어요.");
-      onSaved();
-    } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, "운영 권한을 저장하지 못했어요."));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const save = (userId: string) =>
+    run(
+      userId,
+      async () => {
+        const operations = EVENT_OPERATIONS.filter((op) => (draft[userId] ?? []).includes(op));
+        const grant = await assignEventOperator(eventId, userId, operations);
+        const next = grant.operations ?? operations;
+        setAssigned((prev) => ({ ...prev, [userId]: next }));
+        setDraft((prev) => ({ ...prev, [userId]: next }));
+        setNotice(next.length ? "운영 권한을 저장했어요." : "운영 권한을 뺐어요.");
+        onSaved();
+      },
+      "운영 권한을 저장하지 못했어요.",
+    );
 
   return (
     <OperatorGrantList
       error={error}
+      onRetry={() => void load()}
       operators={operators}
       target="행사"
       notice={
@@ -106,7 +105,7 @@ export function StudioEventOperators({
                 onClick={() => void save(operator.userId)}
                 className="hc-button-primary h-11 self-start rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
               >
-                {busy === operator.userId ? "저장하는 중…" : "저장"}
+                {busy === operator.userId ? <Busy>저장 중</Busy> : "저장"}
               </button>
             ) : null}
           </li>

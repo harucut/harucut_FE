@@ -156,6 +156,41 @@ describe("themeEditorStore 되돌리기·다시 하기", () => {
   });
 });
 
+describe("themeEditorStore 누끼 모드", () => {
+  // 켜져 있으면 캔버스의 칸이 누르기를 가로채 레이어를 고를 수 없다. 끄는 곳이 단추뿐이라 다음 프레임까지 남았다.
+  it("다른 프레임·저장본·초안을 열면 꺼진다", () => {
+    const store = useThemeEditorStore.getState();
+    const cutMode = () => useThemeEditorStore.getState().cutMode;
+    store.setFrameId("classic-4");
+
+    store.setCutMode(true);
+    store.setFrameId("grid-4");
+    expect(cutMode()).toBe(false);
+
+    store.setCutMode(true);
+    store.importJson({ frameId: "classic-4", components: [] });
+    expect(cutMode()).toBe(false);
+
+    store.setCutMode(true);
+    store.hydrateDraft({
+      ownerId: "o",
+      frameId: "classic-4",
+      backgroundColor: "abcdef",
+      background: { type: "COLOR", value: "abcdef" },
+      cellCutouts: [true, false, false, false],
+      cells: null,
+      components: [],
+      savedAt: 1,
+    });
+    expect(cutMode()).toBe(false);
+    expect(useThemeEditorStore.getState()).toMatchObject({ backgroundColor: "abcdef", cellCutouts: [true, false, false, false] });
+
+    store.setCutMode(true);
+    store.reset();
+    expect(cutMode()).toBe(false);
+  });
+});
+
 describe("themeEditorStore 잠금 저장·재열기(F1-3)", () => {
   it("불러온 잠금을 유지하고, 내보낼 때도 싣는다", () => {
     const json = makeJson(["a", "b"]);

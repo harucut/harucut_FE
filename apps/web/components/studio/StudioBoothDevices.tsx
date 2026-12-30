@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QrCode } from "@/components/qr/QrCode";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -17,6 +17,7 @@ import {
   type BoothDevice,
 } from "@/lib/studio/studioApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 const STATUS_LABEL: Record<BoothDevice["status"], string> = {
   PENDING_PAIRING: "연결 대기",
@@ -78,9 +79,14 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
   const [now, setNow] = useState(() => Date.now());
   const [copiedDevice, setCopiedDevice] = useState<string | null>(null);
 
+  // 목록의 세대. 새로 묻거나 기기를 바꾸면(추가·교체·해제) 올린다 — 그 전에 떠난 조회가 늦게 와서 해제한 기기를 되살리지 않게.
+  const listGenerationRef = useRef(0);
+
   const load = useCallback(async () => {
+    const generation = ++listGenerationRef.current;
     try {
       const list = await listBoothDevices(eventId);
+      if (generation !== listGenerationRef.current) return;
       setDevices(list);
       setNow(Date.now());
       // 연결 대기일 때 받은 코드는 기기가 연결되면(다른 상태가 되면) 더 쓸 데가 없다.
@@ -93,6 +99,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
       });
       setError(null);
     } catch (cause) {
+      if (generation !== listGenerationRef.current) return;
       setError(getUserFacingApiErrorMessage(cause, "부스 기기 목록을 불러오지 못했어요. 아래에서 다시 불러와 주세요."));
     }
   }, [eventId]);
@@ -114,8 +121,20 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
   const waitingPairing = Object.values(codes).some((c) => c.pending);
   useEffect(() => {
     if (!waitingPairing) return;
-    const timer = window.setInterval(() => void load(), PAIRING_POLL_MS);
-    return () => window.clearInterval(timer);
+    // 앞 조회가 끝난 뒤에 다음 조회를 예약한다. 고정 간격이면 느린 회선에서 매번 새 요청이 앞 응답을 버리게 한다.
+    let cancelled = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      timer = window.setTimeout(async () => {
+        await load();
+        if (!cancelled) schedule();
+      }, PAIRING_POLL_MS);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [waitingPairing, load]);
 
   const remember = (device: BoothDevice) => {
@@ -129,7 +148,8 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
     setNow(() => Date.now());
   };
 
-  const replaceInList = (device: BoothDevice) =>
+  const replaceInList = (device: BoothDevice) => {
+    listGenerationRef.current += 1;
     setDevices((prev) => {
       const list = prev ?? [];
       const found = list.some((d) => d.deviceId === device.deviceId);
@@ -137,6 +157,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
       const plain = { ...device, pairingCode: undefined };
       return found ? list.map((d) => (d.deviceId === device.deviceId ? plain : d)) : [...list, plain];
     });
+  };
 
   const run = async (key: string, task: () => Promise<void>, fallback: string) => {
     setBusy(key);
@@ -261,7 +282,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
                         }
                         className="h-11 rounded-full border border-(--hc-border) px-3 text-[13px] font-semibold disabled:opacity-50"
                       >
-                        {device.status === "ACTIVE" ? "다른 기기로 바꾸기" : "코드 다시 받기"}
+                        {device.status === "ACTIVE" ? "다른 기기로 바꾸기" : busy === device.deviceId ? <Busy>받는 중</Busy> : "코드 다시 받기"}
                       </button>
                       <button
                         type="button"
@@ -333,7 +354,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
             disabled={!nameOk || busy !== null}
             className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
           >
-            {busy === "add" ? "추가하는 중…" : "기기 추가"}
+            {busy === "add" ? <Busy>추가 중</Busy> : "기기 추가"}
           </button>
           {!nameOk ? <p className="w-full text-[12px] text-(--hc-muted)">기기 이름을 적으면 추가할 수 있어요.</p> : null}
         </form>
@@ -352,7 +373,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
               : "새 연결 코드를 받아요. 새 기기에서 그 코드를 입력하는 순간 지금 연결된 기기는 끊겨요."
           }
           confirmLabel={confirm.kind === "revoke" ? "해제" : "새 코드 받기"}
-          runningLabel="처리하는 중…"
+          runningLabel="처리 중"
           running={busy === confirm.device.deviceId}
           destructive={confirm.kind === "revoke"}
           onClose={() => setConfirm(null)}

@@ -17,7 +17,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useCaptureFlow } from "@/app/create/capture/_hooks/useCaptureFlow";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
-import { recordingContext } from "@/lib/canvas/fakeCanvas";
+import { recordingContext } from "@/tests/fakeCanvas";
 import type { FrameId } from "@/constants/frames";
 
 const mockReplace = jest.fn();

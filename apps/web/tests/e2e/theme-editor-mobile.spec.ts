@@ -51,7 +51,10 @@ test("모바일에서는 도구를 하나씩 하단 시트로 열고 캔버스�
   expect(canvasBox.y + canvasBox.height).toBeLessThanOrEqual(sheetBox.y + 1);
   await page.screenshot({ path: testInfo.outputPath("editor-mobile-assets.png") });
 
+  // 소재를 내려 보다 도구를 바꿔도 새 도구는 맨 위부터 보인다.
+  await sheet.evaluate((node) => node.scrollTo(0, 200));
   await tools.getByRole("button", { name: "배경" }).click();
+  expect(await sheet.evaluate((node) => node.scrollTop)).toBe(0);
   await expect(page.getByRole("button", { name: "블러시 핑크", exact: true })).toBeVisible();
   await expect(page.getByText("아직 업로드한 사진이 없어요.")).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("editor-mobile-background.png") });

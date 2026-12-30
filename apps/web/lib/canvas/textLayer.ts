@@ -19,7 +19,7 @@ import { canvasToBlob } from "@/lib/canvas/toBlob";
  * 400 GEN-002 로 거부된다.
  */
 
-export type ResolvedTextStyle = {
+type ResolvedTextStyle = {
   fontFamily: string;
   fontSize: number;
   fill: string;
@@ -28,7 +28,7 @@ export type ResolvedTextStyle = {
 };
 
 /** 글자 스타일 기본값. 편집기에서 값이 빠져 있어도 캔버스 렌더들이 같은 것을 쓰게 한다. */
-export function resolveTextStyle(
+function resolveTextStyle(
   styleJson: Record<string, unknown> | undefined | null,
 ): ResolvedTextStyle {
   const style = styleJson ?? {};

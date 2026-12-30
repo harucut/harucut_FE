@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ExportList, ExportLoadError, openWithoutReferrer, useExportList } from "@/components/studio/exportShared";
+import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
   MAX_EXPORT_PHOTOS,
@@ -12,6 +13,10 @@ import {
   type PhotoExport,
 } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
+
+/** 묶기를 시작했다는 답이 화면 아래 띠에 머무는 시간. */
+const BAR_NOTICE_MS = 6_000;
 
 /**
  * 사진 묶음 다운로드(R5 8절, ADR-0008 §4). 요청 하나가 긴 압축을 맡지 않는다 — 만들기를 누르면 서버가 접수하고,
@@ -35,8 +40,16 @@ export function StudioPhotoExports({
 }) {
   const narrowed = Object.fromEntries(Object.entries(filter ?? {}).filter(([, value]) => value !== undefined)) as NonNullable<typeof filter>;
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // inBar: 화면 아래 띠에서 눌렀다. 그 띠에 답한다 — 이 구역은 사진을 고르는 동안 화면 밖에 있다.
+  const [notice, setNotice] = useState<(KindNoticeValue & { inBar: boolean }) | null>(null);
   const { exports, loadError, load, prepend } = useExportList(useCallback(() => listPhotoExports(eventId), [eventId]));
+
+  // 묶기를 시작했다는 답은 잠시 띠에 남겼다가 이 구역으로 옮긴다. 실패는 고른 사진이 남아 있는 동안 띠에 둔다.
+  useEffect(() => {
+    if (!notice?.inBar || notice.kind !== "ok") return;
+    const timer = window.setTimeout(() => setNotice({ ...notice, inBar: false }), BAR_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const create = async (target: Parameters<typeof createPhotoExport>[1], key: string) => {
     setBusy(key);
@@ -44,10 +57,14 @@ export function StudioPhotoExports({
     try {
       const created = await createPhotoExport(eventId, target);
       prepend(created);
-      setNotice(`${created.photoCount}장을 묶고 있어요. 다 되면 아래에서 받을 수 있어요.`);
+      setNotice({
+        kind: "ok",
+        text: `${created.photoCount}장을 묶고 있어요. 다 되면 「한꺼번에 받기」에서 받을 수 있어요.`,
+        inBar: key === "selected",
+      });
       onCreated();
     } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, "묶음을 만들지 못했어요."));
+      setNotice({ kind: "error", text: getUserFacingApiErrorMessage(cause, "묶음을 만들지 못했어요."), inBar: key === "selected" });
     } finally {
       setBusy(null);
     }
@@ -60,7 +77,7 @@ export function StudioPhotoExports({
       const { url } = await getPhotoExportDownload(eventId, item.exportId);
       openWithoutReferrer(url);
     } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, "묶음을 받지 못했어요."));
+      setNotice({ kind: "error", text: getUserFacingApiErrorMessage(cause, "묶음을 받지 못했어요."), inBar: false });
       // 만료 · 무효(담긴 사진이 지워짐 등)는 서버가 그 자리에서 상태를 바꾼다 — 목록을 맞춘다.
       if (getApiErrorDetails(cause).code === "EXPORT-002") void load();
     } finally {
@@ -70,6 +87,7 @@ export function StudioPhotoExports({
 
   const tooMany = selectedIds.length > MAX_EXPORT_PHOTOS;
   const selecting = selectedIds.length > 0;
+  const barNotice = notice?.inBar && (selecting || notice.kind === "ok") ? notice : null;
 
   return (
     <section aria-labelledby="studio-exports-title" className="flex flex-col gap-3">
@@ -87,6 +105,16 @@ export function StudioPhotoExports({
             : "flex flex-wrap gap-2"
         }
       >
+        {selecting && tooMany ? (
+          <p role="alert" className="w-full text-[13px] text-(--hc-danger)">
+            {MAX_EXPORT_PHOTOS.toLocaleString("ko-KR")}장까지만 고를 수 있어요.
+          </p>
+        ) : null}
+        {selecting && barNotice ? (
+          <div className="w-full">
+            <KindNotice notice={barNotice} />
+          </div>
+        ) : null}
         {selecting ? (
           <span className="mr-auto text-[13px] font-semibold">
             <span className="font-mono tabular-nums">{selectedIds.length}</span>장 골랐어요
@@ -107,7 +135,7 @@ export function StudioPhotoExports({
           onClick={() => void create({ photoIds: selectedIds }, "selected")}
           className={`h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50 ${selecting ? "hc-button-primary" : "hc-button-secondary"}`}
         >
-          고른 사진 묶어 받기 ({selectedIds.length})
+          {busy === "selected" ? <Busy>묶는 중</Busy> : `고른 사진 묶어 받기 (${selectedIds.length})`}
         </button>
         {selecting ? null : (
           <button
@@ -116,26 +144,22 @@ export function StudioPhotoExports({
             onClick={() => void create({ filter: narrowed }, "all")}
             className="h-11 rounded-full border border-(--hc-border) px-4 text-[13px] font-semibold transition enabled:hover:border-(--hc-border-strong) disabled:opacity-50"
           >
-            {Object.keys(narrowed).length > 0 ? "이 조건의 사진 전체 묶어 받기" : "완성된 사진 전체 묶어 받기"}
+            {busy === "all" ? <Busy>묶는 중</Busy> : Object.keys(narrowed).length > 0 ? "이 조건의 사진 전체 묶어 받기" : "완성된 사진 전체 묶어 받기"}
           </button>
         )}
       </div>
+      {barNotice && !selecting ? (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center border-t border-(--hc-border) bg-(--hc-surface-soft) px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5 backdrop-blur-xl">
+          <KindNotice notice={barNotice} />
+        </div>
+      ) : null}
       <p className="text-[12px] text-(--hc-muted)">
         <Sentences text={`한 번에 ${MAX_EXPORT_PHOTOS.toLocaleString("ko-KR")}장까지 묶어요. 다 된 묶음은 24시간 동안 받을 수 있어요.`} />
       </p>
-      {tooMany ? (
-        <p role="alert" className="text-[13px] text-(--hc-danger)">
-          {MAX_EXPORT_PHOTOS.toLocaleString("ko-KR")}장까지만 고를 수 있어요.
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-[13px]">
-          <Sentences text={notice} />
-        </p>
-      ) : null}
+      {notice && !barNotice ? <KindNotice notice={notice} /> : null}
       {loadError ? <ExportLoadError message={loadError} label="목록 다시 불러오기" onRetry={() => void load()} /> : null}
 
-      <ExportList exports={exports} busy={busy !== null} onDownload={(item) => void download(item)} />
+      <ExportList exports={exports} busy={busy} onDownload={(item) => void download(item)} />
     </section>
   );
 }

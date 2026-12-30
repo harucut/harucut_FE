@@ -171,3 +171,37 @@ it("해제가 응답 없이 멈추면 상한 뒤에 풀고 결과를 모른다�
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByText(/응답이 늦어 결과를 확인하지 못했어요/)).toBeInTheDocument();
 });
+
+it("해제하기 전에 떠난 조회가 늦게 와도 해제한 기기를 되살리지 않는다", async () => {
+  const active = { deviceId: "d1", name: "입구", status: "ACTIVE" };
+  let releaseSlow: (value: unknown) => void = () => {};
+  mockList.mockResolvedValueOnce([active]).mockImplementationOnce(() => new Promise((resolve) => { releaseSlow = resolve; }));
+  mockRevoke.mockResolvedValue({ ...active, status: "REVOKED" });
+  renderDevices();
+
+  fireEvent.click(await screen.findByRole("button", { name: "해제" }));
+  fireEvent.click(screen.getByRole("button", { name: "기기 상태 새로고침" }));
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "해제" }));
+  });
+  expect(screen.getByText("해제됨")).toBeInTheDocument();
+  await act(async () => releaseSlow([active]));
+  expect(screen.getByText("해제됨")).toBeInTheDocument();
+});
+
+it("연결을 기다리는 조회는 앞 응답이 온 뒤에만 다시 묻는다", async () => {
+  mockCreate.mockResolvedValue({ deviceId: "d1", name: "입구", status: "PENDING_PAIRING", pairingCode: "K7QM-3XPA", pairingExpiresAt: in10min });
+  renderDevices();
+  fireEvent.change(await screen.findByLabelText("기기 이름"), { target: { value: "입구" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "기기 추가" }));
+  });
+  let releaseSlow: (value: unknown) => void = () => {};
+  mockList.mockImplementationOnce(() => new Promise((resolve) => { releaseSlow = resolve; }));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(mockList).toHaveBeenCalledTimes(2);
+  await act(async () => releaseSlow([{ deviceId: "d1", name: "입구", status: "ACTIVE" }]));
+  expect(screen.getByText("연결됨")).toBeInTheDocument();
+});

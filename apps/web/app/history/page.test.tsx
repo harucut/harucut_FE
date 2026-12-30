@@ -986,6 +986,8 @@ describe("기록 찾기(돋보기)", () => {
 
     expect(afterStart).toBe(calls + 1);
     expect(mockListMyMedia).toHaveBeenCalledTimes(afterStart);
+    expect(screen.getByLabelText("시작일")).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(screen.getByLabelText("종료일"));
     expect(screen.getByLabelText("시작일")).toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByRole("region", { name: "검색 결과" })).not.toBeInTheDocument();
   });

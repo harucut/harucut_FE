@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { FramePreview } from "@/components/frame/FramePreview";
+import { MarketingCtaBand } from "@/components/layout/MarketingCtaBand";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { MarketingNav } from "@/components/layout/MarketingNav";
 import { DEMO_PHOTOS, DEMO_PHOTOS_SMALL, DEMO_WEDDING_PHOTOS } from "@/constants/demoPhotos";
@@ -12,7 +13,6 @@ import { FRAME_CONFIGS } from "@/constants/frames";
   기능 화면(/features)은 촬영·꾸미기·보관 세 축을 한 번에 소개하고, 여기는 프레임 만들기 하나만 끝까지 말한다.
   적는 것은 편집기에 지금 있는 것뿐이다 — 주소가 /create·/theme 으로 시작하면 robots.txt 가 막는다.
 */
-const ACCENT = "#C8F135";
 
 // 편집기 패널에 지금 있는 것(BackgroundPanel·AssetPanel·InspectorPanel·레이어 목록).
 const TOOLS = [
@@ -69,7 +69,7 @@ export function FrameMakerView() {
                       frameId={frame.id}
                       images={DEMO_PHOTOS_SMALL}
                       borderColor="#141416"
-                      className="h-full! w-auto!"
+                      fit="height"
                     />
                   )}
                 </div>
@@ -104,7 +104,7 @@ export function FrameMakerView() {
                   images={DEMO_PHOTOS}
                   theme={DEMO_DECORATED_THEME}
                   borderColor="#141416"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
               <figcaption className="text-[12px] text-white/60">스티커와 글자를 얹은 프레임</figcaption>
@@ -116,7 +116,7 @@ export function FrameMakerView() {
                   images={DEMO_WEDDING_PHOTOS}
                   theme={DEMO_WEDDING_THEME}
                   borderColor="#F4F1EA"
-                  className="h-full! w-auto!"
+                  fit="height"
                 />
               </div>
               <figcaption className="text-[12px] text-white/60">결혼식 프레임</figcaption>
@@ -166,22 +166,7 @@ export function FrameMakerView() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-290 px-7 pb-22.5 pt-14">
-        <div
-          className="flex flex-wrap items-center justify-between gap-5 rounded-3xl px-10 py-9"
-          style={{ background: ACCENT }}
-        >
-          <h2 className="text-[30px] font-extrabold tracking-[-1px]" style={{ color: "#141803" }}>
-            내 프레임으로 찍어 볼까요?
-          </h2>
-          <Link
-            href="/login"
-            className="hc-button-neutral inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-7 text-[15px] font-extrabold"
-          >
-            시작하기 <ArrowRight className="h-4.75 w-4.75" />
-          </Link>
-        </div>
-      </section>
+      <MarketingCtaBand title="내 프레임으로 찍어 볼까요?" />
 
       <MarketingFooter tone="dark" />
     </main>

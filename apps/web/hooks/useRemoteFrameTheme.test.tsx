@@ -10,7 +10,7 @@ import { useGuestTrialStore } from "@/lib/guestTrialStore";
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { FrameId } from "@/constants/frames";
-import { useRemoteFrameThemeState } from "@/hooks/useRemoteFrameTheme";
+import { useRemoteFrameTheme, useRemoteFrameThemeState } from "@/hooks/useRemoteFrameTheme";
 import type { ThemeExportJson } from "@/lib/types/themeEditor";
 
 const mockGetFrame = jest.fn();
@@ -176,4 +176,64 @@ test.each([false, true])("게스트 프레임은 서버 조회를 하지 않는�
   expect(mockGetFrame).not.toHaveBeenCalled();
   expect(result.current.data).toBeNull();
   expect(result.current.isLoading).toBe(false);
+});
+
+/*
+  2026-12-25 실행 흔적에서 한 번도 지나가지 않은 갈래. 내용만 받는 껍데기(useRemoteFrameTheme)는
+  완성 화면(app/create/result/page.tsx)이 쓴다 — 화면 시험이 이 훅을 대역으로 갈아서 실행된 적이 없었다.
+*/
+test("이전 프레임의 늦은 실패는 새 프레임에 error 를 세우지 않는다", async () => {
+  let fail!: (error: Error) => void;
+  const next = { ...theme, background: { type: "COLOR" as const, value: "#abcdef" } };
+  mockGetFrame
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+    )
+    .mockResolvedValueOnce(next);
+  const { result, rerender } = renderHook(({ id }) => useRemoteFrameThemeState(id, "grid-4"), { initialProps: { id: 7 } });
+  rerender({ id: 8 });
+  await waitFor(() => expect(result.current.data).toEqual(next));
+
+  await act(async () => fail(new Error("late")));
+
+  expect(result.current.data).toEqual(next);
+  expect(result.current.error).toBeNull();
+  expect(result.current.isLoading).toBe(false);
+});
+
+test("기대하는 판형을 안 넘기면 읽어 온 프레임을 판형과 무관하게 쓴다", async () => {
+  mockGetFrame.mockResolvedValue({ ...theme, frameId: "polaroid-4" });
+
+  const { result } = renderHook(() => useRemoteFrameThemeState(7));
+
+  await waitFor(() => expect(result.current.data).toEqual({ ...theme, frameId: "polaroid-4" }));
+  expect(mockGetFrame).toHaveBeenCalledWith(7);
+});
+
+describe("useRemoteFrameTheme — 내용만 받는 껍데기", () => {
+  test("읽어 오면 내용을, 그 전에는 null 을 준다", async () => {
+    mockGetFrame.mockResolvedValue(theme);
+
+    const { result } = renderHook(() => useRemoteFrameTheme(7, "grid-4"));
+
+    expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current).toEqual(theme));
+  });
+
+  test.each([
+    ["조회 실패", () => mockGetFrame.mockRejectedValue(new Error("boom")), 7],
+    ["판형이 다름", () => mockGetFrame.mockResolvedValue({ ...theme, frameId: "polaroid-4" }), 7],
+    ["꾸민 프레임을 안 씀", () => undefined, null],
+  ])("%s 은 전부 null 이다 — 실패와 없음을 가르지 않는다", async (_label, arrange, id) => {
+    arrange();
+
+    const { result } = renderHook(() => useRemoteFrameTheme(id, "grid-4"));
+    await act(async () => {});
+    await waitFor(() => expect(result.current).toBeNull());
+
+    expect(mockGetFrame).toHaveBeenCalledTimes(id === null ? 0 : 1);
+  });
 });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight } from "lucide-react";
-import { serverDateTimeToMillis } from "@harucut/shared";
+import { kstDateParts, serverDateTimeToMillis } from "@harucut/shared";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { listRecentMedia } from "@/lib/userMediaApi";
 import type { UserMedia } from "@/lib/api-types";
@@ -52,7 +52,8 @@ function formatHeadingDate(dateKey: string) {
 function formatStripDate(item: UserMedia) {
   const date = getUserMediaDate(item);
   if (!date) return null;
-  return `${`${date.getMonth() + 1}`.padStart(2, "0")}.${`${date.getDate()}`.padStart(2, "0")}`;
+  const { month, day } = kstDateParts(date);
+  return `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}`;
 }
 
 function getNextDateRefreshDelay() {
@@ -279,7 +280,7 @@ function HeroPhoto({ loading, item }: { loading: boolean; item: UserMedia | null
           theme={DEMO_DECORATED_THEME}
           borderColor="#141416"
           slotColor="rgba(255,255,255,0.14)"
-          className="h-full! w-auto!"
+          fit="height"
         />
       </div>
     </div>

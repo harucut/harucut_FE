@@ -2,7 +2,6 @@
 
 import type { ApiEnvelope } from "@/lib/api-types";
 import { apiData, requireData } from "@/lib/apiEnvelope";
-import { getApiErrorDetails } from "@/lib/apiError";
 import { fitCanvasScale } from "@/lib/canvas/canvasBudget";
 import { clientApi } from "@/lib/clientApi";
 import { decodeImageFile } from "@/lib/imageDecode";
@@ -15,7 +14,8 @@ import {
   UploadValidationError,
   resolveUpload,
 } from "@/lib/presignedUploadApi";
-import { withRequestDeadline } from "@/lib/requestDeadline";
+import { retryWhileVerifying } from "@/lib/assetVerification";
+import { DEFAULT_REQUEST_DEADLINE_MS, withRequestDeadline } from "@/lib/requestDeadline";
 
 /**
  * 공통 이미지 자산(ADR-0006 §2) 업로드.
@@ -124,23 +124,17 @@ export async function toAssetFile(file: File, purpose: AssetPurpose): Promise<Fi
   return new File([blob], `${base}.png`, { type: PNG_FILE_TYPE, lastModified: file.lastModified });
 }
 
-function wait(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms));
-}
-
-async function completeAsset(assetId: string): Promise<AssetData> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await apiData<AssetData>("자산 확인", clientApi.post(
-        `/api/client/assets/${encodeURIComponent(assetId)}/complete`,
-      ));
-    } catch (error) {
-      if (getApiErrorDetails(error).code !== "ASSET-006" || attempt >= COMPLETE_RETRY_DELAYS_MS.length) {
-        throw error;
-      }
-      await wait(COMPLETE_RETRY_DELAYS_MS[attempt]);
-    }
-  }
+function completeAsset(assetId: string): Promise<AssetData> {
+  return retryWhileVerifying(
+    () =>
+      withRequestDeadline(DEFAULT_REQUEST_DEADLINE_MS, (signal) =>
+        apiData<AssetData>(
+          "자산 확인",
+          clientApi.post(`/api/client/assets/${encodeURIComponent(assetId)}/complete`, undefined, { signal }),
+        ),
+      ),
+    COMPLETE_RETRY_DELAYS_MS,
+  );
 }
 
 /** 업로드 의도 → S3 PUT → 완료 확인. VERIFIED 가 아니면 던진다. */
@@ -155,15 +149,19 @@ export async function uploadAsset(opts: {
   if (file.size > MAX_UPLOAD_BYTES) throw new UploadValidationError(UPLOAD_TOO_LARGE_MESSAGE);
 
   const { contentType, filename } = resolveUpload(file);
-  const intentRes = await clientApi.post<ApiEnvelope<UploadIntentData>>(
-    "/api/client/assets/upload-intents",
-    {
-      purpose: opts.purpose,
-      contentType,
-      filename,
-      fileSize: file.size,
-      ...(opts.workspaceId ? { workspaceId: opts.workspaceId } : {}),
-    },
+  // 세 요청 모두 상한이 있다. 하나라도 멈추면 프레임 저장·초안 저장이 같이 멈춘다.
+  const intentRes = await withRequestDeadline(DEFAULT_REQUEST_DEADLINE_MS, (signal) =>
+    clientApi.post<ApiEnvelope<UploadIntentData>>(
+      "/api/client/assets/upload-intents",
+      {
+        purpose: opts.purpose,
+        contentType,
+        filename,
+        fileSize: file.size,
+        ...(opts.workspaceId ? { workspaceId: opts.workspaceId } : {}),
+      },
+      { signal },
+    ),
   );
   const intent = requireData(intentRes.data, "업로드 주소");
 

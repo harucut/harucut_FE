@@ -7,17 +7,18 @@ import { resolveFrameCapacity } from "@/components/frame/FrameCapacityMeter";
 import { FrameChooser } from "@/components/frame/FrameChooser";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useMyFrames } from "@/hooks/useMyFrames";
-import type { SubscriptionUsage } from "@/lib/api-types";
+import type { PlanTierCode, SubscriptionUsage } from "@/lib/api-types";
 import { useThemeSession } from "@/lib/themeSessionStore";
 import { getMyUserInfo, getSubscriptionUsage } from "@/lib/userApi";
 import { Sentences } from "@/components/ui/Sentences";
+import { Busy } from "@/components/ui/Busy";
 
 function ThemePageContent() {
   const router = useRouter();
   const { setFrameId, setRemoteFrameId, reset } = useThemeSession();
   const { frames, isLoading, error, refresh } = useMyFrames();
 
-  const [planTier, setPlanTier] = useState<"BASIC" | "PLUS" | "PRO" | null>(null);
+  const [planTier, setPlanTier] = useState<PlanTierCode | null>(null);
   const [usage, setUsage] = useState<SubscriptionUsage | null>(null);
   // 보관 한도·사용량은 서버 구독 사용량을 우선 쓰고, 미조회 시에만 목록 개수로 폴백한다.
   // (다운그레이드 초과분은 비활성 처리라 목록 길이가 실제 사용량보다 클 수 있다)
@@ -97,10 +98,10 @@ function ThemePageContent() {
           isLoading={isLoading}
           error={error}
           onRefresh={refresh}
-          // 라벨은 "불러오는 중…"인데 버튼은 눌렸다. 눌러도 조용히 빠져나가서, 목록이
+          // 라벨은 "불러오는 중"인데 버튼은 눌렸다. 눌러도 조용히 빠져나가서, 목록이
           // 늦게 오는 날에는 아무 반응 없는 버튼이 됐다. 상태와 라벨을 맞춘다.
           confirmDisabled={editing ? false : isLoading || isAtCapacity}
-          confirmLabel={editing ? "수정하기" : isLoading ? "불러오는 중…" : isAtCapacity ? "저장 공간을 확인해 주세요" : "새 프레임 만들기"}
+          confirmLabel={editing ? "수정하기" : isLoading ? <Busy>불러오는 중</Busy> : isAtCapacity ? "저장 공간을 확인해 주세요" : "새 프레임 만들기"}
           onSelectionChange={({ remoteFrameId }) => setEditingFrameId(remoteFrameId)}
           showAllSavedFrames
           onConfirm={({ frameId, remoteFrameId }) => {

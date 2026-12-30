@@ -45,6 +45,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-gradle-memory",
       [
         "expo-screen-orientation",
         {

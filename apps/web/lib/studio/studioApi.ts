@@ -231,10 +231,9 @@ export type BoothDevice = {
 export const MAX_BOOTH_DEVICES = 20;
 export const BOOTH_DEVICE_NAME_MAX = 50;
 
-export async function listBoothDevices(eventId: string, signal?: AbortSignal): Promise<BoothDevice[]> {
+export async function listBoothDevices(eventId: string): Promise<BoothDevice[]> {
   return apiList<BoothDevice>(clientApi.get(
     `/api/client/events/${encodeURIComponent(eventId)}/booth-devices`,
-    { signal },
   ));
 }
 

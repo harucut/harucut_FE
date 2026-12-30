@@ -43,7 +43,7 @@ export const SOCIAL_MARK_SIZE: Record<SocialProvider, number> = {
   apple: 18,
 };
 
-export type MarkPath = { d: string; fill: string };
+type MarkPath = { d: string; fill: string };
 
 export type MarkGeometry = {
   viewBox: string;

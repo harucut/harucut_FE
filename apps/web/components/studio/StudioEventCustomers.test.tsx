@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StudioEventCustomers } from "@/components/studio/StudioEventCustomers";
 
 const mockList = jest.fn();
 const mockUpdate = jest.fn();
 const mockInvite = jest.fn();
+const mockInvitations = jest.fn();
+const mockRevokeInvitation = jest.fn();
 
 jest.mock("@/lib/studio/accessApi", () => ({
   ...jest.requireActual("@/lib/studio/accessApi"),
@@ -11,6 +13,8 @@ jest.mock("@/lib/studio/accessApi", () => ({
   updateEventGrant: (...a: unknown[]) => mockUpdate(...a),
   inviteEventCustomer: (...a: unknown[]) => mockInvite(...a),
   removeEventGrant: jest.fn(),
+  listEventInvitations: (...a: unknown[]) => mockInvitations(...a),
+  revokeEventInvitation: (...a: unknown[]) => mockRevokeInvitation(...a),
 }));
 
 const GRANT = { grantId: 3, userId: "u-bride", name: "신부", permissions: ["VIEW_PHOTOS", "DOWNLOAD_PHOTOS"], createdAt: "x" };
@@ -37,6 +41,7 @@ it("마지막 권한은 끌 수 없다", async () => {
   const fieldset = await screen.findByRole("group", { name: "신부 권한" });
   fireEvent.click(fieldset.querySelectorAll("input")[0]);
   expect(mockUpdate).not.toHaveBeenCalled();
+  expect(screen.getByRole("status")).toHaveTextContent("권한은 하나 이상 있어야 해요.");
 });
 
 it("고객 초대는 고른 권한과 메모로 링크를 만들어 한 번 보여 준다", async () => {
@@ -57,4 +62,53 @@ it("초대 링크를 만들면 이미 찍은 사진까지 모두 본다고 말�
   fireEvent.click(await screen.findByRole("button", { name: "고객 초대 링크 만들기" }));
   expect(await screen.findByText(/이미 찍은 것까지 모두 봐요/)).toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /이미 찍은/ })).not.toBeInTheDocument();
+});
+
+describe("아직 받지 않은 초대", () => {
+  const OPEN = { invitationId: "Iv1", kind: "EVENT", status: "OPEN", eventId: "Ev1", note: "신랑 측", permissions: ["VIEW_PHOTOS"], expiresAt: "2027-01-06T10:00:00+09:00" };
+
+  it("기한이 지난 초대는 그렇다고 적고, 확인 뒤 취소한다", async () => {
+    mockInvitations.mockResolvedValue([
+      { ...OPEN, expiresAt: "2099-01-06T10:00:00+09:00" },
+      { ...OPEN, invitationId: "Iv2", note: "신부 측", expiresAt: "2026-01-06T10:00:00+09:00" },
+    ]);
+    mockRevokeInvitation.mockResolvedValue(undefined);
+    render(<StudioEventCustomers eventId="Ev1" onRemoved={jest.fn()} />);
+
+    const list = await screen.findByRole("list", { name: "아직 받지 않은 초대" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(list).toHaveTextContent("신랑 측 · 1월 6일까지");
+    expect(list).toHaveTextContent("신부 측 · 기한 지남");
+
+    fireEvent.click(within(list).getAllByRole("button", { name: "초대 취소" })[0]);
+    expect(mockRevokeInvitation).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "초대 취소" }));
+    });
+    expect(mockRevokeInvitation).toHaveBeenCalledWith("Ev1", "Iv1");
+    expect(screen.queryByText(/신랑 측/)).not.toBeInTheDocument();
+  });
+
+  it("방금 만든 초대를 취소하면 그 링크도 치운다", async () => {
+    mockInvitations.mockResolvedValueOnce([]).mockResolvedValue([OPEN]);
+    mockInvite.mockResolvedValue({ invitationId: "Iv1", inviteToken: "tok_customer", expiresAt: "x" });
+    mockRevokeInvitation.mockResolvedValue(undefined);
+    render(<StudioEventCustomers eventId="Ev1" onRemoved={jest.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "고객 초대 링크 만들기" }));
+    expect(await screen.findByText(/tok_customer/)).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "초대 취소" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "초대 취소" }));
+    });
+    expect(screen.queryByText(/tok_customer/)).not.toBeInTheDocument();
+  });
+
+});
+
+it("고객 목록을 못 받으면 그 자리에서 다시 받는다", async () => {
+  mockList.mockRejectedValueOnce(new Error("down"));
+  render(<StudioEventCustomers eventId="Ev1" onRemoved={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "다시 불러오기" }));
+  expect(await screen.findByText("신부")).toBeInTheDocument();
 });

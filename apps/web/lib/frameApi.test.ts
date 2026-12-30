@@ -428,3 +428,52 @@ describe("공통 자산 왕복(F1-6)", () => {
     expect(back.components[2]).not.toHaveProperty("renderedFor");
   });
 });
+
+/*
+  배경 색이 서버로 나가는 꼴. `lib/frameApi.ts` 의 색 다듬기는 '#' 만 떼고 소문자로 바꾼다 — 3자리를 늘리거나
+  잘못된 글자를 거르지 않는다(그 일은 `lib/hexColor.ts` 의 `toStoredHexColor` 가 한다). 그래도 저장 요청에는
+  늘 6자리가 실린다: 운영에서 요청을 만드는 길은 편집기 스토어의 `exportJson()` 하나뿐이고, 스토어가 색을
+  받는 모든 길(고르기 · 저장본 불러오기)에서 먼저 6자리로 맞추기 때문이다. 이 사실을 여기서 붙든다.
+*/
+describe("배경 색의 왕복", () => {
+  const meta = { title: "t", description: "d", previewKey: "p" };
+  const RAW = ["#FAFAF7", "fafaf7", "#ABC", "abc", "  #C8F135  ", "12", "#12345", "1234567", "zzzzzz", "#GG00FF", "", "#"];
+  // 스토어는 다른 테스트 파일과 섞이지 않게 여기서만 불러온다.
+  const store = () => (jest.requireActual("@/lib/themeEditorStore") as typeof import("@/lib/themeEditorStore")).useThemeEditorStore.getState();
+  const { toStoredHexColor } = jest.requireActual("@/lib/hexColor") as typeof import("@/lib/hexColor");
+
+  beforeEach(() => {
+    store().reset();
+    store().setFrameId("classic-4");
+  });
+
+  it.each(RAW)("색을 %p 로 골라도 저장 요청에는 '#' 없는 소문자 6자리가 실린다", (raw) => {
+    store().setBackgroundColor(raw);
+
+    const background = toCreateFrameRequest(store().exportJson()!, meta).background;
+    expect(background).toEqual({ type: "COLOR", value: toStoredHexColor(raw) });
+    expect((background as { value: string }).value).toMatch(/^[0-9a-f]{6}$/);
+  });
+
+  it.each(RAW)("서버가 %p 를 준 저장본을 열어 다시 저장해도 6자리가 실린다", (raw) => {
+    const opened = toThemeExportJson({ frameId: 1, title: "t", frameType: "CLASSIC", background: { type: "COLOR", value: raw }, components: [] });
+    store().importJson(opened);
+
+    const background = toCreateFrameRequest(store().exportJson()!, meta).background;
+    expect(background).toEqual({ type: "COLOR", value: toStoredHexColor(raw) });
+    expect((background as { value: string }).value).toMatch(/^[0-9a-f]{6}$/);
+  });
+
+  // 응답 쪽은 서버 값을 믿는다 — '#' 과 대문자만 고치고, 자리수는 그대로 둔다. 그리는 쪽이 각자 다시 맞춘다.
+  it.each([
+    ["#FAFAF7", "fafaf7"],
+    ["FAFAF7", "fafaf7"],
+    ["#ABC", "abc"],
+    ["", "000000"],
+  ])("응답의 색 %p 은 %p 로 읽는다", (raw, expected) => {
+    expect(toThemeExportJson({ frameId: 1, title: "t", frameType: "CLASSIC", background: { type: "COLOR", value: raw }, components: [] }).background).toEqual({
+      type: "COLOR",
+      value: expected,
+    });
+  });
+});

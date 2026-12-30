@@ -293,3 +293,255 @@ describe("Codex 리뷰 반영", () => {
     expect(loadEditorDraft("OtherUser0001", "classic-4")).toBeNull();
   });
 });
+
+/*
+  3차 정리(2026-12-25) — 한 번도 실행된 적 없던 갈래를 지금 동작 그대로 묶는다.
+  초안은 localStorage 에 남는 값이라 예전 판이 쓴 것·손으로 고친 것이 실제로 들어온다.
+*/
+describe("못 쓰는 초안을 읽을 때", () => {
+  const stored = (over: Record<string, unknown>) =>
+    JSON.stringify({
+      ownerId: OWNER,
+      frameId: "classic-4",
+      backgroundColor: "#ffffff",
+      background: { type: "COLOR", value: "#ffffff" },
+      cellCutouts: [false, false, false, false],
+      components: [],
+      savedAt: 1_700_000_000_000,
+      ...over,
+    });
+
+  it("성한 초안은 그대로 돌려준다(아래 표의 기준선)", async () => {
+    const { loadEditorDraft } = await loadModule();
+    localStorage.setItem(DRAFT_KEY, stored({}));
+    expect(loadEditorDraft(OWNER, "classic-4")?.frameId).toBe("classic-4");
+  });
+
+  // 모양이 깨진 것은 돌려주지 않되 **지우지는 않는다** — 다음 저장이 같은 키를 덮어쓴다.
+  it.each([
+    ["JSON 이 아님", "{not json"],
+    ["null", "null"],
+    ["프레임 종류 없음", stored({ frameId: undefined })],
+    ["프레임 종류가 빈 글자", stored({ frameId: "" })],
+    ["components 가 배열이 아님", stored({ components: { 0: "x" } })],
+    ["components 없음", stored({ components: undefined })],
+  ])("%s → null, 보관물은 그 자리에 남는다", async (_label, raw) => {
+    const { loadEditorDraft } = await loadModule();
+    localStorage.setItem(DRAFT_KEY, raw);
+    expect(loadEditorDraft(OWNER, "classic-4")).toBeNull();
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(raw);
+  });
+
+  // 키가 같아도 본문의 주인·대상이 다르면 쓰지 않고 **지운다**.
+  it.each([
+    ["본문의 주인이 다른 계정", stored({ ownerId: "OtherUser0001" })],
+    ["본문의 주인이 없음", stored({ ownerId: undefined })],
+    ["본문의 프레임 종류가 다름", stored({ frameId: "grid-4" })],
+    ["새 프레임 키인데 본문은 저장본 초안", stored({ saved: { remoteFrameId: 7, version: 3 } })],
+  ])("%s → null 이고 지운다", async (_label, raw) => {
+    const { loadEditorDraft } = await loadModule();
+    localStorage.setItem(DRAFT_KEY, raw);
+    expect(loadEditorDraft(OWNER, "classic-4")).toBeNull();
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["본문에 저장본 범위가 없음", stored({})],
+    ["본문의 프레임 번호가 다름", stored({ saved: { remoteFrameId: 8, version: 3 } })],
+    ["본문의 버전이 다름", stored({ saved: { remoteFrameId: 7, version: 4 } })],
+    ["본문의 버전이 null", stored({ saved: { remoteFrameId: 7, version: null } })],
+  ])("저장본 키인데 %s → null 이고 지운다", async (_label, raw) => {
+    const { loadEditorDraft } = await loadModule();
+    const key = `harucut:theme-editor-draft:v2:${OWNER}:saved:7:3`;
+    localStorage.setItem(key, raw);
+    expect(loadEditorDraft(OWNER, "classic-4", { remoteFrameId: 7, version: 3 })).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("버전이 없는 저장본 초안은 키에 none 을 쓰고 null 끼리 맞춘다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const saved = { remoteFrameId: 7, version: null };
+    await saveEditorDraft({ ...saveInput([]), saved });
+    expect(localStorage.getItem(`harucut:theme-editor-draft:v2:${OWNER}:saved:7:none`)).not.toBeNull();
+    expect(loadEditorDraft(OWNER, "classic-4", saved)?.saved).toEqual(saved);
+  });
+
+  it("주인 값은 키에서 URL 인코딩한다(공간을 붙인 @ 포함)", async () => {
+    const { saveEditorDraft, draftOwnerKey } = await loadModule();
+    expect(draftOwnerKey(OWNER)).toBe(OWNER);
+    expect(draftOwnerKey(OWNER, null)).toBe(OWNER);
+    expect(draftOwnerKey(OWNER, "")).toBe(OWNER);
+    expect(draftOwnerKey(OWNER, "WsA")).toBe(`${OWNER}@WsA`);
+    await saveEditorDraft({ ...saveInput([]), ownerId: draftOwnerKey(OWNER, "WsA") });
+    expect(localStorage.getItem(`harucut:theme-editor-draft:v2:${OWNER}%40WsA:classic-4`)).not.toBeNull();
+  });
+});
+
+describe("저장할 때 남기는 것", () => {
+  it("이 기기의 배경 그림(blob:)은 dataURL 로 바꿔 남기고, 올린 배경 주소는 그대로 둔다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    await saveEditorDraft({ ...saveInput([]), background: { type: "IMAGE", url: "blob:bg", opacity: 0.5 } });
+    const local = loadEditorDraft(OWNER, "classic-4")!.background;
+    expect(local.type === "IMAGE" && local.url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(local).toMatchObject({ type: "IMAGE", opacity: 0.5 });
+
+    await saveEditorDraft({
+      ...saveInput([]),
+      background: { type: "IMAGE", url: "https://cdn.example.com/bg.png" },
+      now: 1_700_000_001_000,
+    });
+    expect(loadEditorDraft(OWNER, "classic-4")!.background).toEqual({ type: "IMAGE", url: "https://cdn.example.com/bg.png" });
+    expect(fetchCountFor("https://cdn.example.com/bg.png")).toBe(0);
+  });
+
+  it("자유 사진 칸은 있을 때만 남긴다(null·생략이면 키가 없다)", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const cells = [{ x: 0, y: 0, width: 100, height: 100, rotation: 0, shape: { type: "ELLIPSE" as const }, shotIndex: 0 }];
+    await saveEditorDraft({ ...saveInput([]), cells });
+    expect(loadEditorDraft(OWNER, "classic-4")?.cells).toEqual(cells);
+
+    await saveEditorDraft({ ...saveInput([]), cells: null, now: 1_700_000_001_000 });
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!)).not.toHaveProperty("cells");
+  });
+
+  it("글자 레이어는 source 가 있어도 바꾸지 않는다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const text = { ...photoComponent("t0", "blob:not-read"), type: "TEXT" } as EditorComponent;
+    await saveEditorDraft({ ...saveInput([]), components: [text] });
+    expect(loadEditorDraft(OWNER, "classic-4")!.components[0].source).toBe("blob:not-read");
+    expect(fetchCountFor("blob:not-read")).toBe(0);
+  });
+
+  it("시각만 다른 같은 내용은 다시 쓰지 않는다", async () => {
+    const { saveEditorDraft } = await loadModule();
+    const setItem = jest.spyOn(Storage.prototype, "setItem");
+    await saveEditorDraft(saveInput([]));
+    await saveEditorDraft({ ...saveInput([]), now: 1_700_000_001_000 });
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!).savedAt).toBe(1_700_000_000_000);
+
+    await saveEditorDraft({ ...saveInput([]), backgroundColor: "#000000", now: 1_700_000_002_000 });
+    expect(setItem).toHaveBeenCalledTimes(2);
+  });
+
+  it("원본을 못 읽으면 던지지 않고, 앞서 남긴 초안도 건드리지 않는다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    await saveEditorDraft({ ...saveInput([]), backgroundColor: "#111111" });
+    fetchMock.mockRejectedValueOnce(new Error("revoked"));
+    await expect(saveEditorDraft({ ...saveInput(["blob:gone"]), now: 1_700_000_001_000 })).resolves.toBeUndefined();
+    expect(loadEditorDraft(OWNER, "classic-4")?.backgroundColor).toBe("#111111");
+  });
+
+  it("초안이 아닌 키는 저장·정리 어느 쪽에서도 건드리지 않는다", async () => {
+    const { saveEditorDraft, clearEditorDraft } = await loadModule();
+    localStorage.setItem("harucut-web-color-theme", "dark");
+    await saveEditorDraft(saveInput([]));
+    clearEditorDraft();
+    expect(localStorage.getItem("harucut-web-color-theme")).toBe("dark");
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+});
+
+describe("자리 만들기 — 같은 계정의 깨진 초안", () => {
+  const SIBLING = `harucut:theme-editor-draft:v2:${OWNER}:grid-4`;
+
+  it("예산 안이면 읽을 수 없는 초안도 지우지 않는다", async () => {
+    const { saveEditorDraft } = await loadModule();
+    localStorage.setItem(SIBLING, "{broken");
+    await saveEditorDraft(saveInput([]));
+    expect(localStorage.getItem(SIBLING)).toBe("{broken");
+  });
+
+  // 시각을 못 읽으면 0 으로 본다 — 가장 오래된 것으로 쳐서 제일 먼저 버린다.
+  it("예산을 넘으면 시각을 못 읽는 초안을 성한 초안보다 먼저 버린다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const saved = { remoteFrameId: 7, version: 1 };
+    bodyBytes.set("blob:a", 1_400_000);
+    bodyBytes.set("blob:b", 1_400_000);
+    await saveEditorDraft({ ...saveInput(["blob:a"]), saved, now: 1_700_000_000_000 });
+    localStorage.setItem(SIBLING, `{"savedAt":"어제",${"x".repeat(1_000_000)}`);
+
+    await saveEditorDraft({ ...saveInput(["blob:b"]), now: 1_700_000_001_000 });
+
+    expect(localStorage.getItem(SIBLING)).toBeNull();
+    expect(loadEditorDraft(OWNER, "classic-4", saved)).not.toBeNull();
+    expect(loadEditorDraft(OWNER, "classic-4")).not.toBeNull();
+  });
+});
+
+describe("자리 만들기 — 시각이 숫자가 아닌 초안", () => {
+  // JSON 은 성한데 savedAt 이 숫자가 아니면 0(가장 오래됨)으로 본다.
+  it("예산을 넘으면 성한 초안보다 먼저 버린다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const sibling = `harucut:theme-editor-draft:v2:${OWNER}:grid-4`;
+    const saved = { remoteFrameId: 7, version: 1 };
+    bodyBytes.set("blob:a", 1_400_000);
+    bodyBytes.set("blob:b", 1_400_000);
+    await saveEditorDraft({ ...saveInput(["blob:a"]), saved, now: 1_700_000_000_000 });
+    localStorage.setItem(sibling, JSON.stringify({ savedAt: "어제", pad: "x".repeat(1_000_000) }));
+
+    await saveEditorDraft({ ...saveInput(["blob:b"]), now: 1_700_000_001_000 });
+
+    expect(localStorage.getItem(sibling)).toBeNull();
+    expect(loadEditorDraft(OWNER, "classic-4", saved)).not.toBeNull();
+  });
+});
+
+describe("늦게 끝난 저장 — 어느 단계에서 뒤처졌든 최신 초안을 덮지 않는다", () => {
+  type Finish = (value: { blob: () => Promise<Blob> }) => void;
+  const slowOnce = () => {
+    let finish!: Finish;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    return () => finish({ blob: async () => new Blob(["old"], { type: "image/png" }) });
+  };
+
+  it("첫 사진을 읽는 사이 뒤처지면 다음 사진은 읽지도 않는다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const finish = slowOnce();
+    const older = saveEditorDraft(saveInput(["blob:slow", "blob:second"]));
+    await saveEditorDraft({ ...saveInput(["data:image/png;base64,bmV3"]), now: 1_700_000_002_000 });
+    finish();
+    await older;
+    expect(loadEditorDraft(OWNER, "classic-4")?.components.map((c) => c.source)).toEqual(["data:image/png;base64,bmV3"]);
+    expect(fetchCountFor("blob:second")).toBe(0);
+  });
+
+  it("배경 그림을 읽는 사이 뒤처져도 쓰지 않는다", async () => {
+    const { saveEditorDraft, loadEditorDraft } = await loadModule();
+    const finish = slowOnce();
+    const older = saveEditorDraft({ ...saveInput([]), background: { type: "IMAGE", url: "blob:slow-bg" } });
+    await saveEditorDraft({ ...saveInput([]), backgroundColor: "#123456", now: 1_700_000_002_000 });
+    finish();
+    await older;
+    const draft = loadEditorDraft(OWNER, "classic-4");
+    expect(draft?.backgroundColor).toBe("#123456");
+    expect(draft?.background).toEqual({ type: "COLOR", value: "#ffffff" });
+  });
+
+  it("버리기(discard) 뒤에 끝난 저장도 되살리지 않는다", async () => {
+    const { saveEditorDraft, discardEditorDraft } = await loadModule();
+    const finish = slowOnce();
+    const saving = saveEditorDraft(saveInput(["blob:slow"]));
+    discardEditorDraft(OWNER, "classic-4");
+    finish();
+    await saving;
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+});
+
+describe("dataUrlToFile", () => {
+  it.each([
+    ["data:image/jpeg;base64,cGhvdG8=", "image/jpeg", "photo"],
+    ["data:image/png;base64,", "image/png", ""],
+    // base64 표시가 없으면 MIME 을 못 읽어 PNG 로 본다. 본문은 그래도 base64 로 푼다.
+    ["data:text/plain,cGhvdG8=", "image/png", "photo"],
+    // 쉼표가 없으면 본문이 빈 것으로 본다.
+    ["data:image/webp;base64", "image/webp", ""],
+  ])("%s → %s", async (dataUrl, type, body) => {
+    const { dataUrlToFile } = await loadModule();
+    const file = dataUrlToFile(dataUrl, "shot.jpg");
+    expect(file.name).toBe("shot.jpg");
+    expect(file.type).toBe(type);
+    expect(String.fromCharCode(...new Uint8Array(await file.arrayBuffer()))).toBe(body);
+  });
+});

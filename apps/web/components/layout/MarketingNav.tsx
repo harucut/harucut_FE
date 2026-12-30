@@ -53,7 +53,7 @@ export function MarketingNav({
   // 좁은 화면에서는 링크 넷이 브랜드와 한 줄에 들어가야 하므로 가로 패딩을 줄인다.
   // shrink-0 이 있어야 스크롤 상자 안에서 알약이 찌그러지지 않고 밀려난다.
   const linkBase =
-    "inline-flex shrink-0 rounded-full px-2 py-2 text-[13px] font-semibold transition sm:px-4";
+    "inline-flex shrink-0 rounded-full px-2 py-2 text-[13px] font-semibold transition sm:px-4 min-w-11 justify-center";
   const linkTone = "text-white hover:bg-[rgba(255,255,255,0.07)]";
 
   return (
