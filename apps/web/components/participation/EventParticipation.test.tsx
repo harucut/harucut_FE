@@ -252,6 +252,27 @@ describe("사진 고르기", () => {
     expect(api.submitEventCompose).toHaveBeenCalledTimes(3);
   });
 
+  // 거절로 보고 넘기면 만료된 회차에서 계속 실패한다(Codex 리뷰 #672).
+  it("먼저 보낸 접수를 다시 묻다가 회차가 끝났으면(PART-003) 새 회차를 열어 다시 보낸다", async () => {
+    await toSelect();
+    await shootAll();
+    const opened = api.startCaptureRun.mock.calls.length;
+    api.submitEventCompose
+      .mockRejectedValueOnce(new ApiRequestError({ code: "CLIENT-004" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-009" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-003" }))
+      .mockResolvedValueOnce({ jobId: 9, status: "PENDING", resultToken: "F".repeat(43), resultExpiresAt: "x" });
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    mockUpload.mockResolvedValue("asset-changed");
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/r#${"F".repeat(43)}`));
+    expect(api.startCaptureRun).toHaveBeenCalledTimes(opened + 1);
+  });
+
   it("같은 사진을 그대로 다시 보내면 다시 올리지 않고 같은 멱등키를 쓴다", async () => {
     let n = 0;
     Object.defineProperty(globalThis, "crypto", {
