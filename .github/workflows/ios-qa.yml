@@ -4,8 +4,10 @@ name: ios-qa
 on:
   workflow_dispatch:
   pull_request:
-    branches: [develop, main]
-    types: [opened, synchronize, reopened, labeled]
+    # main 은 뺀다. main 으로는 develop 만 갈 수 있고(release-guard) 그 앱 코드는 develop PR 에서 이미 빌드했다.
+    branches: [develop]
+    # opened 는 뺀다. 라벨을 달고 열면 labeled 도 함께 와서 같은 빌드가 두 번 돌았다. 이 빌드는 run-ci 라벨이 있어야 돈다.
+    types: [synchronize, reopened, labeled]
     paths:
       - apps/mobile/**
       - packages/shared/**
@@ -24,7 +26,10 @@ jobs:
   # push 에도 매번 앱을 다시 빌드했다. 빌드가 성공하면 입력의 해시로 표시를 남기고, 같은 해시면 건너뛴다.
   # 실패한 빌드는 표시가 없으니 다시 돈다. 손으로 돌리면(workflow_dispatch) 늘 빌드한다.
   ios-inputs:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-ci')
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'run-ci') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'run-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
