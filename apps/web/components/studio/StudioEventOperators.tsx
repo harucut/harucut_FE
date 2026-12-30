@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { GrantChecks, OperatorGrantList, useOperatorGrants } from "@/components/studio/operatorGrants";
-import { getUserFacingApiErrorMessage } from "@/lib/apiError";
+import { useBusyRun } from "@/components/studio/studioShared";
 import {
   EVENT_OPERATIONS,
   OPERATION_LABEL,
@@ -34,6 +34,7 @@ export function StudioEventOperators({
     draft,
     setDraft,
     error,
+    load,
   } = useOperatorGrants(
     workspaceId,
     useCallback(async () => {
@@ -45,30 +46,27 @@ export function StudioEventOperators({
     }, [eventId]),
     "운영자를 불러오지 못했어요.",
   );
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, notice, setNotice, run } = useBusyRun();
 
-  const save = async (userId: string) => {
-    setBusy(userId);
-    setNotice(null);
-    try {
-      const operations = EVENT_OPERATIONS.filter((op) => (draft[userId] ?? []).includes(op));
-      const grant = await assignEventOperator(eventId, userId, operations);
-      const next = grant.operations ?? operations;
-      setAssigned((prev) => ({ ...prev, [userId]: next }));
-      setDraft((prev) => ({ ...prev, [userId]: next }));
-      setNotice(next.length ? "운영 권한을 저장했어요." : "운영 권한을 뺐어요.");
-      onSaved();
-    } catch (cause) {
-      setNotice(getUserFacingApiErrorMessage(cause, "운영 권한을 저장하지 못했어요."));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const save = (userId: string) =>
+    run(
+      userId,
+      async () => {
+        const operations = EVENT_OPERATIONS.filter((op) => (draft[userId] ?? []).includes(op));
+        const grant = await assignEventOperator(eventId, userId, operations);
+        const next = grant.operations ?? operations;
+        setAssigned((prev) => ({ ...prev, [userId]: next }));
+        setDraft((prev) => ({ ...prev, [userId]: next }));
+        setNotice(next.length ? "운영 권한을 저장했어요." : "운영 권한을 뺐어요.");
+        onSaved();
+      },
+      "운영 권한을 저장하지 못했어요.",
+    );
 
   return (
     <OperatorGrantList
       error={error}
+      onRetry={() => void load()}
       operators={operators}
       target="행사"
       notice={

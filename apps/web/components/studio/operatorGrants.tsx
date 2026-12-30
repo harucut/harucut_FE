@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { listMembers, type Member } from "@/lib/studio/accessApi";
 import { Sentences } from "@/components/ui/Sentences";
@@ -38,12 +39,13 @@ export function useOperatorGrants<G>(
     void load();
   }, [load]);
 
-  return { operators, saved, setSaved, draft, setDraft, error };
+  return { operators, saved, setSaved, draft, setDraft, error, load };
 }
 
 /** 못 받음 · 받는 중 · 운영 담당 없음 · 목록. `children` 이 운영 담당 한 사람의 `<li>` 를 그린다. */
 export function OperatorGrantList({
   error,
+  onRetry,
   operators,
   target,
   notice,
@@ -51,6 +53,7 @@ export function OperatorGrantList({
   children,
 }: {
   error: string | null;
+  onRetry: () => void;
   operators: Member[] | null;
   /** 맡길 것 — 「이 행사를」「이 프로젝트를」. */
   target: "행사" | "프로젝트";
@@ -58,13 +61,7 @@ export function OperatorGrantList({
   footnote: string;
   children: (operator: Member) => ReactNode;
 }) {
-  if (error) {
-    return (
-      <p role="alert" className="text-[13px] text-(--hc-danger)">
-        <Sentences text={error} />
-      </p>
-    );
-  }
+  if (error) return <LoadErrorRetry compact message={error} onRetry={onRetry} />;
   if (!operators) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
   if (operators.length === 0) {
     return (

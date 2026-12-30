@@ -9,6 +9,7 @@ import { Sentences } from "@/components/ui/Sentences";
 import { EventStatusBadge } from "@/components/studio/EventStatusBadge";
 import { RunButton, StudioEventOverview, type StudioBusy } from "@/components/studio/StudioEventOverview";
 import { StudioJoinLink, StudioPrintCard } from "@/components/studio/StudioJoinLink";
+import { EVENT_LAYOUTS } from "@/components/studio/studioFormat";
 import { StudioSheet } from "@/components/studio/StudioSheet";
 import { EVENT_SLUG_PATTERN } from "@/lib/event/eventSlug";
 import { formatMonthDayTime } from "@/lib/studio/eventTime";
@@ -75,8 +76,6 @@ import {
   type StudioEvent,
 } from "@/lib/studio/studioApi";
 
-const LAYOUTS: EventLayout[] = ["CLASSIC", "WIDE", "GRID", "POLAROID"];
-
 
 /** 저장·게시 알림이 바에 머무는 시간. 실패 알림은 다음 동작까지 남는다. */
 const OK_NOTICE_MS = 6_000;
@@ -110,7 +109,7 @@ function formOf(settings: EventSettings): Form {
     endsAt: toLocalInputValue(settings.captureEndsAt),
     byod: Boolean(settings.byodEnabled),
     booth: Boolean(settings.boothEnabled),
-    layouts: LAYOUTS.filter((l) => settings.allowedLayouts?.includes(l)),
+    layouts: EVENT_LAYOUTS.filter((l) => settings.allowedLayouts?.includes(l)),
     consents: toConsentDrafts(settings.consentItems),
     frames: [...(settings.frames ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
     retentionDays: String(settings.resultRetentionDays ?? DEFAULT_RETENTION_DAYS),
@@ -471,7 +470,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
   const inSync = isLive && event.hasUnpublishedChanges === false;
   const savedNotPublished = isLive && event.hasUnpublishedChanges === true;
   const canPublish = can("MANAGE_EVENT") && (event.status === "DRAFT" || isLive);
-  const canSave = !dirty || busy !== null || themeUploading || !sourcesReady;
+  const saveBlocked = !dirty || busy !== null || themeUploading || !sourcesReady;
   const trySave = () => {
     if (dirty && busy === null && !themeUploading && sourcesReady) void save();
   };
@@ -647,7 +646,7 @@ export function EventStudio({ eventId }: { eventId: string }) {
               <button
                 type="button"
                 onClick={trySave}
-                disabled={canSave}
+                disabled={saveBlocked}
                 className={`h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold transition disabled:opacity-50 ${
                   dirty ? "hc-button-primary" : "border border-(--hc-border)"
                 }`}
@@ -924,14 +923,14 @@ export function EventStudio({ eventId }: { eventId: string }) {
                 {themeOnly ? null : (
                   <Section title="허용 레이아웃" aside={inheritAside(["allowedLayouts"])} description="참가자가 고를 수 있는 컷 구성이에요. 고른 레이아웃마다 제공 프레임이 하나 이상 있어야 게시할 수 있어요.">
                     <div className="grid gap-x-2 sm:grid-cols-2">
-                      {LAYOUTS.map((layout) => (
+                      {EVENT_LAYOUTS.map((layout) => (
                         <Check
                           key={layout}
                           name={`allowedLayout-${layout}`}
                           label={getFrameConfig(frameIdFromFrameType(layout)).name}
                           checked={form.layouts.includes(layout)}
                           onChange={(on) => {
-                            const layouts = LAYOUTS.filter((l) => (l === layout ? on : form.layouts.includes(l)));
+                            const layouts = EVENT_LAYOUTS.filter((l) => (l === layout ? on : form.layouts.includes(l)));
                             // 뺀 판형의 프레임도 같이 뺀다 — 남기면 게시 검사가 「허용하지 않은 레이아웃의 프레임」으로 막는다.
                             update({ layouts, frames: normalizeFrameRefs(form.frames.filter((f) => layouts.includes(f.layoutType))) });
                           }}
@@ -1077,6 +1076,8 @@ export function EventStudio({ eventId }: { eventId: string }) {
                   <StudioEventCustomers
                     key={customersVersion}
                     eventId={event.eventId}
+                    // 초대 목록은 소유자·관리자만 본다(서버 403). 권한을 못 받았을 때(null)도 묻지 않는다.
+                    invitationsWorkspaceId={access?.role === "OWNER" || access?.role === "ADMIN" ? event.workspaceId : null}
                     onRemoved={() => setOperatorsVersion((v) => v + 1)}
                   />
                 </section>

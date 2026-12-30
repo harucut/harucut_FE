@@ -23,6 +23,7 @@ export function EventPhotoViewer({
   canDelete,
   busy,
   notice,
+  covered,
   label,
   onIndexChange,
   onClose,
@@ -39,6 +40,8 @@ export function EventPhotoViewer({
   busy: boolean;
   notice: string | null;
   label: (photo: Photo) => string;
+  /** 지우기 확인·끊는 이유 창이 위에 떠 있다. 그동안 화살표 키로 사진을 넘기지 않는다(입력칸의 커서 이동이다). */
+  covered: boolean;
   onIndexChange: (index: number) => void;
   onClose: () => void;
   onDownload: (photo: Photo) => void;
@@ -74,13 +77,14 @@ export function EventPhotoViewer({
   }, [canDownload, eventId, photoId]);
 
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowLeft" && hasPrev) onIndexChange(index - 1);
       if (event.key === "ArrowRight" && hasNext) onIndexChange(index + 1);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [hasNext, hasPrev, index, onIndexChange]);
+  }, [covered, hasNext, hasPrev, index, onIndexChange]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     swipeRef.current = { pointerId: event.pointerId, startX: event.clientX };

@@ -18,9 +18,13 @@ const EVENT_STATUS_LABEL: Record<AdminEventItem["status"], string> = {
   ARCHIVED: "보관 종료",
 };
 
-type Props =
+type Props = {
+  /** 지금 ID 칸에 든 값. 여기서 골랐던 것이면 이름을 남겨 보인다 — ID 만으로는 맞게 골랐는지 알 수 없다. */
+  pickedIds?: string[];
+} & (
   | { kind: "workspace"; onPick: (item: AdminWorkspaceItem) => void }
-  | { kind: "event"; onPick: (item: AdminEventItem) => void };
+  | { kind: "event"; onPick: (item: AdminEventItem) => void }
+);
 
 /**
  * 계약 · 수동 부여 대상 찾기. 공간은 이름·OWNER 이메일, 행사는 slug·이름으로 찾는다(두 글자 이상, 최신순 20건).
@@ -29,6 +33,8 @@ type Props =
 export function AdminSearchField(props: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Array<AdminWorkspaceItem | AdminEventItem> | null>(null);
+  // 여기서 고른 적 있는 것의 이름(ID → 이름).
+  const [names, setNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 검색 순번. 마지막으로 보낸 검색의 응답만 반영한다 — 앞 검색이 늦게 와서 결과를 덮으면 고른 ID 가
@@ -36,6 +42,7 @@ export function AdminSearchField(props: Props) {
   const searchSeqRef = useRef(0);
   const label = props.kind === "workspace" ? "공간 찾기" : "행사 찾기";
   const trimmed = query.trim();
+  const picked = (props.pickedIds ?? []).flatMap((id) => (names[id] ? [names[id]] : []));
 
   const run = async () => {
     if (trimmed.length < ADMIN_SEARCH_MIN) return;
@@ -54,6 +61,11 @@ export function AdminSearchField(props: Props) {
 
   return (
     <div className="flex flex-col gap-2">
+      {picked.length > 0 ? (
+        <p className="break-words text-[13px]">
+          고른 {props.kind === "workspace" ? "공간" : "행사"}: <span className="font-semibold">{picked.join(", ")}</span>
+        </p>
+      ) : null}
       <div className="flex gap-2">
         <input
           aria-label={label}
@@ -96,6 +108,8 @@ export function AdminSearchField(props: Props) {
                   <button
                     type="button"
                     onClick={() => {
+                      const { workspaceId, name } = item as AdminWorkspaceItem;
+                      setNames((prev) => ({ ...prev, [workspaceId]: name }));
                       props.onPick(item as AdminWorkspaceItem);
                       setResults(null);
                     }}
@@ -113,6 +127,8 @@ export function AdminSearchField(props: Props) {
                   <button
                     type="button"
                     onClick={() => {
+                      const { eventId, name, workspaceName } = item as AdminEventItem;
+                      setNames((prev) => ({ ...prev, [eventId]: `${name} · ${workspaceName}` }));
                       props.onPick(item as AdminEventItem);
                       setResults(null);
                     }}
@@ -141,7 +157,7 @@ export function WorkspaceIdField({ value, onChange }: { value: string; onChange:
   return (
     <div className="flex flex-col gap-2">
       <TextField label="공간 ID" value={value} onChange={onChange} required help="조직 공간에만 줄 수 있어요." />
-      <AdminSearchField kind="workspace" onPick={(w) => onChange(w.workspaceId)} />
+      <AdminSearchField kind="workspace" pickedIds={[value.trim()]} onPick={(w) => onChange(w.workspaceId)} />
     </div>
   );
 }

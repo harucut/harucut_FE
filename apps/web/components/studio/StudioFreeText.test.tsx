@@ -61,13 +61,16 @@ it("칸을 끌면 잡은 지점을 유지한 채 이동량만큼 움직이고, �
   // 잡기만 하면 움직이지 않는다 — 칸의 가운데로 튀지 않는다.
   expect(latest.enabled && latest.box.x).toBe(0.1);
 
+  // 끄는 동안은 칸만 움직이고 값은 올리지 않는다. 놓을 때 한 번 올린다.
   pointer(box, "pointermove", { clientX: 70, clientY: 300 });
-  expect(latest.enabled && latest.box).toEqual({ x: 0.2, y: 0.7, width: 0.5, height: 0.1 });
+  expect(box).toHaveStyle({ left: "20%", top: "70%" });
+  expect(latest).toBe(ENABLED);
 
   pointer(box, "pointermove", { clientX: 900, clientY: 9000 });
-  expect(latest.enabled && latest.box).toEqual({ x: 0.5, y: 0.9, width: 0.5, height: 0.1 });
+  expect(box).toHaveStyle({ left: "50%", top: "90%" });
 
   pointer(box, "pointerup");
+  expect(latest.enabled && latest.box).toEqual({ x: 0.5, y: 0.9, width: 0.5, height: 0.1 });
   pointer(box, "pointermove", { clientX: 0, clientY: 0 });
   expect(latest.enabled && latest.box.x).toBe(0.5);
 });

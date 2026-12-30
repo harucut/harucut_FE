@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExportList, ExportLoadError, openWithoutReferrer, useExportList } from "@/components/studio/exportShared";
+import { eventDateCopy, sortEvents } from "@/components/studio/studioFormat";
 import { KindNotice, type KindNoticeValue } from "@/components/studio/studioShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
@@ -96,7 +97,7 @@ export function StudioMultiExports({
   }
 
   // 공간을 바꾼 직후엔 부모가 아직 앞 공간의 행사 목록을 들고 있다 — 이 공간의 행사만 고르게 한다(Codex #558).
-  const ownEvents = events.filter((e) => e.workspaceId === workspaceId);
+  const ownEvents = sortEvents(events.filter((e) => e.workspaceId === workspaceId));
   const candidates = scopeKey ? ownEvents.filter((e) => e.settings.projectId === scopeKey) : ownEvents;
   const nameOf = (eventId: string) =>
     ownEvents.find((e) => e.eventId === eventId)?.settings.name || eventId;
@@ -199,7 +200,10 @@ export function StudioMultiExports({
                   )
                 }
               />
-              {event.settings.name || "이름 없는 행사"}
+              <span className="min-w-0 break-words">
+                {event.settings.name || "이름 없는 행사"}
+                <span className="ml-2 text-[12px] text-(--hc-muted)">{eventDateCopy(event)}</span>
+              </span>
             </label>
           ))}
         </fieldset>

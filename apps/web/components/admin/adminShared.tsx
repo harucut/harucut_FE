@@ -1,11 +1,11 @@
 "use client";
 
-import type { FormEvent, ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { parseWholeNumber } from "@/components/studio/studioFormat";
+import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
 import type { EntitlementTerms } from "@/lib/admin/cmsApi";
 import type { EntitlementFeature } from "@/lib/studio/usageApi";
-import { Sentences } from "@/components/ui/Sentences";
 
 export const FEATURE_LABEL: Record<EntitlementFeature, string> = {
   CUSTOM_THEME: "행사 화면 디자인",
@@ -217,6 +217,7 @@ export function AdminToggleForm({
   onSubmit,
   submitLabel,
   submitDisabled,
+  notice,
   children,
 }: {
   label: string;
@@ -226,13 +227,18 @@ export function AdminToggleForm({
   onSubmit: () => void;
   submitLabel: string;
   submitDisabled: boolean;
+  /** 제출 결과. 펼친 폼에서는 제출 버튼 위, 접힌 뒤에는 여는 버튼 아래에 뜬다. */
+  notice?: ReactNode;
   children: ReactNode;
 }) {
   if (!open) {
     return (
-      <button type="button" onClick={onOpen} className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold">
-        {label}
-      </button>
+      <div className="flex flex-col gap-2">
+        <button type="button" onClick={onOpen} className="hc-button-secondary h-11 self-start rounded-full px-4 text-[13px] font-semibold">
+          {label}
+        </button>
+        {notice}
+      </div>
     );
   }
   return (
@@ -245,6 +251,7 @@ export function AdminToggleForm({
       }}
     >
       {children}
+      {notice}
       <div className="flex gap-2">
         <button
           type="submit"
@@ -261,26 +268,52 @@ export function AdminToggleForm({
   );
 }
 
-/** 목록 자리 — 못 받음 · 받는 중 · 비었음 · 목록. */
-export function AdminListBody<T>({
+/**
+ * 목록 자리 — 못 받음 · 받는 중 · 비었음 · 목록. 상태가 두 가지 이상 섞여 있으면 상태로 거르는 칸을 목록 위에 둔다.
+ */
+export function AdminListBody<S extends string, T extends { status: S }>({
   error,
+  onRetry,
   items,
   emptyText,
+  statusLabels,
+  keep,
   children,
 }: {
   error: string | null;
+  onRetry: () => void;
   items: T[] | null;
   emptyText: string;
+  statusLabels: Record<S, string>;
+  /** 거르기에 안 맞아도 남길 줄. 방금 상태를 바꾼 줄이 결과를 알리기도 전에 사라지지 않게 한다. */
+  keep?: (item: T) => boolean;
   children: (items: T[]) => ReactNode;
 }) {
-  if (error) {
-    return (
-      <p role="alert" className="text-[14px] text-(--hc-danger)">
-        <Sentences text={error} />
-      </p>
-    );
-  }
+  const [status, setStatus] = useState<S | "">("");
+  if (error) return <LoadErrorRetry message={error} onRetry={onRetry} />;
   if (!items) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
   if (items.length === 0) return <p className="text-[14px] text-(--hc-muted)">{emptyText}</p>;
-  return children(items);
+
+  const present = (Object.keys(statusLabels) as S[]).filter((s) => s === status || items.some((item) => item.status === s));
+  const shown = status ? items.filter((item) => item.status === status || keep?.(item)) : items;
+  return (
+    <div className="flex flex-col gap-3">
+      {present.length > 1 ? (
+        <select
+          aria-label="상태로 거르기"
+          value={status}
+          onChange={(e) => setStatus(e.target.value as S | "")}
+          className="hc-input h-11 self-start rounded-xl border px-2 text-[14px]"
+        >
+          <option value="">모든 상태</option>
+          {present.map((s) => (
+            <option key={s} value={s}>
+              {statusLabels[s]}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      {shown.length > 0 ? children(shown) : <p className="text-[14px] text-(--hc-muted)">이 상태인 항목이 없어요.</p>}
+    </div>
+  );
 }

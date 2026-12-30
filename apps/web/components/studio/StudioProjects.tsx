@@ -1,17 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { StudioBrandDefaults } from "@/components/studio/StudioBrandDefaults";
 import { StudioProjectMembers } from "@/components/studio/StudioProjectMembers";
-import { useBusyRun } from "@/components/studio/studioShared";
-import { getUserFacingApiErrorMessage } from "@/lib/apiError";
+import { LoadErrorRetry, useBusyRun, useLoad } from "@/components/studio/studioShared";
 import {
   createProject,
   getWorkspaceBrandDefaults,
   listProjects,
   updateProject,
   updateWorkspaceBrandDefaults,
-  type BrandDefaults,
   type Project,
 } from "@/lib/studio/projectsApi";
 import { Sentences } from "@/components/ui/Sentences";
@@ -21,41 +19,26 @@ import { Sentences } from "@/components/ui/Sentences";
  * 프로젝트는 선택이다 — 단일 행사 고객은 쓰지 않아도 된다. 보관한 프로젝트에는 새 행사를 넣을 수 없다(PROJECT-001).
  */
 export function StudioProjects({ workspaceId }: { workspaceId: string }) {
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const [workspaceDefaults, setWorkspaceDefaults] = useState<BrandDefaults | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, setData, error, load } = useLoad(
+    useCallback(async () => {
+      const [projects, workspaceDefaults] = await Promise.all([listProjects(workspaceId), getWorkspaceBrandDefaults(workspaceId)]);
+      return { projects, workspaceDefaults };
+    }, [workspaceId]),
+    "프로젝트를 불러오지 못했어요.",
+  );
   const [newName, setNewName] = useState("");
   const { busy, notice, run } = useBusyRun();
   const [open, setOpen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ projectId: string; name: string } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [list, defaults] = await Promise.all([listProjects(workspaceId), getWorkspaceBrandDefaults(workspaceId)]);
-      setProjects(list);
-      setWorkspaceDefaults(defaults);
-      setError(null);
-    } catch (cause) {
-      setError(getUserFacingApiErrorMessage(cause, "프로젝트를 불러오지 못했어요."));
-    }
-  }, [workspaceId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
-
+  const setProjects = (change: (projects: Project[]) => Project[]) =>
+    setData((prev) => prev && { ...prev, projects: change(prev.projects) });
   const replace = (updated: Project) =>
-    setProjects((prev) => (prev ?? []).map((p) => (p.projectId === updated.projectId ? updated : p)));
+    setProjects((prev) => prev.map((p) => (p.projectId === updated.projectId ? updated : p)));
 
-  if (error) {
-    return (
-      <p role="alert" className="text-[13px] text-(--hc-danger)">
-        <Sentences text={error} />
-      </p>
-    );
-  }
-  if (!projects || !workspaceDefaults) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
+  if (error) return <LoadErrorRetry compact message={error} onRetry={() => void load()} />;
+  if (!data) return <p className="text-[13px] text-(--hc-muted)">불러오는 중…</p>;
+  const { projects, workspaceDefaults } = data;
 
   return (
     <div className="flex flex-col gap-4">
@@ -75,7 +58,7 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
               scopeLabel="공간"
               onSave={async (patch) => {
                 const saved = await updateWorkspaceBrandDefaults(workspaceId, patch);
-                setWorkspaceDefaults(saved);
+                setData((prev) => prev && { ...prev, workspaceDefaults: saved });
                 return saved;
               }}
             />
@@ -93,7 +76,7 @@ export function StudioProjects({ workspaceId }: { workspaceId: string }) {
             "create",
             async () => {
               const created = await createProject(workspaceId, name);
-              setProjects((prev) => [created, ...(prev ?? [])]);
+              setProjects((prev) => [created, ...prev]);
               setNewName("");
             },
             "프로젝트를 만들지 못했어요.",

@@ -27,7 +27,7 @@ const same = (a: Grant, b: Grant) =>
  * 운영 권한과 사진 권한을 따로 고른다. 둘 다 비우고 저장하면 프로젝트에서 빠진다.
  */
 export function StudioProjectMembers({ projectId, workspaceId }: { projectId: string; workspaceId: string }) {
-  const { operators, saved, setSaved, draft, setDraft, error } = useOperatorGrants(
+  const { operators, saved, setSaved, draft, setDraft, error, load } = useOperatorGrants(
     workspaceId,
     useCallback(async () => {
       const current: Record<string, Grant> = {};
@@ -64,6 +64,7 @@ export function StudioProjectMembers({ projectId, workspaceId }: { projectId: st
   return (
     <OperatorGrantList
       error={error}
+      onRetry={() => void load()}
       operators={operators}
       target="프로젝트"
       notice={

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QrCode } from "@/components/qr/QrCode";
 import { LoadErrorRetry } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -78,9 +78,14 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
   const [now, setNow] = useState(() => Date.now());
   const [copiedDevice, setCopiedDevice] = useState<string | null>(null);
 
+  // 목록의 세대. 새로 묻거나 기기를 바꾸면(추가·교체·해제) 올린다 — 그 전에 떠난 조회가 늦게 와서 해제한 기기를 되살리지 않게.
+  const listGenerationRef = useRef(0);
+
   const load = useCallback(async () => {
+    const generation = ++listGenerationRef.current;
     try {
       const list = await listBoothDevices(eventId);
+      if (generation !== listGenerationRef.current) return;
       setDevices(list);
       setNow(Date.now());
       // 연결 대기일 때 받은 코드는 기기가 연결되면(다른 상태가 되면) 더 쓸 데가 없다.
@@ -93,6 +98,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
       });
       setError(null);
     } catch (cause) {
+      if (generation !== listGenerationRef.current) return;
       setError(getUserFacingApiErrorMessage(cause, "부스 기기 목록을 불러오지 못했어요. 아래에서 다시 불러와 주세요."));
     }
   }, [eventId]);
@@ -114,8 +120,20 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
   const waitingPairing = Object.values(codes).some((c) => c.pending);
   useEffect(() => {
     if (!waitingPairing) return;
-    const timer = window.setInterval(() => void load(), PAIRING_POLL_MS);
-    return () => window.clearInterval(timer);
+    // 앞 조회가 끝난 뒤에 다음 조회를 예약한다. 고정 간격이면 느린 회선에서 매번 새 요청이 앞 응답을 버리게 한다.
+    let cancelled = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      timer = window.setTimeout(async () => {
+        await load();
+        if (!cancelled) schedule();
+      }, PAIRING_POLL_MS);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [waitingPairing, load]);
 
   const remember = (device: BoothDevice) => {
@@ -129,7 +147,8 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
     setNow(() => Date.now());
   };
 
-  const replaceInList = (device: BoothDevice) =>
+  const replaceInList = (device: BoothDevice) => {
+    listGenerationRef.current += 1;
     setDevices((prev) => {
       const list = prev ?? [];
       const found = list.some((d) => d.deviceId === device.deviceId);
@@ -137,6 +156,7 @@ export function StudioBoothDevices({ eventId, boothUrl }: { eventId: string; boo
       const plain = { ...device, pairingCode: undefined };
       return found ? list.map((d) => (d.deviceId === device.deviceId ? plain : d)) : [...list, plain];
     });
+  };
 
   const run = async (key: string, task: () => Promise<void>, fallback: string) => {
     setBusy(key);

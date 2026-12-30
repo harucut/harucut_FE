@@ -48,8 +48,8 @@ it("공간 범위에서 고른 행사로 묶고, 프로젝트로 바꾸면 그 �
   render(<StudioMultiExports workspaceId="Ws1" canUseWorkspace events={EVENTS} />);
 
   await waitFor(() => expect(mockList).toHaveBeenCalledWith({ kind: "workspace", workspaceId: "Ws1" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "팝업 행사" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "봄 웨딩 A" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /팝업 행사/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /봄 웨딩 A/ }));
   fireEvent.click(screen.getByRole("button", { name: "고른 행사 사진 묶기 (2)" }));
 
   // 화면 순서로 보낸다.
@@ -59,7 +59,7 @@ it("공간 범위에서 고른 행사로 묶고, 프로젝트로 바꾸면 그 �
   await screen.findByRole("option", { name: "봄 시즌" });
   fireEvent.change(screen.getByLabelText("범위"), { target: { value: "Pj1" } });
   await waitFor(() => expect(mockList).toHaveBeenCalledWith({ kind: "project", projectId: "Pj1" }));
-  expect(screen.queryByRole("checkbox", { name: "팝업 행사" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /팝업 행사/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "모두 고르기" }));
   expect(screen.getByRole("button", { name: "고른 행사 사진 묶기 (2)" })).toBeEnabled();
 });
@@ -127,7 +127,7 @@ it("묶음을 만드는 동안에는 범위를 바꾸지 못한다", async () =>
   mockCreate.mockImplementation(() => new Promise((r) => (resolve = r)));
   render(<StudioMultiExports workspaceId="Ws1" canUseWorkspace events={EVENTS} />);
   await screen.findByRole("option", { name: "봄 시즌" });
-  fireEvent.click(screen.getByRole("checkbox", { name: "팝업 행사" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /팝업 행사/ }));
   fireEvent.click(screen.getByRole("button", { name: /고른 행사 사진 묶기/ }));
 
   await waitFor(() => expect(screen.getByLabelText("범위")).toBeDisabled());
@@ -146,22 +146,47 @@ it("운영 담당의 프로젝트 목록을 못 받으면 알리고 다시 받�
 
   fireEvent.click(within(alert).getByRole("button", { name: "다시 불러오기" }));
   await waitFor(() => expect(mockList).toHaveBeenCalledWith({ kind: "project", projectId: "Pj1" }));
-  expect(screen.getByRole("checkbox", { name: "봄 웨딩 A" })).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /봄 웨딩 A/ })).toBeInTheDocument();
 });
 
 // 공간을 바꾼 직후 부모가 앞 공간의 행사 목록을 잠시 들고 있어도, 다른 공간의 행사를 고르거나 보내지 않는다(Codex #558).
 it("다른 공간의 행사는 후보에 넣지 않는다", async () => {
   const other = { ...ev("Ev9", "다른 공간 행사"), workspaceId: "Ws2" };
   render(<StudioMultiExports workspaceId="Ws1" canUseWorkspace events={[...EVENTS, other]} />);
-  await screen.findByRole("checkbox", { name: "팝업 행사" });
-  expect(screen.queryByRole("checkbox", { name: "다른 공간 행사" })).not.toBeInTheDocument();
+  await screen.findByRole("checkbox", { name: /팝업 행사/ });
+  expect(screen.queryByRole("checkbox", { name: /다른 공간 행사/ })).not.toBeInTheDocument();
 });
 
 it("고른 행사가 지금 후보에서 사라지면 만들기를 막는다", async () => {
   const { rerender } = render(<StudioMultiExports workspaceId="Ws1" canUseWorkspace events={EVENTS} />);
-  fireEvent.click(await screen.findByRole("checkbox", { name: "팝업 행사" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /팝업 행사/ }));
   expect(screen.getByRole("button", { name: "고른 행사 사진 묶기 (1)" })).toBeEnabled();
 
   rerender(<StudioMultiExports workspaceId="Ws1" canUseWorkspace events={EVENTS.slice(0, 2)} />);
   expect(screen.getByRole("button", { name: "고른 행사 사진 묶기 (0)" })).toBeDisabled();
+});
+
+it("끝난 행사는 최근 것이 먼저 오고, 이름 옆에 날짜를 적는다", async () => {
+  const at = (event: StudioEvent, status: StudioEvent["status"], captureStartsAt: string): StudioEvent => ({
+    ...event,
+    status,
+    settings: { ...event.settings, captureStartsAt },
+  });
+  render(
+    <StudioMultiExports
+      workspaceId="Ws1"
+      canUseWorkspace
+      events={[
+        at(ev("Old", "결혼식"), "ARCHIVED", "2026-03-07T11:00:00+09:00"),
+        at(ev("New", "결혼식"), "CAPTURE_CLOSED", "2026-12-05T11:00:00+09:00"),
+        at(ev("Live", "결혼식"), "LIVE", "2027-01-09T11:00:00+09:00"),
+      ]}
+    />,
+  );
+  await screen.findByRole("option", { name: "봄 시즌" });
+  expect(screen.getAllByRole("checkbox", { name: /결혼식/ }).map((box) => box.closest("label")!.textContent)).toEqual([
+    "결혼식1월 9일",
+    "결혼식12월 5일",
+    "결혼식3월 7일",
+  ]);
 });

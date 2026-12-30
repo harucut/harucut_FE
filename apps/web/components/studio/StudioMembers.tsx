@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { IssuedInviteLink, useBusyRun } from "@/components/studio/studioShared";
+import { useCallback, useState } from "react";
+import { IssuedInviteLink, LoadErrorRetry, useBusyRun, useLoad } from "@/components/studio/studioShared";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import {
@@ -13,7 +13,6 @@ import {
   listMembers,
   removeMember,
   revokeInvitation,
-  type Invitation,
   type Member,
 } from "@/lib/studio/accessApi";
 import type { WorkspaceRole } from "@/lib/studio/studioApi";
@@ -43,32 +42,32 @@ export function StudioMembers({
   onLeft: () => void;
 }) {
   const manage = myRole === "OWNER" || myRole === "ADMIN";
-  const [members, setMembers] = useState<Member[] | null>(null);
-  const [invitations, setInvitations] = useState<Invitation[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const { busy, notice, setNotice, run } = useBusyRun();
-  const [inviteRole, setInviteRole] = useState<WorkspaceRole>("DESIGNER");
-  const [issuedLink, setIssuedLink] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<null | { kind: "remove" | "leave"; member: Member }>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const [nextMembers, nextInvitations] = await Promise.all([
+  const { data, setData, error, load } = useLoad(
+    useCallback(async () => {
+      const [members, invitations] = await Promise.all([
         listMembers(workspaceId),
         manage ? listInvitations(workspaceId) : Promise.resolve([]),
       ]);
-      setMembers(nextMembers);
-      setInvitations(nextInvitations.filter((i) => i.kind === "WORKSPACE" && i.status === "OPEN"));
-      setError(null);
-    } catch (cause) {
-      setError(getUserFacingApiErrorMessage(cause, "멤버를 불러오지 못했어요."));
-    }
-  }, [workspaceId, manage]);
+      return { members, invitations: invitations.filter((i) => i.kind === "WORKSPACE" && i.status === "OPEN") };
+    }, [workspaceId, manage]),
+    "멤버를 불러오지 못했어요.",
+  );
+  const setMembers = (change: (members: Member[]) => Member[]) =>
+    setData((prev) => prev && { ...prev, members: change(prev.members) });
+  const { busy, notice, setNotice, run } = useBusyRun();
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>("DESIGNER");
+  const [issuedLink, setIssuedLink] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<null | { kind: "remove" | "leave" | "owner"; member: Member }>(null);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 1회 원격 조회
-    void load();
-  }, [load]);
+  const changeRole = (member: Member, role: WorkspaceRole) =>
+    run(
+      member.userId,
+      async () => {
+        const next = await changeMemberRole(workspaceId, member.userId, role);
+        setMembers((prev) => prev.map((m) => (m.userId === next.userId ? next : m)));
+      },
+      "역할을 바꾸지 못했어요.",
+    );
 
   const issue = () =>
     run(
@@ -82,14 +81,9 @@ export function StudioMembers({
       "초대 링크를 만들지 못했어요.",
     );
 
-  if (error) {
-    return (
-      <p role="alert" className="text-[13px] text-(--hc-danger)">
-        <Sentences text={error} />
-      </p>
-    );
-  }
-  if (!members) return <p className="text-[13px] text-(--hc-muted)">멤버를 불러오는 중…</p>;
+  if (error) return <LoadErrorRetry compact message={error} onRetry={() => void load()} />;
+  if (!data) return <p className="text-[13px] text-(--hc-muted)">멤버를 불러오는 중…</p>;
+  const { members, invitations } = data;
 
   return (
     <div className="flex flex-col gap-3">
@@ -120,16 +114,12 @@ export function StudioMembers({
                     className="hc-input h-11 rounded-xl border px-2 text-[13px]"
                     value={member.role}
                     disabled={busy !== null}
-                    onChange={(e) =>
-                      void run(
-                        member.userId,
-                        async () => {
-                          const next = await changeMemberRole(workspaceId, member.userId, e.target.value as WorkspaceRole);
-                          setMembers((prev) => prev?.map((m) => (m.userId === next.userId ? next : m)) ?? null);
-                        },
-                        "역할을 바꾸지 못했어요.",
-                      )
-                    }
+                    onChange={(e) => {
+                      const role = e.target.value as WorkspaceRole;
+                      // 소유자가 되면 나를 내보낼 수도 있다. 이 역할만 한 번 묻는다.
+                      if (role === "OWNER") setConfirm({ kind: "owner", member });
+                      else void changeRole(member, role);
+                    }}
                   >
                     {assignableRoles(myRole).map((role) => (
                       <option key={role} value={role}>
@@ -233,7 +223,20 @@ export function StudioMembers({
         </div>
       ) : null}
 
-      {confirm ? (
+      {confirm?.kind === "owner" ? (
+        <ConfirmDialog
+          title={`${confirm.member.name}님을 소유자로 바꿀까요?`}
+          description="소유자는 이 공간의 모든 것을 바꿀 수 있어요. 나를 포함한 다른 소유자의 역할을 바꾸거나 내보낼 수도 있어요."
+          confirmLabel="소유자로 바꾸기"
+          runningLabel="바꾸는 중…"
+          running={busy === confirm.member.userId}
+          onClose={() => setConfirm(null)}
+          onConfirm={async () => {
+            await changeRole(confirm.member, "OWNER");
+            setConfirm(null);
+          }}
+        />
+      ) : confirm ? (
         <ConfirmDialog
           title={confirm.kind === "leave" ? "이 공간에서 나갈까요?" : `${confirm.member.name}님을 내보낼까요?`}
           description={
@@ -253,7 +256,7 @@ export function StudioMembers({
               async () => {
                 await removeMember(workspaceId, kind === "leave" ? "me" : member.userId);
                 if (kind === "leave") onLeft();
-                else setMembers((prev) => prev?.filter((m) => m.userId !== member.userId) ?? null);
+                else setMembers((prev) => prev.filter((m) => m.userId !== member.userId));
               },
               kind === "leave" ? "나가지 못했어요." : "내보내지 못했어요.",
             );

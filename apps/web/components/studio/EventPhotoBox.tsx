@@ -23,6 +23,7 @@ import {
   type Photo,
   type PhotoChannel,
   type PhotoFilter,
+  type PhotoPage,
   type PhotoStatus,
 } from "@/lib/studio/photosApi";
 import { Sentences } from "@/components/ui/Sentences";
@@ -48,6 +49,9 @@ const FAILURE_LABEL: Record<string, string> = {
 
 /** 썸네일 주소는 5분이면 끝난다. 깨지면 목록을 다시 받는데, 여러 장이 한꺼번에 깨져도 한 번만 받는다. */
 const THUMBNAIL_REFRESH_GAP_MS = 30_000;
+
+/** 크게 보기에서 뒤에 남은 사진이 이보다 적으면 다음 쪽을 받는다. */
+const VIEWER_PRELOAD = 3;
 
 /** 지우기 요청 상한. 확인 창은 실행 중에 닫히지 않으므로 요청이 반드시 끝나야 한다(ConfirmDialog 주석). */
 const DELETE_DEADLINE_MS = 30_000;
@@ -130,6 +134,45 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
       .catch(() => {});
   }, [eventId, loadFirst]);
 
+  // 다시 받는 동안에도 사용자는 다른 사진으로 넘긴다. 받은 쪽에 지금 보는 사진이 있는지 그때의 값으로 본다.
+  const viewingIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    viewingIdRef.current = viewingId;
+  }, [viewingId]);
+
+  /** 서명 주소를 새로 받는다. 펼쳐 둔 만큼 다시 받아 한 번에 바꾼다 — 첫 쪽만 받으면 내려온 자리와 열린 사진을 잃는다. */
+  const refreshLoaded = async () => {
+    const generation = ++listGenerationRef.current;
+    const target = items.length;
+    setLoading(true);
+    try {
+      let collected: Photo[] = [];
+      let cursor: string | null = null;
+      // 그사이 새 사진이 앞에 쌓이면 보던 사진이 뒤로 밀린다. 한 쪽까지만 더 받아 찾는다.
+      let extraPages = 1;
+      const needsMore = () => {
+        if (collected.length < target) return true;
+        const openId = viewingIdRef.current;
+        return openId !== null && !collected.some((p) => p.photoId === openId) && extraPages-- > 0;
+      };
+      do {
+        const page: PhotoPage = cursor ? await listEventPhotos(eventId, filter, cursor) : await listEventPhotos(eventId, filter);
+        if (generation !== listGenerationRef.current) return;
+        collected = [...collected, ...page.items];
+        cursor = page.nextCursor ?? null;
+      } while (cursor && needsMore());
+      setItems(collected);
+      setNextCursor(cursor);
+      setSeenFrames((prev) => mergeFrames(prev, collected));
+      setError(null);
+    } catch (cause) {
+      if (generation !== listGenerationRef.current) return;
+      setError(getUserFacingApiErrorMessage(cause, "사진을 불러오지 못했어요."));
+    } finally {
+      if (generation === listGenerationRef.current) setLoading(false);
+    }
+  };
+
   const changeDays = (next: { from: string; to: string }) => {
     setDays(next);
     changeFilter({ ...filter, from: dayStartToServer(next.from), to: dayEndToServer(next.to) });
@@ -149,10 +192,11 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
     void loadFirst(next);
   };
 
-  const loadMore = async () => {
+  const loadMore = async (failure = "더 불러오지 못했어요. 「더 보기」를 다시 눌러 주세요.") => {
     if (!nextCursor) return;
     const generation = listGenerationRef.current;
     setLoading(true);
+    setNotice(null);
     try {
       const page = await listEventPhotos(eventId, filter, nextCursor);
       if (generation !== listGenerationRef.current) return;
@@ -161,18 +205,18 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
       setNextCursor(page.nextCursor ?? null);
     } catch (cause) {
       if (generation !== listGenerationRef.current) return;
-      setNotice(getUserFacingApiErrorMessage(cause, "더 불러오지 못했어요. 「더 보기」를 다시 눌러 주세요."));
+      setNotice(getUserFacingApiErrorMessage(cause, failure));
     } finally {
       if (generation === listGenerationRef.current) setLoading(false);
     }
   };
 
   const onThumbnailError = () => {
-    // 5분짜리 썸네일이 끝났다. 새 주소를 받으려고 첫 쪽부터 다시 받는다(더 본 쪽은 접는다).
+    // 5분짜리 썸네일이 끝났다. 새 주소를 받는다.
     const now = Date.now();
     if (now - refreshedAtRef.current < THUMBNAIL_REFRESH_GAP_MS) return;
     refreshedAtRef.current = now;
-    void loadFirst(filter);
+    void refreshLoaded();
   };
 
   const download = async (photo: Photo) => {
@@ -237,6 +281,22 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
   const backLabel = access?.access.role ? "행사 설정" : "행사 목록";
   const viewable = items.filter((p) => p.status === "DONE" && p.thumbnailUrl);
   const viewingIndex = viewingId === null ? -1 : viewable.findIndex((p) => p.photoId === viewingId);
+
+  // 크게 보기에서 끝에 가까워지면 다음 쪽을 이어 받는다 — 「더 보기」는 이 화면에 가려 있다. 같은 자리에서는 한 번만 해 보고,
+  // 실패하면 옆 사진으로 넘길 때 다시 해 본다.
+  const autoLoadedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (viewingIndex < 0) {
+      autoLoadedRef.current = null;
+      return;
+    }
+    if (!nextCursor || loading || viewingIndex < viewable.length - VIEWER_PRELOAD) return;
+    const attempt = `${viewingId}:${nextCursor}`;
+    if (autoLoadedRef.current === attempt) return;
+    autoLoadedRef.current = attempt;
+    void loadMore("다음 사진을 불러오지 못했어요. 옆 사진으로 넘기면 다시 불러와요.");
+  });
+
   const hasFilter = Boolean(filter.status || filter.channel || filter.from || filter.to || filter.frameVersionId);
   const photoLabel = (photo: Photo) => `${formatTime(photo.createdAt)} 사진`;
 
@@ -333,6 +393,16 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
           </label>
         </div>
 
+        {canBulk ? (
+          <StudioPhotoExports
+            eventId={eventId}
+            selectedIds={selected}
+            filter={{ channel: filter.channel, from: filter.from, to: filter.to, frameVersionId: filter.frameVersionId }}
+            onCreated={() => setSelected([])}
+            onClearSelection={() => setSelected([])}
+          />
+        ) : null}
+
         {error ? (
           <div className="flex flex-col items-start gap-3">
             <p role="alert" className="text-[14px] text-(--hc-danger)">
@@ -341,7 +411,7 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
             <button
               type="button"
               disabled={loading}
-              onClick={() => void loadFirst(filter)}
+              onClick={() => void (items.length > 0 ? refreshLoaded() : loadFirst(filter))}
               className="hc-button-secondary h-11 rounded-full px-4 text-[13px] font-semibold disabled:opacity-50"
             >
               다시 시도
@@ -441,15 +511,6 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
           </button>
         ) : null}
 
-        {canBulk ? (
-          <StudioPhotoExports
-            eventId={eventId}
-            selectedIds={selected}
-            filter={{ channel: filter.channel, from: filter.from, to: filter.to, frameVersionId: filter.frameVersionId }}
-            onCreated={() => setSelected([])}
-            onClearSelection={() => setSelected([])}
-          />
-        ) : null}
       </div>
 
       {viewingIndex >= 0 ? (
@@ -462,6 +523,7 @@ export function EventPhotoBox({ eventId }: { eventId: string }) {
           busy={busy !== null}
           notice={notice}
           label={photoLabel}
+          covered={confirm !== null || revokeTarget !== null}
           onIndexChange={(index) => setViewingId(viewable[index]?.photoId ?? null)}
           onClose={() => setViewingId(null)}
           onDownload={(photo) => void download(photo)}
