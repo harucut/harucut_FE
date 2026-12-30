@@ -60,10 +60,18 @@ export function searchRegions(width: number, height: number): Region[] {
   return [{ x: 0, y: 0, width, height }, ...tiles];
 }
 
-/** 사진 한 장의 얼굴을 모두 찾는다. */
-export function findFaces<Image>(look: Look<Image>, image: Image, width: number, height: number): Face[] {
+/** 사진 한 장의 얼굴을 모두 찾는다. `budgetMs` 를 넘기면 남은 확대 조각은 보지 않고 그때까지 찾은 얼굴만 준다. */
+export function findFaces<Image>(
+  look: Look<Image>,
+  image: Image,
+  width: number,
+  height: number,
+  budgetMs = Infinity,
+): Face[] {
   const found: { face: Face; box: Box }[] = [];
-  for (const region of searchRegions(width, height)) {
+  const startedAt = performance.now();
+  for (const [index, region] of searchRegions(width, height).entries()) {
+    if (index > 0 && performance.now() - startedAt >= budgetMs) break;
     for (const face of look(image, [region])[0]) {
       const box = boxOf(face);
       if (!found.some((other) => sameFace(other.box, box))) found.push({ face, box });

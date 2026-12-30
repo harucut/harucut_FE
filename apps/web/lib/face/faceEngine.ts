@@ -18,8 +18,8 @@ type Frame = ImageBitmap | HTMLVideoElement | HTMLCanvasElement;
 export type FaceEngine = {
   /** 영상의 한 프레임. 같은 사람은 부를 때마다 같은 번호다. */
   track: (image: Frame, width: number, height: number, timeMs: number) => FoundFaces;
-  /** 사진 한 장. */
-  detect: (image: Frame, width: number, height: number) => FoundFaces;
+  /** 사진 한 장. `budgetMs` 를 넘기면 남은 확대 조각은 보지 않는다. */
+  detect: (image: Frame, width: number, height: number, budgetMs?: number) => FoundFaces;
 };
 
 export type FaceEngineConfig = { wasmBase: string; modelUrl: string };
@@ -119,7 +119,7 @@ export async function createFaceEngine({ wasmBase, modelUrl }: FaceEngineConfig,
   const follow = createFaceFollower(look);
   return {
     track: (image, width, height, timeMs) => pack(follow(image, width, height, timeMs), width, height),
-    detect: (image, width, height) =>
-      pack(findFaces(look, image, width, height).map((face, id) => ({ id, face })), width, height),
+    detect: (image, width, height, budgetMs) =>
+      pack(findFaces(look, image, width, height, budgetMs).map((face, id) => ({ id, face })), width, height),
   };
 }

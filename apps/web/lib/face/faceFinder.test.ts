@@ -73,3 +73,17 @@ it("얼굴 수에는 상한이 있다", () => {
   const crowd = Array.from({ length: 12 }, (_, index) => ({ x: 40 + index * 80, y: 270, size: 70 }));
   expect(findFaces(look, crowd, WIDTH, HEIGHT)).toHaveLength(MAX_FACES);
 });
+
+// 메인 스레드에서 도는 브라우저는 찾는 동안 화면이 멈춘다(Codex 리뷰 #671).
+it("시간을 다 쓰면 남은 조각을 보지 않고 그때까지 찾은 얼굴을 준다", () => {
+  let now = 0;
+  const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+  const slow = jest.fn<Face[][], [Scene, readonly Region[]]>((scene, regions) => {
+    now += 300;
+    return look(scene, regions);
+  });
+  const scene = [{ x: 480, y: 270, size: 200 }];
+  expect(centers(findFaces(slow, scene, WIDTH, HEIGHT, 500))).toEqual([480]);
+  expect(slow).toHaveBeenCalledTimes(2);
+  clock.mockRestore();
+});

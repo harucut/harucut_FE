@@ -232,6 +232,26 @@ describe("사진 고르기", () => {
     expect(third).toEqual(first);
   });
 
+  // 거절로 보고 넘기면 끝난 자격으로 촬영 화면에 남는다(Codex 리뷰 #671).
+  it("먼저 보낸 접수를 다시 묻다가 자격이 끝났으면(401) 처음으로 간다", async () => {
+    await toSelect();
+    await shootAll();
+    api.submitEventCompose
+      .mockRejectedValueOnce(new ApiRequestError({ code: "CLIENT-004" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-009" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 401, code: "PART-001" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    // 같은 사진이면 같은 접수라 다시 묻지 않는다. 다른 사진으로 바꿔 보낸다.
+    mockUpload.mockResolvedValue("asset-changed");
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+
+    expect(await screen.findByRole("button", { name: "참여하기" })).toBeInTheDocument();
+    expect(api.submitEventCompose).toHaveBeenCalledTimes(3);
+  });
+
   it("같은 사진을 그대로 다시 보내면 다시 올리지 않고 같은 멱등키를 쓴다", async () => {
     let n = 0;
     Object.defineProperty(globalThis, "crypto", {

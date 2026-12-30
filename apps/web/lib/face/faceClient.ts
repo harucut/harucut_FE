@@ -20,6 +20,8 @@ const TRACK_MAX_SIDE = 960;
 const DETECT_MAX_SIDE = 1600;
 /** 셔터가 얼굴을 기다리는 상한. 넘으면 보정 없이 담는다 — 촬영이 멈추면 안 된다. */
 const DETECT_TIMEOUT_MS = 2_000;
+/** 메인 스레드에서는 찾는 동안 타이머도 화면도 멈춰 위 상한이 듣지 않는다. 조각을 더 볼지 이 시간으로 끊는다. */
+const MAIN_THREAD_DETECT_BUDGET_MS = 500;
 
 type Backend = {
   /** 메인 스레드에서 도는가. 그러면 미리보기가 간격을 두고 불러야 한다. */
@@ -102,7 +104,7 @@ async function startOnMainThread(): Promise<Backend> {
   return {
     onMainThread: true,
     track: async (video, timeMs) => engine.track(video, video.videoWidth, video.videoHeight, timeMs),
-    detect: async (photo) => engine.detect(photo, photo.width, photo.height),
+    detect: async (photo) => engine.detect(photo, photo.width, photo.height, MAIN_THREAD_DETECT_BUDGET_MS),
   };
 }
 

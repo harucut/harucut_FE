@@ -1173,9 +1173,10 @@ export function CaptureAndSend({
           const { resultToken } = await submitEventCompose(token, event.eventId, earlier.input);
           return { resultToken, files: earlier.files };
         } catch (earlierCause) {
-          // 서버가 거절한 것은 받아들여진 접수가 아니다. 다음 것을 묻는다.
+          // 서버가 거절한 것은 받아들여진 접수가 아니다. 다음 것을 묻는다. 다만 자격이 끝났거나(401) 지금 답할 수 없다는
+          // 것(429·5xx·무응답)은 거절이 아니라서 그대로 알린다.
           const { status } = getApiErrorDetails(earlierCause);
-          if (!status || status >= 500) throw earlierCause;
+          if (!status || status === 401 || status === 429 || status >= 500) throw earlierCause;
         }
       }
       throw cause;
