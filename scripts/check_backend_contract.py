@@ -17,7 +17,7 @@
     python3 scripts/check_backend_contract.py
     python3 scripts/check_backend_contract.py --base-url http://localhost:8080
   운영 스펙과 맞춰 볼 때(스펙을 읽기만 한다):
-    python3 scripts/check_backend_contract.py --base-url https://api.harucut.com
+    (운영 서버는 스웨거를 닫아 두어 404 다. 아래 산출물 기준에서 develop 을 main 으로 바꿔 쓴다)
   백엔드 develop 이 남긴 계약 산출물과 맞춰 볼 때(CI 가 쓰는 기준, 아래 「산출물 기준」):
     python3 scripts/check_backend_contract.py \
       --spec https://raw.githubusercontent.com/harucut/Harucut/develop/docs/api/openapi.generated.json \

@@ -55,6 +55,12 @@ jobs:
           else
             echo "::error::백엔드 develop 에 없는 것을 쓰고 있다. 백엔드 PR 이 먼저 머지돼야 하면 이 PR 을 초안으로 바꾸고, 머지 뒤 Ready for review 를 누른다."
           fi
-      - name: Compare frontend with live production Swagger (informational)
-        continue-on-error: true
-        run: python3 scripts/check_backend_contract.py --base-url https://api.harucut.com
+      # 운영 서버는 스웨거를 닫아 둔다(404). 운영에 나가는 백엔드 main 의 산출물과 견준다. 어긋나도 막지 않고 알리기만 한다 —
+      # 실패로 끝내면 정상인 PR 에도 늘 빨간 표시가 남는다.
+      - name: Compare frontend with backend main (informational)
+        if: ${{ !cancelled() }}
+        run: >-
+          python3 scripts/check_backend_contract.py
+          --spec https://raw.githubusercontent.com/harucut/Harucut/main/docs/api/openapi.generated.json
+          --error-codes https://raw.githubusercontent.com/harucut/Harucut/main/docs/api/error-codes.generated.json
+          || echo "::notice::백엔드 main 에 아직 없는 것이 있다. 프론트를 운영에 내기 전에 백엔드를 먼저 배포한다."
