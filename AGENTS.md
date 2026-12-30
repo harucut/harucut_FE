@@ -129,6 +129,9 @@ docstring 이다.
 - 라벨이 없으면 두 잡은 skipped 로 끝나고 GitHub 이 이를 필수 검사 통과로 인정한다 —
   **CI 없이 병합하는 것이 가능하다.** 병합 전에 라벨을 한 번 붙이거나 로컬에서
   `pnpm verify:standard` 와 `pnpm test:e2e:web` 을 돌린다.
+- **새 백엔드 API 를 쓰는 PR 은 초안(draft)으로 연다.** `contract` 검사는 백엔드 develop 과 대조하므로 백엔드 PR 이
+  먼저 머지돼야 맞는다. 머지된 뒤 Ready for review 를 누르면 다시 대조한다
+  (소유자: `.github/workflows/backend-contract.yml` 상단 주석).
 
 규칙의 소유자는 `.github/workflows/verify.yml` 상단 주석이다(왜 자동 부착을 걷어냈는지 포함).
 
