@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 // FAQPage 구조화 데이터(JSON-LD) — 유효한 구조화 데이터/토픽 신호용(단일 소스에서 생성).
-// 참고: 2023년 정책 변경으로 FAQ 리치 결과 노출은 정부·보건 사이트로 제한됨 — 마크업은 유효하게 유지.
+// 구글은 FAQ 리치 결과를 우리 같은 사이트에 보여 주지 않는다. 답변 엔진이 질문과 답을 짝지어 읽는 데 쓴다.
 const faqJsonLd = {
   "@context": "https://schema.org",
   "@type": "FAQPage",

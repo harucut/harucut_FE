@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = { title: "없는 페이지예요 | 하루컷" };
 
 /**
  * 없는 주소로 들어왔을 때의 화면. 없으면 Next 기본 404(영문)가 뜬다.
