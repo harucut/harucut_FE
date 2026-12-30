@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { getUserFacingApiErrorMessage } from "@/lib/apiError";
 import { getAsset, uploadAsset } from "@/lib/assetUploadApi";
-import { eventFontClassName } from "@/lib/event/eventFonts";
+import { EventFontStyle } from "@/lib/event/fonts/EventFontStyle";
+import { EVENT_FONT_CLASS } from "@/lib/event/fonts/eventFontRule";
 import {
   DEFAULT_PAGE_THEME_COLORS,
   PAGE_THEME_COLOR_KEYS,
@@ -256,11 +257,10 @@ export function StudioPageTheme({
         <div
           role="group"
           aria-label="행사 화면 미리보기"
-          className={["ev-surface flex flex-col gap-3 rounded-2xl border border-(--hc-border) p-4", eventFontClassName(value.font)]
-            .filter(Boolean)
-            .join(" ")}
+          className={`ev-surface flex flex-col gap-3 rounded-2xl border border-(--hc-border) p-4 ${EVENT_FONT_CLASS}`}
           style={pageThemeStyle({ colors: value.colors, backgroundUrl: previewOf("backgroundAssetId") })}
         >
+          <EventFontStyle font={value.font} />
           {previewOf("logoAssetId") ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={previewOf("logoAssetId")} alt="" referrerPolicy="no-referrer" className="h-10 w-auto self-start object-contain" />

@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
 import Link from "next/link";
-import { eventFontClassName } from "@/lib/event/eventFonts";
+import { EventFontStyle } from "@/lib/event/fonts/EventFontStyle";
+import { EVENT_FONT_CLASS } from "@/lib/event/fonts/eventFontRule";
 import { nativeSetColorScheme } from "@/lib/nativeBridge";
 import {
   contrastRatio,
@@ -66,6 +67,7 @@ export function EventSurface({
         className={["ev-surface isolate", className].filter(Boolean).join(" ")}
         style={{ ...style, colorScheme: dark ? "dark" : "light" }}
       >
+        <EventFontStyle font={theme?.font} />
         {backgroundImage ? (
           <div aria-hidden className="fixed inset-0 -z-10" style={{ backgroundImage, backgroundSize, backgroundPosition }} />
         ) : null}
@@ -75,15 +77,10 @@ export function EventSurface({
   );
 }
 
-function useEventFont() {
-  return eventFontClassName(useContext(EventThemeContext)?.font);
-}
-
 /** 행사 이름. 화면에서 행사 글꼴이 가장 크게 드러나는 자리다. */
 export function EventTitle({ className = "text-[clamp(1.875rem,8.6vw,2.5rem)]", children }: { className?: string; children: ReactNode }) {
-  const font = useEventFont();
   return (
-    <h1 className={["break-keep font-extrabold leading-[1.2] tracking-[-0.02em] text-balance", font, className].filter(Boolean).join(" ")}>
+    <h1 className={`break-keep font-extrabold leading-[1.2] tracking-[-0.02em] text-balance ${EVENT_FONT_CLASS} ${className}`}>
       {children}
     </h1>
   );
@@ -135,13 +132,12 @@ const BUTTON_SIZE = {
   booth: "h-[clamp(5rem,11vmin,7.5rem)] px-8 text-[clamp(1.5rem,3.8vmin,2.5rem)]",
 } as const;
 
-function useEventButtonClass(tone: keyof typeof BUTTON_TONE, size: keyof typeof BUTTON_SIZE, className?: string) {
-  const font = useEventFont();
+function eventButtonClass(tone: keyof typeof BUTTON_TONE, size: keyof typeof BUTTON_SIZE, className?: string) {
   return [
     "inline-flex w-full shrink-0 touch-manipulation items-center justify-center gap-2 rounded-full transition-opacity duration-150 enabled:hover:opacity-90 disabled:opacity-40",
     BUTTON_TONE[tone],
     BUTTON_SIZE[size],
-    tone === "primary" ? font : null,
+    tone === "primary" ? EVENT_FONT_CLASS : null,
     className,
   ]
     .filter(Boolean)
@@ -159,13 +155,13 @@ export function EventButton({
   tone?: keyof typeof BUTTON_TONE;
   size?: keyof typeof BUTTON_SIZE;
 }) {
-  return <button type={type} className={useEventButtonClass(tone, size, className)} {...rest} />;
+  return <button type={type} className={eventButtonClass(tone, size, className)} {...rest} />;
 }
 
 /** 다른 화면으로 가는 주 동작. 모양은 EventButton 과 같다. */
 export function EventLinkButton({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className={useEventButtonClass("primary", "lg")}>
+    <Link href={href} className={eventButtonClass("primary", "lg")}>
       {children}
     </Link>
   );
