@@ -1076,8 +1076,6 @@ export function EventStudio({ eventId }: { eventId: string }) {
                   <StudioEventCustomers
                     key={customersVersion}
                     eventId={event.eventId}
-                    // 초대 목록은 소유자·관리자만 본다(서버 403). 권한을 못 받았을 때(null)도 묻지 않는다.
-                    invitationsWorkspaceId={access?.role === "OWNER" || access?.role === "ADMIN" ? event.workspaceId : null}
                     onRemoved={() => setOperatorsVersion((v) => v + 1)}
                   />
                 </section>

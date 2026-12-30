@@ -205,6 +205,33 @@ describe("사진 고르기", () => {
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 
+  // 첫 접수가 서버에 닿고 답만 잃었으면, 바꿔 고른 사진은 거절된다(회차 하나에 결과 하나). 먼저 보낸 것의 결과로 간다.
+  it("먼저 보낸 접수가 이미 만들어지고 있으면(PART-009) 그 접수를 같은 키로 다시 물어 결과로 간다", async () => {
+    let n = 0;
+    Object.defineProperty(globalThis, "crypto", {
+      value: { ...globalThis.crypto, randomUUID: () => `idem-${++n}` },
+      configurable: true,
+    });
+    let uploads = 0;
+    mockUpload.mockImplementation(async () => `asset-${++uploads}`);
+    await toSelect();
+    await shootAll();
+    api.submitEventCompose
+      .mockRejectedValueOnce(new ApiRequestError({ code: "CLIENT-004" }))
+      .mockRejectedValueOnce(new ApiRequestError({ status: 409, code: "PART-009" }))
+      .mockResolvedValueOnce({ jobId: 9, status: "PENDING", resultToken: "F".repeat(43), resultExpiresAt: "x" });
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: /^1번 사진 선택 해제/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5번 사진 선택" }));
+    fireEvent.click(screen.getByRole("button", { name: "이 사진으로 만들기" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/r#${"F".repeat(43)}`));
+    const [first, second, third] = api.submitEventCompose.mock.calls.map((call) => call[2]);
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(third).toEqual(first);
+  });
+
   it("같은 사진을 그대로 다시 보내면 다시 올리지 않고 같은 멱등키를 쓴다", async () => {
     let n = 0;
     Object.defineProperty(globalThis, "crypto", {

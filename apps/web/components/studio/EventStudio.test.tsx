@@ -51,7 +51,7 @@ const mockAssign = jest.fn();
 jest.mock("@/lib/studio/accessApi", () => ({
   ...jest.requireActual("@/lib/studio/accessApi"),
   listEventGrants: (...a: unknown[]) => mockGrants(...a),
-  listInvitations: (...a: unknown[]) => mockInvitations(...a),
+  listEventInvitations: (...a: unknown[]) => mockInvitations(...a),
   listMyEvents: (...a: unknown[]) => mockMyEvents(...a),
   listMembers: (...a: unknown[]) => mockMembers(...a),
   assignEventOperator: (...a: unknown[]) => mockAssign(...a),
@@ -608,8 +608,8 @@ it("운영 담당은 받은 운영 권한의 칸만 보고, 설정·게시·복�
   await renderStudio(event({ settings: { ...event().settings, boothEnabled: true, projectId: "Pr1" } }));
 
   expect(await screen.findByRole("heading", { name: "행사 고객" })).toBeInTheDocument();
-  // 초대 목록은 소유자·관리자만 본다(서버 403). 고객을 초대할 수 있어도 묻지 않는다.
-  expect(mockInvitations).not.toHaveBeenCalled();
+  // 고객을 초대할 수 있으면 보낸 초대도 본다(INVITE_CUSTOMERS).
+  expect(mockInvitations).toHaveBeenCalledWith(event().eventId);
   expect(screen.queryByRole("heading", { name: "게시와 운영" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "부스 기기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "행사 운영자" })).not.toBeInTheDocument();
@@ -664,8 +664,8 @@ it("관리자는 운영 담당에게 이 행사의 운영 권한을 정해 저�
   await within(section).findByText("운영 지수");
   expect(within(section).queryByText("디자인 민")).not.toBeInTheDocument();
   expect(within(section).getByRole("checkbox", { name: "부스 기기" })).toBeChecked();
-  // 관리자에게는 아직 받지 않은 고객 초대도 이 행사의 공간에서 받아 온다.
-  expect(mockInvitations).toHaveBeenCalledWith(event().workspaceId);
+  // 아직 받지 않은 고객 초대도 이 행사에서 받아 온다.
+  expect(mockInvitations).toHaveBeenCalledWith(event().eventId);
 
   fireEvent.click(within(section).getByRole("checkbox", { name: "행사 설정·게시" }));
   fireEvent.click(within(section).getByRole("button", { name: "저장" }));

@@ -154,6 +154,15 @@ export async function inviteEventCustomer(eventId: string, permissions: EventPer
   }));
 }
 
+/** 이 행사의 취소하지 않은 고객 초대. 받은 것은 빠지고, 기한이 지난 것은 남아 있다. 고객을 초대할 수 있는 사람만 본다. */
+export async function listEventInvitations(eventId: string): Promise<Invitation[]> {
+  return apiList<Invitation>(clientApi.get(`${ev(eventId)}/invitations`));
+}
+
+export async function revokeEventInvitation(eventId: string, invitationId: string) {
+  await clientApi.post(`${ev(eventId)}/invitations/${encodeURIComponent(invitationId)}/revoke`);
+}
+
 export async function listEventGrants(eventId: string): Promise<EventGrant[]> {
   return apiList<EventGrant>(clientApi.get(`${ev(eventId)}/grants`));
 }

@@ -104,6 +104,8 @@ const TABLE: Row[] = [
   ["client/events/[eventId]/grants/[grantId]", "PATCH", "/api/auth/events/Ev1/grants/13", "cookie"],
   ["client/events/[eventId]/grants/[grantId]", "DELETE", "/api/auth/events/Ev1/grants/13", "cookie"],
   ["client/events/[eventId]/grants", "GET", "/api/auth/events/Ev1/grants", "cookie"],
+  ["client/events/[eventId]/invitations/[invitationId]/revoke", "POST", "/api/auth/events/Ev1/invitations/In9/revoke", "cookie"],
+  ["client/events/[eventId]/invitations", "GET", "/api/auth/events/Ev1/invitations", "cookie"],
   ["client/events/[eventId]/invitations", "POST", "/api/auth/events/Ev1/invitations", "cookie"],
   ["client/events/[eventId]/operators/[userId]", "PUT", "/api/auth/events/Ev1/operators/Us7", "cookie"],
   ["client/events/[eventId]/pause", "POST", "/api/auth/events/Ev1/pause", "cookie"],

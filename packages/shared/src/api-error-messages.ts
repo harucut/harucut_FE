@@ -155,6 +155,7 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   // lib/event/freeText.ts 의 freeTextErrorMessage 로 고른다 — 여기는 사유를 모를 때의 문구다.
   'PART-007': '이 행사는 문구를 바꿀 수 없어요.',
   'PART-008': '문구를 다시 확인해 주세요.',
+  'PART-009': '먼저 보낸 사진으로 이미 만들고 있어요.',
   'BOOTH-001': '연결 코드가 맞지 않거나 만료됐어요.',
   'BOOTH-002': '연결이 닫혔어요. 담당자에게 새 코드를 받아 주세요.',
   'BOOTH-003': '이 기기는 더 이상 행사에 연결돼 있지 않아요. 담당자에게 문의해 주세요.',

@@ -41,8 +41,14 @@ const CHANNEL_FILTERS: Array<{ value: PhotoChannel | ""; label: string }> = [
   { value: "BOOTH", label: "현장 부스" },
 ];
 
+/** 만들지 못한 이유. 개인 합성과 같은 코드다(lib/composeFailure.ts). 표에 없으면 「만들지 못했어요」. */
 const FAILURE_LABEL: Record<string, string> = {
-  COMPOSE_FAILED: "합성에 실패했어요",
+  SOURCE_MISSING: "촬영 사진이 빠졌어요",
+  SOURCE_UNREADABLE: "촬영 사진을 읽지 못했어요",
+  ASSET_MISSING: "프레임 그림이 빠졌어요",
+  ASSET_UNREADABLE: "프레임 그림을 읽지 못했어요",
+  TIMED_OUT: "시간이 너무 오래 걸렸어요",
+  // 2026-12-30 이전 백엔드의 이름. 그 백엔드가 운영에서 바뀌면 지운다.
   INPUT_MISSING: "촬영 사진이 빠졌어요",
   TIMEOUT: "시간이 너무 오래 걸렸어요",
 };

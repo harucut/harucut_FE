@@ -13,8 +13,8 @@ jest.mock("@/lib/studio/accessApi", () => ({
   updateEventGrant: (...a: unknown[]) => mockUpdate(...a),
   inviteEventCustomer: (...a: unknown[]) => mockInvite(...a),
   removeEventGrant: jest.fn(),
-  listInvitations: (...a: unknown[]) => mockInvitations(...a),
-  revokeInvitation: (...a: unknown[]) => mockRevokeInvitation(...a),
+  listEventInvitations: (...a: unknown[]) => mockInvitations(...a),
+  revokeEventInvitation: (...a: unknown[]) => mockRevokeInvitation(...a),
 }));
 
 const GRANT = { grantId: 3, userId: "u-bride", name: "신부", permissions: ["VIEW_PHOTOS", "DOWNLOAD_PHOTOS"], createdAt: "x" };
@@ -67,33 +67,33 @@ it("초대 링크를 만들면 이미 찍은 사진까지 모두 본다고 말�
 describe("아직 받지 않은 초대", () => {
   const OPEN = { invitationId: "Iv1", kind: "EVENT", status: "OPEN", eventId: "Ev1", note: "신랑 측", permissions: ["VIEW_PHOTOS"], expiresAt: "2027-01-06T10:00:00+09:00" };
 
-  it("이 행사의 고객 초대만 보이고, 확인 뒤 취소한다", async () => {
+  it("기한이 지난 초대는 그렇다고 적고, 확인 뒤 취소한다", async () => {
     mockInvitations.mockResolvedValue([
-      OPEN,
-      { ...OPEN, invitationId: "Iv2", eventId: "Ev2", note: "다른 행사" },
-      { invitationId: "Iv3", kind: "WORKSPACE", status: "OPEN", role: "ADMIN", expiresAt: "x" },
+      { ...OPEN, expiresAt: "2099-01-06T10:00:00+09:00" },
+      { ...OPEN, invitationId: "Iv2", note: "신부 측", expiresAt: "2026-01-06T10:00:00+09:00" },
     ]);
     mockRevokeInvitation.mockResolvedValue(undefined);
-    render(<StudioEventCustomers eventId="Ev1" invitationsWorkspaceId="Ws1" onRemoved={jest.fn()} />);
+    render(<StudioEventCustomers eventId="Ev1" onRemoved={jest.fn()} />);
 
     const list = await screen.findByRole("list", { name: "아직 받지 않은 초대" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(list).toHaveTextContent("신랑 측 · 1월 6일까지");
+    expect(list).toHaveTextContent("신부 측 · 기한 지남");
 
-    fireEvent.click(within(list).getByRole("button", { name: "초대 취소" }));
+    fireEvent.click(within(list).getAllByRole("button", { name: "초대 취소" })[0]);
     expect(mockRevokeInvitation).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "초대 취소" }));
     });
-    expect(mockRevokeInvitation).toHaveBeenCalledWith("Ws1", "Iv1");
-    expect(screen.queryByRole("list", { name: "아직 받지 않은 초대" })).not.toBeInTheDocument();
+    expect(mockRevokeInvitation).toHaveBeenCalledWith("Ev1", "Iv1");
+    expect(screen.queryByText(/신랑 측/)).not.toBeInTheDocument();
   });
 
   it("방금 만든 초대를 취소하면 그 링크도 치운다", async () => {
     mockInvitations.mockResolvedValueOnce([]).mockResolvedValue([OPEN]);
     mockInvite.mockResolvedValue({ invitationId: "Iv1", inviteToken: "tok_customer", expiresAt: "x" });
     mockRevokeInvitation.mockResolvedValue(undefined);
-    render(<StudioEventCustomers eventId="Ev1" invitationsWorkspaceId="Ws1" onRemoved={jest.fn()} />);
+    render(<StudioEventCustomers eventId="Ev1" onRemoved={jest.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "고객 초대 링크 만들기" }));
     expect(await screen.findByText(/tok_customer/)).toBeInTheDocument();
 
@@ -104,11 +104,6 @@ describe("아직 받지 않은 초대", () => {
     expect(screen.queryByText(/tok_customer/)).not.toBeInTheDocument();
   });
 
-  it("볼 수 없는 사람이면 묻지도 않는다", async () => {
-    render(<StudioEventCustomers eventId="Ev1" onRemoved={jest.fn()} />);
-    await screen.findByRole("group", { name: "신부 권한" });
-    expect(mockInvitations).not.toHaveBeenCalled();
-  });
 });
 
 it("고객 목록을 못 받으면 그 자리에서 다시 받는다", async () => {

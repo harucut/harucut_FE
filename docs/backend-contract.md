@@ -491,6 +491,9 @@ Redis 키: `REFRESH_TOKEN:USER:<userId>`. reissue 하면 이전 refresh 가 `REF
 - **계정 정지:** `GET /api/admin/users?email=` 은 배열이다(없으면 `[]`, 소셜 계정 때문에 같은 이메일이 여러 행일 수 있다). `userRole` 은 `ROLE_USER`·`ROLE_ADMIN` 이고 `provider` 는 이메일 가입이 `HARUCUT` 이다. 자기 자신과 마지막 ADMIN 은 403 `GEN-021` 이라 화면이 그 사정을 따로 말한다. 탈퇴 요청 중인 계정은 400 `AUTH-005` 다(정지로 덮으면 삭제 배치가 건너뛴다). 그래서 화면에 정지 버튼이 없다.
 - **정지 계정:** 쓰지는 못하고 마이페이지에서 로그아웃과 탈퇴만 한다(2026-11-02 사용자 결정). 로그인·소셜·앱 코드 교환·재발급은 정상이고 토큰 `status` 가 `BLOCKED` 다. 열린 것은 `/api/auth/status`, `/api/auth/user/info`(`userStatus` 포함, 요청마다 DB 상태), 로그아웃, 재발급, 탈퇴, 복구다. 그 밖은 403 `AUTH-042`. 탈퇴를 복구하면 ACTIVE 가 아니라 다시 BLOCKED 다. 공간의 마지막 소유자는 탈퇴가 `MEMBER-004` 로 막히는데 정지 계정은 소유자를 넘길 수 없어 문의로 안내한다.
 - **행사 고객의 사진 범위:** 초대받으면 언제 초대받았든 행사 사진을 모두 본다(2026-11-02 사용자 결정 — 결혼식이 끝난 뒤 신랑신부를 초대하는 일이 흔하다). 한때 있던 `includePast`·`photosFrom` 은 없앴다.
+- **행사 고객 초대 목록:** 고객을 초대할 수 있는 사람(`INVITE_CUSTOMERS`)이 `GET /api/auth/events/{eventId}/invitations` 로 보고 `.../{invitationId}/revoke` 로 취소한다. 기한이 지났어도 취소하지 않은 초대는 `OPEN` 으로 온다 — 화면이 `expiresAt` 으로 「기한 지남」을 적는다. 토큰은 없다.
+- **회차 하나에 결과 하나:** 같은 회차에 만드는 중이거나 완성된 합성이 있는데 새 멱등키로 접수하면 409 `PART-009`(`data: { jobId, status }`)다. 부스 세션은 `jobId` 로 결과 링크를 받을 수 없어(`PART-006`), 화면은 먼저 보낸 접수를 **같은 키로** 다시 물어 `resultToken` 을 받는다.
+- **사진함 실패 코드:** `failure.code` 는 개인 합성의 `failureCode` 와 같은 값이다(이전 이름은 `INPUT_MISSING`·`TIMEOUT`·`COMPOSE_FAILED`).
 - **디자이너:** `me/events` 행에서 `operations` 에 `EDIT_THEME` 이 있고 `MANAGE_EVENT` 가 없으면 꾸미기만 고치는 사람이다(`isThemeOnlyAccess`). OWNER·ADMIN 의 `operations` 는 `EDIT_THEME` 까지 넷이다. `PATCH` 는 `theme`·`frames` 만 받고 나머지는 403 `GEN-021`(`theme: null` 은 받는다). 게시는 `MANAGE_EVENT` 그대로다. 디자이너에게 200: 행사 조회, `effective-settings`, 공간 `frames`·`frame-versions`. 403: `usage`, `projects`, `brand-defaults` — 화면은 이 셋 없이 돈다.
 - **게시 위반:** 회수된 발행본은 `field: frames[n]`, `reason: 긴급 회수된 발행본이다`.
 - **문의처:** `copy.contact` 는 다른 문구처럼 200자 제한이고 공간·프로젝트 기본값에서 상속된다.

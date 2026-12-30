@@ -1038,10 +1038,12 @@ export function CaptureAndSend({
   const runRef = useRef<CaptureRun | null>(null);
   // 올린 사진: 「칸:사진 번호」 → 서버 에셋. 같은 칸에 같은 사진이면 다시 올리지 않는다.
   const uploadedRef = useRef(new Map<string, string>());
-  const idempotencyKeyRef = useRef<string | null>(null);
-  // 같은 멱등키로 입력이나 문구가 다르면 서버가 409 MEDIA-001 이다. 보낸 사진이나 자유 문구(D06)가 바뀌면 키를 새로 잡는다.
+  /*
+    이 회차에서 보낸 접수들. 같은 내용이면 같은 멱등키로 보낸다 — 같은 키로 사진이나 자유 문구(D06)가 다르면 서버가 409
+    MEDIA-001 이다. 답을 못 받은 접수를 다시 물을 때도 여기서 찾는다(PART-009).
+  */
+  const submissionsRef = useRef<{ sentKey: string; input: Parameters<typeof submitEventCompose>[2]; files: File[] }[]>([]);
   const [freeText, setFreeText] = useState<FreeTextValue>(() => ({ text: "", styleId: event.freeText?.styles[0]?.id ?? "" }));
-  const sentInputRef = useRef<string | null>(null);
   // 문구 미리보기는 회차에 고정된 행사 설정으로 그린다 — 회차가 바뀌면(PART-003 뒤 새 회차) 다시 그린다.
   const [captureRunId, setCaptureRunId] = useState<string | null>(null);
 
@@ -1062,8 +1064,7 @@ export function CaptureAndSend({
       runRef.current = run;
       setCaptureRunId(run.captureRunId);
       uploadedRef.current = new Map();
-      idempotencyKeyRef.current = crypto.randomUUID();
-      sentInputRef.current = null;
+      submissionsRef.current = [];
       // 요청한 손님의 자격도 함께 넘긴다 — 늦게 끝난 앞 손님의 회차가 다음 손님에게 붙지 않게(부스).
       onRunOpenedRef.current?.(run, token);
     })().finally(() => {
@@ -1150,6 +1151,31 @@ export function CaptureAndSend({
     }
   };
 
+  /**
+   * 접수한다. 회차 하나에 결과는 하나라, 먼저 보낸 접수가 답만 못 온 채 서버에 닿아 있으면 새로 고른 사진은 거절된다
+   * (PART-009). 그때는 먼저 보낸 접수를 같은 키로 다시 물어 그 결과로 간다 — 부스 손님은 이 길이 아니면 QR 을 못 받는다.
+   */
+  const submitOrResume = async (submission: (typeof submissionsRef.current)[number]) => {
+    try {
+      const { resultToken } = await submitEventCompose(token, event.eventId, submission.input);
+      return { resultToken, files: submission.files };
+    } catch (cause) {
+      if (getApiErrorDetails(cause).code !== "PART-009") throw cause;
+      for (const earlier of submissionsRef.current) {
+        if (earlier === submission) continue;
+        try {
+          const { resultToken } = await submitEventCompose(token, event.eventId, earlier.input);
+          return { resultToken, files: earlier.files };
+        } catch (earlierCause) {
+          // 서버가 거절한 것은 받아들여진 접수가 아니다. 다음 것을 묻는다.
+          const { status } = getApiErrorDetails(earlierCause);
+          if (!status || status >= 500) throw earlierCause;
+        }
+      }
+      throw cause;
+    }
+  };
+
   const sendOnce = async (retriedForNewRun = false): Promise<void> => {
     setError(null);
     const chosen = selected.map((index) => (index == null ? null : (photos[index] ?? null)));
@@ -1198,19 +1224,24 @@ export function CaptureAndSend({
       const sentFreeText =
         event.freeText && freeTextToSend !== "" ? { text: freeTextToSend, styleId: freeText.styleId } : undefined;
       const sentKey = JSON.stringify({ sources, freeText: sentFreeText ?? null });
-      if (sentInputRef.current !== null && sentInputRef.current !== sentKey) {
-        idempotencyKeyRef.current = crypto.randomUUID();
+      let submission = submissionsRef.current.find((sent) => sent.sentKey === sentKey);
+      if (!submission) {
+        submission = {
+          sentKey,
+          files,
+          input: {
+            captureRunId: run.captureRunId,
+            frameVersionId: frame.frameVersionId,
+            sourceAssetIds: sources,
+            idempotencyKey: crypto.randomUUID(),
+            ...(sentFreeText ? { freeText: sentFreeText } : {}),
+          },
+        };
+        submissionsRef.current.push(submission);
       }
-      sentInputRef.current = sentKey;
-      const accepted = await submitEventCompose(token, event.eventId, {
-        captureRunId: run.captureRunId,
-        frameVersionId: frame.frameVersionId,
-        sourceAssetIds: sources,
-        idempotencyKey: idempotencyKeyRef.current!,
-        ...(sentFreeText ? { freeText: sentFreeText } : {}),
-      });
+      const accepted = await submitOrResume(submission);
       if (!aliveRef.current) return;
-      onDone(accepted.resultToken, run, files);
+      onDone(accepted.resultToken, run, accepted.files);
     } catch (cause) {
       if (!aliveRef.current) return;
       const { status, code } = getApiErrorDetails(cause);

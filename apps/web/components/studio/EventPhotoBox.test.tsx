@@ -28,7 +28,7 @@ jest.mock("@/lib/studio/accessApi", () => ({
 }));
 
 const DONE = { photoId: 11, status: "DONE", createdAt: "2026-10-26T10:00:00+09:00", channel: "BYOD", frameVersionId: 41, thumbnailUrl: "https://s3/t11" };
-const FAILED = { photoId: 12, status: "FAILED", createdAt: "2026-10-26T10:01:00+09:00", channel: "BOOTH", frameVersionId: 41, failure: { code: "INPUT_MISSING", retryable: false } };
+const FAILED = { photoId: 12, status: "FAILED", createdAt: "2026-10-26T10:01:00+09:00", channel: "BOOTH", frameVersionId: 41, failure: { code: "SOURCE_MISSING", retryable: false } };
 
 /** 저장·지우기는 크게 보기 안에 있다. */
 async function openViewer() {

@@ -9,9 +9,9 @@ import {
   inviteEventCustomer,
   inviteLink,
   listEventGrants,
-  listInvitations,
+  listEventInvitations,
   removeEventGrant,
-  revokeInvitation,
+  revokeEventInvitation,
   updateEventGrant,
   type EventGrant,
   type EventPermission,
@@ -20,12 +20,11 @@ import {
 import { STUDIO_TIMEZONE } from "@/lib/studio/eventTime";
 import { Sentences } from "@/components/ui/Sentences";
 
-const NO_INVITATIONS: Invitation[] = [];
-
 function inviteExpiry(iso: string) {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? null
+  if (Number.isNaN(date.getTime())) return null;
+  return date.getTime() <= Date.now()
+    ? "기한 지남"
     : `${date.toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: STUDIO_TIMEZONE })}까지`;
 }
 
@@ -47,12 +46,9 @@ function describeInvitation({ note, permissions, expiresAt }: Invitation) {
  */
 export function StudioEventCustomers({
   eventId,
-  invitationsWorkspaceId = null,
   onRemoved,
 }: {
   eventId: string;
-  /** 아직 받지 않은 초대를 볼 수 있으면 그 공간. 소유자·관리자만 볼 수 있어(서버 403) 그 밖에는 null 이고, 묻지도 않는다. */
-  invitationsWorkspaceId?: string | null;
   /** 권한 행을 지운 뒤. 운영자 배정도 같은 행을 보므로 다시 받게 한다(행을 지우면 운영 권한도 함께 사라진다). */
   onRemoved: () => void;
 }) {
@@ -65,18 +61,13 @@ export function StudioEventCustomers({
     useCallback(() => listEventGrants(eventId), [eventId]),
     "행사 고객을 불러오지 못했어요.",
   );
-  // 공간의 초대 목록에는 멤버 초대와 다른 행사의 초대도 섞여 온다. 이 행사의 고객 초대만 고른다.
   const {
     data: invitations,
     setData: setInvitations,
     error: invitationsError,
     load: loadInvitations,
   } = useLoad(
-    useCallback(async () => {
-      if (!invitationsWorkspaceId) return NO_INVITATIONS;
-      const open = await listInvitations(invitationsWorkspaceId);
-      return open.filter((i) => i.kind === "EVENT" && i.eventId === eventId && i.status === "OPEN");
-    }, [eventId, invitationsWorkspaceId]),
+    useCallback(() => listEventInvitations(eventId), [eventId]),
     "보낸 초대를 불러오지 못했어요.",
   );
   const { busy, notice, setNotice, run } = useBusyRun();
@@ -235,7 +226,7 @@ export function StudioEventCustomers({
         ) : null}
       </div>
 
-      {cancelling && invitationsWorkspaceId ? (
+      {cancelling ? (
         <ConfirmDialog
           title="이 초대를 취소할까요?"
           description={`${describeInvitation(cancelling)}. 보낸 링크로 더 들어올 수 없어요.`}
@@ -250,7 +241,7 @@ export function StudioEventCustomers({
             await run(
               invitationId,
               async () => {
-                await revokeInvitation(invitationsWorkspaceId, invitationId);
+                await revokeEventInvitation(eventId, invitationId);
                 setInvitations((prev) => prev?.filter((i) => i.invitationId !== invitationId) ?? null);
                 // 방금 만든 링크를 취소했으면 복사할 링크도 치운다.
                 setIssued((prev) => (prev?.invitationId === invitationId ? null : prev));
