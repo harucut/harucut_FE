@@ -17,7 +17,7 @@ import {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Camera, ChevronRight, LogOut, PencilLine } from "lucide-react";
-import { COMPANY, parseServerDateTime, subscriptionManageHint } from "@harucut/shared";
+import { COMPANY, kstMonthKey, parseServerDateTime, subscriptionManageHint } from "@harucut/shared";
 import { BlockedAccountPanel } from "@/components/mypage/BlockedAccountPanel";
 import { PolicyLinks } from "@/components/mypage/PolicyLinks";
 import { PasswordChangeDialog } from "@/components/mypage/PasswordChangeDialog";
@@ -32,7 +32,7 @@ import { forgetStudioAccess, useStudioAccess } from "@/hooks/useStudioAccess";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { NativeNotificationSetting } from "@/components/mobile/NativeNotificationSetting";
 import { StoreRestoreButton } from "@/components/subscription/StoreSubscriptionActions";
-import { unregisterPushDevice } from "@/lib/pushDevices";
+import { endDeviceSession } from "@/lib/deviceSession";
 import { ColorThemePreferencePanel } from "@/components/theme/ColorThemePreferencePanel";
 import { PAYMENTS_ENABLED, PRICING_VISIBLE } from "@/constants/company";
 import { getPlanDisplayName } from "@/constants/plans";
@@ -48,7 +48,7 @@ import {
   getSubscriptionUsage,
   type UserInfo,
 } from "@/lib/userApi";
-import { listMyMedia } from "@/lib/userMediaApi";
+import { listMyMediaPage } from "@/lib/userMediaApi";
 import { listMyFrames } from "@/lib/remoteFrameApi";
 
 /**
@@ -63,10 +63,11 @@ type Notice = { kind: "ok" | "error"; text: string };
 
 type SectionId = "plan" | "notif" | "frames" | "pref";
 
+/** 못 받은 칸은 null 이다. */
 type Stats = {
-  total: number;
-  thisMonth: number;
-  frames: number;
+  total: number | null;
+  thisMonth: number | null;
+  frames: number | null;
 };
 
 const SECTION_META: Record<SectionId, { title: string; sub: string }> = {
@@ -172,43 +173,27 @@ export default function MyPage() {
     void reissueAccessToken().finally(() => router.replace("/mypage"));
   }, [user, router]);
 
-  // 스탯 3셀은 우리 실제 데이터(기록 미디어 / 이번 달 / 보관 프레임)로 매핑한다.
-  // 조회에 실패하면 0이 아니라 statsError로 구분해 '기록이 사라진 것처럼' 보이지 않게 한다.
+  // 스탯 3셀은 우리 실제 데이터(기록 미디어 / 이번 달 / 보관 프레임)로 매핑한다. 사진은 장수만 묻는다 — 목록은 안 받는다.
+  // 못 받은 칸만 「—」 로 둔다. 하나가 실패했다고 받은 숫자까지 감추지 않고, 0 으로 '기록이 사라진 것처럼' 보이지도 않게 한다.
   const loadStats = async () => {
-    try {
-      const [media, frames, nextUsage, nextSubscription] =
-        await Promise.all([
-          listMyMedia(),
-          listMyFrames(),
-          // 구독 사용량은 못 받아도 목록 개수로 폴백하므로 실패를 무시한다.
-          getSubscriptionUsage().catch(() => null),
-          // 구독 행이 없으면 404(SUBS-004). 정상 흐름에서는 안 생기지만 화면은 떠야 한다.
-          getMySubscription().catch(() => null),
-        ]);
-
-      const now = new Date();
-      const thisMonth = media.filter((item) => {
-        const created = parseServerDateTime(item.createdAt);
-        if (!created) return false;
-        return (
-          created.getFullYear() === now.getFullYear() &&
-          created.getMonth() === now.getMonth()
-        );
-      }).length;
-
-      setStats({
-        total: media.length,
-        thisMonth,
-        frames: frames.length,
+    const orNull = <T,>(request: Promise<T>) =>
+      request.catch((error: unknown) => {
+        console.error(error);
+        return null;
       });
-      setUsage(nextUsage);
-      setSubscription(nextSubscription);
-      setStatsError(null);
-    } catch (error) {
-      console.error(error);
-      setStats(null);
-      setStatsError("기록을 불러오지 못했어요.");
-    }
+    const [total, thisMonth, frames, nextUsage, nextSubscription] = await Promise.all([
+      orNull(listMyMediaPage(0, 1).then((page) => page.total)),
+      orNull(listMyMediaPage(0, 1, { month: kstMonthKey(new Date()) }).then((page) => page.total)),
+      orNull(listMyFrames().then((list) => list.length)),
+      // 구독 사용량은 못 받아도 목록 개수로 폴백하므로 실패를 무시한다.
+      getSubscriptionUsage().catch(() => null),
+      // 구독 행이 없으면 404(SUBS-004). 정상 흐름에서는 안 생기지만 화면은 떠야 한다.
+      getMySubscription().catch(() => null),
+    ]);
+    setStats({ total, thisMonth, frames });
+    setUsage(nextUsage);
+    setSubscription(nextSubscription);
+    setStatsError(total === null || thisMonth === null || frames === null ? "기록을 불러오지 못했어요." : null);
   };
 
   const fetchStats = async () => {
@@ -333,15 +318,12 @@ export default function MyPage() {
   };
 
   const handleLogout = async () => {
-    forgetStudioAccess();
     setNotice(null);
     setIsSubmitting(true);
 
     try {
-      // 서버 푸시 해제는 로그아웃 **전에**(쿠키가 있어야 한다). 실패해도 로그아웃은 한다.
-      await unregisterPushDevice();
       // 이 기기 세션만 끊는다. 「모든 기기에서 로그아웃」은 2026-12-04 사용자 결정으로 뺐다.
-      await withRequestDeadline(30_000, (signal) => clientApi.delete("/api/client/logout", { signal }));
+      await endDeviceSession();
       await clearLocalUserData();
       router.push("/login");
       router.refresh();
@@ -359,6 +341,7 @@ export default function MyPage() {
 
     try {
       await withRequestDeadline(30_000, (signal) => clientApi.delete("/api/client/exit", { signal }));
+      forgetStudioAccess();
       await clearLocalUserData();
       router.push("/login");
       router.refresh();
@@ -422,11 +405,11 @@ export default function MyPage() {
   const statCells = useMemo(
     () =>
       [
-        { n: stats ? `${stats.total}` : "—", l: "총 기록" },
-        { n: stats ? `${stats.thisMonth}` : "—", l: "이번 달" },
-        { n: stats ? `${frameCapacity.used}` : "—", l: "보관 프레임" },
+        { n: stats?.total ?? "—", l: "총 기록" },
+        { n: stats?.thisMonth ?? "—", l: "이번 달" },
+        { n: stats && (usage || stats.frames !== null) ? frameCapacity.used : "—", l: "보관 프레임" },
       ] as const,
-    [stats, frameCapacity.used],
+    [stats, usage, frameCapacity.used],
   );
 
   /**

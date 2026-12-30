@@ -9,7 +9,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { parseServerDateTime, serverDateTimeToMillis } from "@harucut/shared";
+import { kstDateParts, kstMonthKey, parseServerDateTime } from "@harucut/shared";
 import { getImageUrlByKey } from "@/lib/presignedUploadApi";
 import {
   getApiErrorDetails,
@@ -36,13 +36,13 @@ import {
   deleteMedia,
   getMediaDownloadUrl,
   listMyMediaOfMonth,
-  listMyMediaPage,
   updateMediaDisplayName,
 } from "@/lib/userMediaApi";
 import type { UserMedia } from "@/lib/api-types";
 import { SegmentButton } from "@/components/ui/SegmentButton";
 import { usePreparedPhotoFile } from "@/hooks/usePreparedPhotoFile";
 import { isReversedRange, useMediaSearch } from "@/hooks/useMediaSearch";
+import { mergeMedia, usePagedMedia } from "@/hooks/usePagedMedia";
 import { PhotoShareSheet } from "@/components/share/PhotoShareSheet";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 
@@ -136,24 +136,6 @@ function getMediaExtension(item: UserMedia) {
   return "png";
 }
 
-function getItemTime(item: UserMedia) {
-  return serverDateTimeToMillis(item.createdAt);
-}
-
-function sortMedia(items: UserMedia[]) {
-  return [...items].sort((a, b) => getItemTime(b) - getItemTime(a));
-}
-
-/**
- * 날짜를 KST 달력 값으로 읽는다. 기록의 월·일은 기기 시간대가 아니라 KST 로 나눈다 — 달력의 한 달 조회
- * (`?month=`)를 서버가 KST 로 자르기 때문이다(Codex CLI 리뷰 #650). 기기가 UTC 여도 같은 칸에 놓이고, 칸을 눌러
- * 여는 그날 목록(dayKey)도 같은 기준이다.
- */
-function kstParts(date: Date) {
-  const shifted = new Date(date.getTime() + 9 * 3_600_000);
-  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate() };
-}
-
 const pad2 = (value: number) => String(value).padStart(2, "0");
 
 /** YYYY-MM 키에서 delta 달만큼 옮긴 키. */
@@ -163,11 +145,6 @@ function shiftMonth(key: string, delta: number) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function currentMonthKey() {
-  const now = kstParts(new Date());
-  return `${now.year}-${pad2(now.month)}`;
-}
-
 /** 달력이 보여 줄 달 — 고른 달, 없으면 가장 최근 기록의 달(목록은 최신순), 기록이 없으면 이번 달. */
 function activeMonthFor(cursor: string | null, items: UserMedia[]) {
   if (cursor) return cursor;
@@ -175,7 +152,7 @@ function activeMonthFor(cursor: string | null, items: UserMedia[]) {
     const key = monthKey(item);
     if (key) return key;
   }
-  return currentMonthKey();
+  return kstMonthKey(new Date());
 }
 
 /** YYYY-MM 키 (createdAt 기준). 날짜 정보가 없으면 null. */
@@ -183,8 +160,7 @@ function monthKey(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
   if (!date) return null;
   if (Number.isNaN(date.getTime())) return null;
-  const { year, month } = kstParts(date);
-  return `${year}-${pad2(month)}`;
+  return kstMonthKey(date);
 }
 
 function monthLabel(key: string) {
@@ -198,7 +174,7 @@ function monthLabel(key: string) {
 function dayKey(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
   if (!date || Number.isNaN(date.getTime())) return null;
-  const { year, month, day } = kstParts(date);
+  const { year, month, day } = kstDateParts(date);
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
@@ -206,7 +182,7 @@ function dayKey(item: UserMedia) {
 function stripDate(item: UserMedia) {
   const date = parseServerDateTime(item.createdAt);
   if (!date || Number.isNaN(date.getTime())) return null;
-  const { month, day } = kstParts(date);
+  const { month, day } = kstDateParts(date);
   return `${pad2(month)}.${pad2(day)}`;
 }
 
@@ -264,36 +240,14 @@ function MediaThumb({ item }: { item: UserMedia }) {
   );
 }
 
-/** 한 번에 받는 기록 장수. 폰 두 줄 그리드로 대여섯 화면 — 첫 화면은 빨리, 내리는 동안 다음이 온다. */
-const PAGE_SIZE = 30;
-
-/** 받은 목록에 새 페이지를 붙인다. 지운 뒤 다시 받은 페이지와 겹치는 것은 한 번만 둔다. */
-function mergeMedia(current: UserMedia[], incoming: UserMedia[]) {
-  const seen = new Set(current.map((item) => item.mediaId));
-  return sortMedia([...current, ...incoming.filter((item) => !seen.has(item.mediaId))]);
-}
-
 export default function HistoryPage() {
   const [view, setView] = useState<ViewMode>("grid");
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
-  const [items, setItems] = useState<UserMedia[]>([]);
-  // 서버에 있는 전체 장수(totalElements). 받은 장수가 이보다 적으면 더 받을 것이 있다.
-  const [total, setTotal] = useState(0);
-  /*
-    서버 목록에서 어디까지 읽었나(오프셋). 받은 장수(items.length)와 다르다 — 그 사이 다른 기기에서 새 사진이 생기면
-    서버 순서가 밀려 겹쳐 받은 것이 걸러지고, 장수로 다음 페이지를 정하면 같은 페이지만 되풀이하다 멈췄다(Codex CLI
-    리뷰 #650). 받을 때마다 읽은 자리만큼 나아가고, 지우면 한 칸 당긴다.
-  */
-  const [serverOffset, setServerOffset] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
   /*
     달력이 받은 달들. 그리드 목록(items)과 따로 둔다 — 그리드는 최신부터 이어 받은 앞부분이라, 지난달 것을
     섞으면 다음 페이지 번호가 어긋난다. 지우기·이름 바꾸기는 양쪽에 같이 반영한다(updateMedia).
   */
   const [monthMedia, setMonthMedia] = useState<Record<string, UserMedia[] | "loading" | "error">>({});
-  const [moreError, setMoreError] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Notice | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   // 공유 창에 올린 사진(components/share/PhotoShareSheet.tsx). 보기 화면 위에 아래에서 올라온다.
@@ -307,7 +261,6 @@ export default function HistoryPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserMedia | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [monthCursor, setMonthCursor] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
   // 크게 보는 사진(PHOTO_PARAM 주석). `?photo=` 로 들어오면 목록이 온 뒤 그 사진이 열린다.
   // 서버에서 그릴 때는 주소를 모르지만, 목록이 비어 있어 보기 화면도 그리지 않으니 어긋나지 않는다.
   const [photoId, setPhotoId] = useState<number | null>(() =>
@@ -320,17 +273,12 @@ export default function HistoryPage() {
 
   /*
     기록 검색(BE #91, 2026-12-04 돋보기로 여는 검색). 열어도 조건이 없으면 그리드가 그대로 보인다.
-    이름은 입력이 멈추고 0.3초 뒤에 찾는다 — 글자마다 서버를 부르지 않게.
+    쓰는 중인 글자는 SearchBar 가 든다 — 여기 두면 글자마다 받아 둔 사진 전부가 다시 그려진다.
   */
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchInput, setSearchInput] = useState("");
   const [searchTitle, setSearchTitle] = useState("");
   const [searchStart, setSearchStart] = useState("");
   const [searchEnd, setSearchEnd] = useState("");
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSearchTitle(searchInput.trim()), 300);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
   const searchQuery = useMemo(
     () => ({ title: searchTitle, startDate: searchStart, endDate: searchEnd }),
     [searchTitle, searchStart, searchEnd],
@@ -356,46 +304,25 @@ export default function HistoryPage() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadItems() {
-      setLoading(true);
-      setError(null);
-
-      try {
-        // 첫 페이지만 받는다. 나머지는 내리면서(아래 loadMore) 받는다.
-        const page = await listMyMediaPage(0, PAGE_SIZE);
-
-        if (!cancelled) {
-          setItems(sortMedia(page.items));
-          setTotal(page.total);
-          setServerOffset(page.items.length);
-          setMoreError(false);
-        }
-      } catch (loadError) {
-        console.error(loadError);
-        if (!cancelled) {
-          setItems([]);
-          setTotal(0);
-          setServerOffset(0);
-          setError(
-            getUserFacingApiErrorMessage(loadError, "기록을 불러오지 못했어요."),
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadItems();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
+  /*
+    받는 동안 지운 사진과 바꾼 이름. 늦게 온 응답(다음 페이지·한 달 목록)은 요청 전 모습이라, 그대로 붙이면 지운
+    사진이 되살아나고 이름이 되돌아간다(Codex CLI 리뷰 #650). 응답을 붙이기 전에 이것으로 고친다.
+  */
+  const deletedIdsRef = useRef(new Set<number>());
+  const renamedRef = useRef(new Map<number, string>());
+  const reconcile = useCallback(
+    (list: UserMedia[]) =>
+      list
+        .filter((item) => !deletedIdsRef.current.has(item.mediaId))
+        .map((item) => {
+          const name = renamedRef.current.get(item.mediaId);
+          return name === undefined ? item : { ...item, displayName: name };
+        }),
+    [],
+  );
+  const grid = usePagedMedia(reconcile);
+  const { items, total, loading, hasMore, moreError, loadingMore, loadMore, update: updateGrid } = grid;
+  const error = grid.error === null ? null : getUserFacingApiErrorMessage(grid.error, "기록을 불러오지 못했어요.");
 
   // 성공만 잠깐 떴다 사라진다. 실패는 남긴다 — 사용자가 무엇을 해야 하는지 읽을 시간이
   // 필요하고, 대개 다시 시도해야 한다(마이페이지와 같은 규칙).
@@ -434,73 +361,10 @@ export default function HistoryPage() {
     target.scrollIntoView({ block: "center" });
   }, [loading, items, view]);
 
-  const hasMore = !loading && !error && serverOffset < total;
-
-  /*
-    다음 페이지. 페이지 번호는 읽은 자리(serverOffset)로 정한다. 지워서 자리가 페이지 경계에서 어긋나면 앞 페이지를
-    다시 받게 되는데, 겹친 것은 mergeMedia 가 걸러낸다.
-  */
-  const loadingMoreRef = useRef(false);
-  /*
-    받는 동안 지운 사진과 바꾼 이름. 늦게 온 응답(다음 페이지·한 달 목록)은 요청 전 모습이라, 그대로 붙이면 지운
-    사진이 되살아나고 이름이 되돌아간다(Codex CLI 리뷰 #650). 응답을 붙이기 전에 이것으로 고친다.
-  */
-  const deletedIdsRef = useRef(new Set<number>());
-  /*
-    지우기를 시작한 수와 끝난 수(누적, 성공·실패 무관). 페이지를 받는 동안 지운 만큼 다음 자리를 당긴다 — 한 장을
-    건너뛰느니 한 장을 겹쳐 받는다. 끝난 뒤가 아니라 **시작할 때** 센다 — 서버가 삭제를 반영한 뒤 DELETE 응답보다
-    다음 페이지 응답이 먼저 오면, 끝난 뒤에 세는 방식은 그 삭제를 놓친다(#653).
-  */
-  const deleteStartedRef = useRef(0);
-  const deleteSettledRef = useRef(0);
-  const renamedRef = useRef(new Map<number, string>());
-  const reconcile = useCallback(
-    (list: UserMedia[]) =>
-      list
-        .filter((item) => !deletedIdsRef.current.has(item.mediaId))
-        .map((item) => {
-          const name = renamedRef.current.get(item.mediaId);
-          return name === undefined ? item : { ...item, displayName: name };
-        }),
-    [],
-  );
   const search = useMediaSearch(searchQuery, reconcile);
   const searching = searchOpen && search.enabled;
   // 검색 결과에서 연 사진이라도 검색이 닫혔으면(앞으로가기 등) 그리드 목록에서 찾는다(Codex CLI 리뷰 #657).
   const viewFromSearch = searching && photoSearchKey === searchKey;
-
-  const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current || !hasMore) return;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    setMoreError(false);
-    try {
-      const pageIndex = Math.floor(serverOffset / PAGE_SIZE);
-      // 요청 시작에 진행 중이던 삭제와, 받는 동안 시작된 삭제. 시작 전에 끝난 삭제는 serverOffset 에 이미 반영됐다.
-      const settledBefore = deleteSettledRef.current;
-      const page = await listMyMediaPage(pageIndex, PAGE_SIZE);
-      const deletedMeanwhile = deleteStartedRef.current - settledBefore;
-      const incoming = reconcile(page.items);
-      // 지금 목록에 붙인다(요청 전 목록이 아니라) — 받는 동안의 지우기·이름 바꾸기를 지키려고.
-      setItems((current) => mergeMedia(current, incoming));
-      // 빈 페이지면 끝이다 — 서버 전체 장수가 어긋나 있어도 같은 자리를 끝없이 부르지 않게.
-      // 받는 동안 지웠으면 서버가 지운 뒤 목록으로 답했을 수 있다 — 그러면 경계의 한 장이 이번 응답 앞쪽으로 당겨져
-      // 빠진다. 이번 요청의 시작보다 앞에서 다시 받는다(겹친 것은 걸러진다). 이슈 #651.
-      const nextOffset =
-        deletedMeanwhile > 0
-          ? Math.max(0, pageIndex * PAGE_SIZE - deletedMeanwhile)
-          : pageIndex * PAGE_SIZE + page.items.length;
-      setServerOffset(nextOffset);
-      // 단 받는 동안 지웠으면 빈 것은 앞으로 당겨진 탓일 수 있다 — 서버 장수를 믿고 앞에서 다시 받는다(Codex CLI 리뷰 #657).
-      setTotal(page.items.length === 0 && deletedMeanwhile <= 0 ? nextOffset : page.total);
-    } catch (loadError) {
-      console.error(loadError);
-      setMoreError(true);
-    } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [hasMore, serverOffset, reconcile]);
 
   /*
     더 받아야 하는 때.
@@ -573,13 +437,13 @@ export default function HistoryPage() {
   const { update: updateSearch, items: searchItems } = search;
   const updateMedia = useCallback((change: (list: UserMedia[]) => UserMedia[], removedId?: number) => {
     updateSearch(change, removedId !== undefined && searchItems.some((item) => item.mediaId === removedId));
-    setItems(change);
+    updateGrid(change, removedId !== undefined);
     setMonthMedia((current) =>
       Object.fromEntries(
         Object.entries(current).map(([key, value]) => [key, Array.isArray(value) ? change(value) : value]),
       ),
     );
-  }, [searchItems, updateSearch]);
+  }, [searchItems, updateGrid, updateSearch]);
 
   /*
     달력은 보는 달만 받는다(BE month 필터). `?photo=&day=` 로 들어오면 그날의 달을 받는다.
@@ -596,7 +460,7 @@ export default function HistoryPage() {
       await Promise.resolve();
       setMonthMedia((current) => ({ ...current, [month]: "loading" }));
       try {
-        const list = sortMedia(reconcile(await listMyMediaOfMonth(month)));
+        const list = mergeMedia([], reconcile(await listMyMediaOfMonth(month)));
         setMonthMedia((current) => ({ ...current, [month]: list }));
       } catch (loadError) {
         console.error(loadError);
@@ -797,7 +661,7 @@ export default function HistoryPage() {
     const closeIfViewing = () => {
       if (photoId === item.mediaId) closePhoto();
     };
-    deleteStartedRef.current += 1;
+    grid.beginChange();
     const inSearch = searchItems.some((current) => current.mediaId === item.mediaId);
     if (inSearch) search.beginChange();
     try {
@@ -807,8 +671,6 @@ export default function HistoryPage() {
         (list) => list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
         item.mediaId,
       );
-      setTotal((current) => Math.max(0, current - 1));
-      setServerOffset((current) => Math.max(0, current - 1));
       setDeleteTarget(null);
       closeIfViewing();
       setFeedback({ kind: "ok", text: "사진을 지웠어요." });
@@ -838,8 +700,6 @@ export default function HistoryPage() {
           (list) => list.filter((currentItem) => currentItem.mediaId !== item.mediaId),
           item.mediaId,
         );
-        setTotal((current) => Math.max(0, current - 1));
-        setServerOffset((current) => Math.max(0, current - 1));
         setDeleteTarget(null);
         closeIfViewing();
         setFeedback({ kind: "ok", text: "이미 지워진 사진이에요." });
@@ -855,7 +715,7 @@ export default function HistoryPage() {
         text: getUserFacingApiErrorMessage(error_, "사진을 지우지 못했어요."),
       });
     } finally {
-      deleteSettledRef.current += 1;
+      grid.settleChange();
       if (inSearch) search.settleChange();
       setDeletingId(null);
     }
@@ -873,8 +733,7 @@ export default function HistoryPage() {
               사진을 보러 온 화면 맨 위에서 요금제부터 읽게 된다. */}
           {searchOpen ? (
             <SearchBar
-              value={searchInput}
-              onChange={setSearchInput}
+              onSearch={setSearchTitle}
               startDate={searchStart}
               endDate={searchEnd}
               rangeReversed={rangeReversed}
@@ -882,7 +741,6 @@ export default function HistoryPage() {
               onChangeEnd={setSearchEnd}
               onClose={() => {
                 setSearchOpen(false);
-                setSearchInput("");
                 setSearchTitle("");
                 setSearchStart("");
                 setSearchEnd("");
@@ -964,7 +822,7 @@ export default function HistoryPage() {
           </div>
         ) : error ? (
           // 조회 실패를 빈 상태로 위장하지 않는다. 실패 문구 + 재시도 버튼(홈·저장한 프레임과 같은 모양).
-          <LoadFailed message={error} onRetry={() => setReloadKey((prev) => prev + 1)} />
+          <LoadFailed message={error} onRetry={grid.retry} />
         ) : searchOpen && rangeReversed ? (
           // 기간이 거꾸로면 찾지 않는다. 그 칸이 빨갛고, 아래에는 검색과 무관한 그리드를 보여 주지 않는다.
           null
@@ -1023,10 +881,7 @@ export default function HistoryPage() {
                 {moreError ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setMoreError(false);
-                      void loadMore();
-                    }}
+                    onClick={() => void loadMore()}
                     className="hc-button-secondary h-11 rounded-full border px-5 text-[13px] font-semibold"
                   >
                     다시 불러오기
@@ -1063,13 +918,10 @@ export default function HistoryPage() {
           onRetryOlder={
             viewFromSearch
               ? search.moreError && photoIndex === viewerItems.length - 1
-                ? search.retryMore
+                ? search.loadMore
                 : undefined
               : photoDay === null && moreError && photoIndex === viewerItems.length - 1
-                ? () => {
-                    setMoreError(false);
-                    void loadMore();
-                  }
+                ? loadMore
                 : undefined
           }
           notice={feedback}
@@ -1131,12 +983,12 @@ export default function HistoryPage() {
   );
 }
 
-/** 기록 카드 — 사진·이름·날짜뿐이고, 누르면 크게 본다. 그리드와 검색 결과가 같이 쓴다. */
 /** 검색 조건을 한 줄로 — 사진을 연 조건과 지금 조건이 같은지 견준다. */
 function searchKeyOf(query: { title: string; startDate: string; endDate: string }) {
   return JSON.stringify([query.title, query.startDate, query.endDate]);
 }
 
+/** 기록 카드 — 사진·이름·날짜뿐이고, 누르면 크게 본다. 그리드와 검색 결과가 같이 쓴다. */
 function MediaCard({ item, onOpen }: { item: UserMedia; onOpen: () => void }) {
   return (
     <article
@@ -1165,8 +1017,7 @@ function MediaCard({ item, onOpen }: { item: UserMedia; onOpen: () => void }) {
  * 제목 한 칸과 기간 두 칸. 시작일이 종료일보다 늦으면 그 칸을 빨갛게 하고 찾지 않는다.
  */
 function SearchBar({
-  value,
-  onChange,
+  onSearch,
   startDate,
   endDate,
   rangeReversed,
@@ -1174,8 +1025,7 @@ function SearchBar({
   onChangeEnd,
   onClose,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  onSearch: (title: string) => void;
   startDate: string;
   endDate: string;
   rangeReversed: boolean;
@@ -1183,6 +1033,12 @@ function SearchBar({
   onChangeEnd: (value: string) => void;
   onClose: () => void;
 }) {
+  const [value, setValue] = useState("");
+  // 입력이 멈추고 0.3초 뒤에 찾는다 — 글자마다 서버를 부르지 않게.
+  useEffect(() => {
+    const timer = window.setTimeout(() => onSearch(value.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [value, onSearch]);
   const dateClass = (invalid: boolean) =>
     // .hc-input 의 테두리색이 유틸리티보다 앞서므로 빨강은 !important 로 얹는다.
     `hc-input h-11 min-w-0 flex-1 rounded-xl border px-2 text-[13px] tabular-nums ${
@@ -1203,7 +1059,7 @@ function SearchBar({
           type="search"
           autoFocus
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => setValue(event.target.value)}
           placeholder="제목으로 찾기"
           aria-label="제목으로 찾기"
           maxLength={100}
@@ -1290,7 +1146,7 @@ function SearchResults({
           {search.moreError ? (
             <button
               type="button"
-              onClick={search.retryMore}
+              onClick={() => void search.loadMore()}
               className="hc-button-secondary h-11 rounded-full border px-5 text-[13px] font-semibold"
             >
               다시 불러오기
@@ -1344,7 +1200,7 @@ function CalendarView({
   for (const item of monthItems) {
     const created = parseServerDateTime(item.createdAt);
     if (!created || Number.isNaN(created.getTime())) continue;
-    const { day } = kstParts(created);
+    const { day } = kstDateParts(created);
     const bucket = byDay.get(day);
     if (bucket) bucket.push(item);
     else byDay.set(day, [item]);
@@ -1357,9 +1213,9 @@ function CalendarView({
   for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
 
   // 이전 달은 언제나 갈 수 있다. 다음 달은 이번 달까지만.
-  const hasNewer = activeMonth < currentMonthKey();
+  const hasNewer = activeMonth < kstMonthKey(new Date());
 
-  const now = kstParts(new Date());
+  const now = kstDateParts(new Date());
   const today = now.year === year && now.month === month ? now.day : null;
 
   return (

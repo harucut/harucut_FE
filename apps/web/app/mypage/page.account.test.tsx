@@ -12,7 +12,7 @@ import { sentenceText } from "@/tests/sentenceText";
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
 const mockGetMyUserInfo = jest.fn();
-const mockListMyMedia = jest.fn();
+const mockListMyMediaPage = jest.fn();
 const mockPatch = jest.fn();
 const mockDelete = jest.fn();
 const mockClearLocalUserData = jest.fn();
@@ -32,7 +32,7 @@ jest.mock("@/lib/userApi", () => ({
   getMySubscription: jest.fn(async () => null),
   getSubscriptionUsage: jest.fn(async () => null),
 }));
-jest.mock("@/lib/userMediaApi", () => ({ listMyMedia: () => mockListMyMedia() }));
+jest.mock("@/lib/userMediaApi", () => ({ listMyMediaPage: (...args: unknown[]) => mockListMyMediaPage(...args) }));
 jest.mock("@/lib/remoteFrameApi", () => ({ listMyFrames: jest.fn(async () => []) }));
 
 // 서버로 나가는 자리만 받는다. 오류 클래스와 그 밖은 실제 모듈 그대로.
@@ -82,7 +82,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   order = [];
   mockGetMyUserInfo.mockResolvedValue(USER);
-  mockListMyMedia.mockResolvedValue([]);
+  mockListMyMediaPage.mockResolvedValue({ items: [], total: 0 });
   mockPatch.mockImplementation(async (path: string) => {
     order.push(`PATCH ${path}`);
   });
@@ -361,15 +361,18 @@ describe("프로필 이미지 바꾸기", () => {
 
 describe("기록 통계", () => {
   it("못 받으면 0 이 아니라 못 받았다고 말하고, 「다시 시도」로 다시 받는다", async () => {
-    mockListMyMedia.mockRejectedValueOnce(new Error("network down"));
+    // 전체 장수만 실패한다. 받은 칸(이번 달)은 그대로 보인다.
+    mockListMyMediaPage.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce({ items: [], total: 7 });
     await renderPage();
 
     expect(screen.getByText("기록을 불러오지 못했어요.")).toBeInTheDocument();
+    expect(screen.getByText("총 기록").previousSibling).toHaveTextContent("—");
+    expect(screen.getByText("이번 달").previousSibling).toHaveTextContent("7");
 
-    mockListMyMedia.mockResolvedValue([{ createdAt: new Date().toISOString() }, { createdAt: "2001-01-01T00:00:00" }, { createdAt: null }]);
+    mockListMyMediaPage.mockImplementation(async (_page, _size, filter) => ({ items: [], total: filter ? 7 : 41 }));
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
 
-    await waitFor(() => expect(screen.queryByText("기록을 불러오지 못했어요.")).not.toBeInTheDocument());
-    expect(mockListMyMedia).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByText("총 기록").previousSibling).toHaveTextContent("41"));
+    expect(screen.queryByText("기록을 불러오지 못했어요.")).not.toBeInTheDocument();
   });
 });

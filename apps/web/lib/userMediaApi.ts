@@ -1,5 +1,6 @@
 "use client";
 
+import { kstMonthKey } from "@harucut/shared";
 import { clientApi } from "@/lib/clientApi";
 import type { ApiEnvelope, UserMedia } from "@/lib/api-types";
 import { apiData, requireData } from "@/lib/apiEnvelope";
@@ -24,15 +25,7 @@ function normalizeMedia(item: UserMedia): UserMedia {
  * 걷어내면서 전체를 받을 이유도 없어졌다. 기록이 늘수록 첫 화면이 느려지던 자리다.
  */
 export async function listRecentMedia(limit = 4) {
-  const params = new URLSearchParams();
-  params.set("page", "0");
-  params.set("size", String(Math.max(1, limit)));
-  const res = await clientApi.get<
-    ApiEnvelope<{ content?: UserMedia[] } | UserMedia[]>
-  >(`/api/client/user/media?${params.toString()}`);
-  const data = res.data.data;
-  const list = Array.isArray(data) ? data : (data?.content ?? []);
-  return list.slice(0, limit).map(normalizeMedia);
+  return (await listMyMediaPage(0, Math.max(1, limit))).items.slice(0, limit);
 }
 
 /**
@@ -41,8 +34,7 @@ export async function listRecentMedia(limit = 4) {
  * 기록 화면은 이걸로 조금씩 받는다(2026-12-04 「기록 그리드를 나눠 받기」). 예전에는 `listMyMedia()` 로
  * 보관함 전체를 받은 뒤에야 첫 장을 그렸다. `total` 은 서버의 totalElements — 다 받았는지는 받은 장수와 비교한다
  * (지운 뒤에도 맞게, 페이지 번호가 아니라 장수로 본다).
- */
-/**
+ *
  * 목록 조건(BE #89 month, #91 title·startDate·endDate). 모두 AND 다.
  * - title: 이름 부분 일치(대소문자 무시). 빈 값은 조건 없음
  * - startDate·endDate: YYYY-MM-DD, 한국 날짜, 양 끝 포함. 시작이 끝보다 늦으면 서버가 400 GEN-002
@@ -85,40 +77,8 @@ export async function listMyMediaOfMonth(month: string) {
   }
   return out.filter((item) => {
     const date = new Date(item.createdAt ?? "");
-    if (Number.isNaN(date.getTime())) return false;
-    const kst = new Date(date.getTime() + 9 * 3_600_000);
-    return `${kst.getUTCFullYear()}-${String(kst.getUTCMonth() + 1).padStart(2, "0")}` === month;
+    return !Number.isNaN(date.getTime()) && kstMonthKey(date) === month;
   });
-}
-
-export async function listMyMedia() {
-  // 백엔드 GET /api/auth/user/media는 page(0부터)/size(기본 10) 기반 페이지네이션이라
-  // 모든 페이지를 순회해 전체 미디어를 모은다. (이전엔 첫 페이지 10개 외 항목이 누락됐다)
-  // data는 페이지네이션 객체({ content, totalPages, number })이거나(현행) 배열일 수 있어
-  // 양쪽을 모두 방어한다. (이전엔 객체를 그대로 반환해 [...] 시 크래시)
-  // 미디어는 사진 전용이라 type 필터는 두지 않는다.
-  const out: UserMedia[] = [];
-  let page = 0;
-  for (let guard = 0; guard < 100; guard += 1) {
-    const params = new URLSearchParams();
-    params.set("page", String(page));
-    params.set("size", "100");
-    const res = await clientApi.get<
-      ApiEnvelope<
-        | { content?: UserMedia[]; totalPages?: number; number?: number }
-        | UserMedia[]
-        | null
-      >
-    >(`/api/client/user/media?${params.toString()}`);
-    const data = res.data.data;
-    if (Array.isArray(data)) return data.map(normalizeMedia);
-    out.push(...(data?.content ?? []).map(normalizeMedia));
-    const current = data?.number ?? page;
-    const totalPages = data?.totalPages ?? current + 1;
-    if (current + 1 >= totalPages) break;
-    page = current + 1;
-  }
-  return out;
 }
 
 /**
@@ -128,15 +88,8 @@ export async function listMyMedia() {
  * 첫 페이지에 들어온다. 못 찾으면 null — 호출부가 download-url 로 폴백한다.
  */
 export async function findMyMedia(mediaId: number) {
-  const params = new URLSearchParams({ page: "0", size: "50" });
-  const res = await clientApi.get<
-    ApiEnvelope<{ content?: UserMedia[] } | UserMedia[] | null>
-  >(`/api/client/user/media?${params.toString()}`);
-
-  const data = res.data.data;
-  const list = Array.isArray(data) ? data : (data?.content ?? []);
-  const media = list.find((item) => item.mediaId === mediaId);
-  return media ? normalizeMedia(media) : null;
+  const { items } = await listMyMediaPage(0, 50);
+  return items.find((item) => item.mediaId === mediaId) ?? null;
 }
 
 export async function getMediaDownloadUrl(mediaId: number) {
