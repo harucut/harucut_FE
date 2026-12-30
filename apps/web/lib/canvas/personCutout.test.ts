@@ -357,7 +357,7 @@ describe("cutoutPersonOnBlack", () => {
     // wasm 은 실측한 버전에 고정한다.
     const [wasmBase] =
       mockVisionModule.FilesetResolver.forVisionTasks.mock.calls[0];
-    expect(wasmBase).toContain("1.0.1");
+    expect(wasmBase).toContain("1.5.0");
   });
 
   it("모델은 한 번만 올린다 — 준비 724ms 를 장마다 다시 내지 않는다", async () => {

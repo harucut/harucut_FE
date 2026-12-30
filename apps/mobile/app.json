@@ -7,7 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "harucut",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "android": {
       "package": "com.harucut.android",
       "allowBackup": false,
@@ -44,7 +43,6 @@
       }
     },
     "plugins": [
-      "expo-router",
       "./plugins/with-gradle-memory",
       [
         "expo-screen-orientation",
@@ -83,14 +81,12 @@
       ]
     ],
     "experiments": {
-      "typedRoutes": true,
       "reactCompiler": true
     },
     "extra": {
       "webOrigin": "https://www.harucut.com",
       "apiOrigin": "https://api.harucut.com",
       "metaAppId": "1081011978289279",
-      "router": {},
       "eas": {
         "projectId": "1ccc6938-4a60-45f0-8a06-4db1a0101b0f"
       }

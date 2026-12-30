@@ -9,7 +9,7 @@
 맡는다. ADR-0003(2026-08-18 채택)이 `screens/` 6,299줄 + 11,534줄을 셸·브리지 약 400줄로
 바꿨다.
 
-- `apps/mobile` 은 화면 라우트가 1개다(`app/index.tsx`). 소스의 **목록도 개수도 여기 적지 않는다** —
+- `apps/mobile` 은 화면이 1개고 라우터가 없다(진입점 `index.tsx`). 소스의 **목록도 개수도 여기 적지 않는다** —
   `git ls-files apps/mobile` 이 진실이다(「5개 파일」이라고 적어 뒀다가 로그인·결제·인스타 모듈이
   붙으며 조용히 틀렸다). 다만 `constants/shell.ts` 는 기억한다 — **어느 오리진이 브리지를 부를 수
   있는지**를 쥔다. 브리지의 문이라 빠뜨리면 보안 경계 변경을 놓친다.
@@ -23,7 +23,7 @@
   로그인 세션이 직접 받는다(`apps/mobile/lib/app-login.ts`). 그 밖의 들어오는 딥링크는 없다. 목록에 없는 일을 셸에 얹지 않는다.
 - 브리지는 `apps/web/lib/nativeBridge.ts` ↔ `apps/mobile/lib/native-bridge.ts` **한 쌍**이다.
   한쪽만 고치면 프로토콜이 갈라진다. 항상 같이 고친다.
-- expo-router 라우트를 새로 만들지 않는다 — ADR-0003 을 되돌리는 일이다.
+- 앱에 라우터나 새 화면을 들이지 않는다 — ADR-0003 을 되돌리는 일이다.
 
 왜 이렇게 됐나: [`docs/adr/ADR-0003-앱을-웹뷰-셸로.md`](docs/adr/ADR-0003-앱을-웹뷰-셸로.md)
 지금 어떻게 도나: [`docs/mobile-shell.md`](docs/mobile-shell.md)

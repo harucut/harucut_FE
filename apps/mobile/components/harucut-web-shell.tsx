@@ -572,7 +572,7 @@ export function HarucutWebShell() {
           iOS 는 decidePolicyForNavigationAction 에서만 이 이벤트가 나오므로(RNCWebViewImpl.m)
           같은 문서 안 이동은 애초에 오지 않는다.
 
-          다만 loading 은 진행률만이 아니다 — 13.16.1 은
+          다만 loading 은 진행률만이 아니다 — 14.0.1 은
           `loading = !mLastLoadFailed && getProgress() != 100` 로 만든다
           (RNCWebViewClient.createWebViewEvent). 로드가 실패하면 onReceivedError 가
           mLastLoadFailed 를 세우고 완료 이벤트를 **합성해** 내보내는데, 그 뒤 다음
@@ -637,7 +637,7 @@ export function HarucutWebShell() {
           로드 실패.
 
           이 두 문에는 **최상위 문서의 실패만** 온다 — 정상적으로 열린 페이지에서 이미지·
-          폰트·iframe 이 500 을 받아도 여기까지 오지 않는다. 13.16.1 소스로 확인했다.
+          폰트·iframe 이 500 을 받아도 여기까지 오지 않는다. 14.0.1 소스로 확인했다.
 
           - 안드로이드 `onHttpError` — `RNCWebViewClient.onReceivedHttpError` 가
             `request.isForMainFrame()` 일 때만 이벤트를 쏜다. 프레임워크 콜백 자체는 모든
