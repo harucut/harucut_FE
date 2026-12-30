@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import type { FrameId } from "@/constants/frames";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
@@ -20,7 +20,7 @@ import {
 import { Sentences } from "@/components/ui/Sentences";
 import { ColorSwatches } from "@/components/ui/ColorSwatches";
 
-export function BackgroundPanel({ frameId }: { frameId: FrameId }) {
+export const BackgroundPanel = memo(function BackgroundPanel({ frameId }: { frameId: FrameId }) {
   const background = useThemeEditorStore((s) => s.background);
   const backgroundColor = useThemeEditorStore((s) => s.backgroundColor);
   const setBackgroundColor = useThemeEditorStore((s) => s.setBackgroundColor);
@@ -189,4 +189,4 @@ export function BackgroundPanel({ frameId }: { frameId: FrameId }) {
       ) : null}
     </section>
   );
-}
+});

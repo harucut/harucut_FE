@@ -25,6 +25,9 @@ import { useThemeEditorStore } from "@/lib/themeEditorStore";
 /** 편집이 멈추고 이만큼 지나면 서버 초안을 쓴다. 로컬 초안(1초)보다 길다 — 왕복과 업로드가 든다. */
 export const SERVER_DRAFT_DEBOUNCE_MS = 4000;
 
+/** 저장에 실패하면 이만큼 뒤에 한 번 더 쓴다. 마지막 편집 직후 실패하면 다음 편집이 없어 서버에 영영 남지 않는다. */
+export const SERVER_DRAFT_RETRY_MS = 10_000;
+
 /**
  * 열 때 서버 초안 찾기를 이만큼 기다린다. 이 기기 복구본은 찾기가 끝나야 판단하고 그동안 새 편집은 기기에 남지 않으므로
  * 오래 막지 않는다. 실측이 아니다 — 그림 하나를 기다리는 상한(lib/savedFrameCheck.ts 의 ASSET_TIMEOUT_MS)과 맞췄다.
@@ -116,6 +119,9 @@ export function useServerFrameDraft(options: {
   const discoveredRef = useRef(false);
   const blockedRef = useRef(false);
   const lastSentRef = useRef<string | null>(null);
+  /** 답을 못 받은 저장의 문서. 서버에는 남았을 수 있다 — 다음 저장 전에 확인한다(adoptUnsure). */
+  const unsureRef = useRef<string | null>(null);
+  const retriedRef = useRef(false);
   const inFlightRef = useRef(false);
   const againRef = useRef(false);
   const stoppedRef = useRef(false);
@@ -132,6 +138,29 @@ export function useServerFrameDraft(options: {
     },
     [ownerId, frameId, remoteFrameId, workspaceId],
   );
+
+  /**
+   * 답을 못 받은 저장이 서버에 남았으면 그 초안과 revision 을 이어받는다. 확인하지 않고 다시 쓰면 새 초안이 두 벌
+   * 생기거나, 내가 쓴 것을 「다른 기기가 먼저 고쳤다」로 읽는다.
+   */
+  const adoptUnsure = useCallback(async () => {
+    const sent = unsureRef.current;
+    if (!sent) return;
+    const draftIds = draftRef.current
+      ? [draftRef.current.draftId]
+      : (await listFrameDrafts(remoteFrameId ?? "new", workspaceId))
+          .sort(newestFirst)
+          .slice(0, DRAFTS_TO_INSPECT)
+          .map((summary) => summary.draftId);
+    for (const draftId of draftIds) {
+      const draft = await getFrameDraft(draftId);
+      if (JSON.stringify(parseServerDocument(draft.document, frameId)) !== sent) continue;
+      draftRef.current = { draftId, revision: draft.revision };
+      lastSentRef.current = sent;
+      break;
+    }
+    unsureRef.current = null;
+  }, [frameId, remoteFrameId, workspaceId]);
 
   const sync = useCallback(async () => {
     if (!ownerId || stoppedRef.current || !discoveredRef.current || blockedRef.current) return;
@@ -160,10 +189,17 @@ export function useServerFrameDraft(options: {
         return;
       }
       const json = JSON.stringify(built.document);
+      await adoptUnsure();
+      if (stoppedRef.current) {
+        if (draftRef.current) await deleteFrameDraft(draftRef.current.draftId).catch(() => {});
+        return;
+      }
       if (json === lastSentRef.current) {
+        retriedRef.current = false;
         setStatus("saved");
         return;
       }
+      unsureRef.current = json;
       const saved = draftRef.current
         ? await updateFrameDraft(draftRef.current.draftId, {
             revision: draftRef.current.revision,
@@ -176,6 +212,7 @@ export function useServerFrameDraft(options: {
             document: built.document,
             assetIds: built.assetIds,
           });
+      unsureRef.current = null;
       if (stoppedRef.current) {
         /*
           요청이 도는 사이 저장을 마쳤거나 버렸다. finish 는 그때 draftRef 가 비어 있어 지울 것을 몰랐으니 여기서
@@ -186,9 +223,14 @@ export function useServerFrameDraft(options: {
       }
       draftRef.current = { draftId: saved.draftId, revision: saved.revision };
       lastSentRef.current = json;
+      retriedRef.current = false;
       setStatus("saved");
     } catch (error) {
-      const { code } = getApiErrorDetails(error);
+      const { code, status: httpStatus } = getApiErrorDetails(error);
+      // 서버가 거절한 것은 남지 않았다. 답이 없었거나 5xx 면 남았는지 모른다.
+      if (code === DRAFT_CONFLICT_CODE || code === DRAFT_TOO_LARGE_CODE || (httpStatus && httpStatus < 500)) {
+        unsureRef.current = null;
+      }
       if (code === DRAFT_CONFLICT_CODE) {
         const data = (error as { data?: { data?: { revision?: unknown } } }).data?.data;
         blockedRef.current = true;
@@ -207,7 +249,7 @@ export function useServerFrameDraft(options: {
         void syncRef.current();
       }
     }
-  }, [ownerId, remoteFrameId, workspaceId]);
+  }, [ownerId, remoteFrameId, workspaceId, adoptUnsure]);
 
   useEffect(() => {
     syncRef.current = sync;
@@ -295,6 +337,7 @@ export function useServerFrameDraft(options: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = useThemeEditorStore.subscribe(() => {
       clearTimeout(timer);
+      retriedRef.current = false;
       timer = setTimeout(() => void sync(), SERVER_DRAFT_DEBOUNCE_MS);
     });
     return () => {
@@ -302,6 +345,23 @@ export function useServerFrameDraft(options: {
       unsubscribe();
     };
   }, [ownerId, sync]);
+
+  // 실패한 저장은 잠시 뒤 한 번, 그리고 회선이 돌아올 때 다시 쓴다. 계속 실패하면 더 보채지 않는다 — 이 기기 초안은 남아 있다.
+  useEffect(() => {
+    if (status !== "error") return;
+    const retry = () => void sync();
+    const timer = retriedRef.current
+      ? undefined
+      : setTimeout(() => {
+          retriedRef.current = true;
+          retry();
+        }, SERVER_DRAFT_RETRY_MS);
+    window.addEventListener("online", retry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", retry);
+    };
+  }, [status, sync]);
 
   const overwriteConflict = useCallback(() => {
     if (draftRef.current && conflict?.revision != null) {

@@ -24,7 +24,6 @@ import {
   getImageUrlByKey,
   uploadToS3WithPresigned,
 } from "@/lib/presignedUploadApi";
-import { uploadAsset } from "@/lib/assetUploadApi";
 import { renderThemePreviewPng } from "@/lib/canvas/renderThemePreview";
 import { buildFrameContentKey, useShootSession } from "@/lib/shootSessionStore";
 import { getApiErrorDetails, getUserFacingApiErrorMessage } from "@/lib/apiError";
@@ -685,23 +684,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
           return;
         }
       }
-      // 로컬 배경 이미지가 있으면 먼저 업로드해 IMAGE 배경 key를 채운다.
-      const editorState = useThemeEditorStore.getState();
-      if (
-        editorState.pendingBackgroundFile &&
-        editorState.background.type === "IMAGE" &&
-        !editorState.background.key
-      ) {
-        // 공통 자산으로 올린다(서버가 바이트를 열어 본다). 배경은 이미 고른 파일의 로컬
-        // 주소로 그려져 있고 `setBackgroundImageKey` 도 url 을 건드리지 않는다.
-        const { key, assetId } = await uploadAsset({
-          file: editorState.pendingBackgroundFile,
-          purpose: "FRAME_ASSET",
-        });
-        useThemeEditorStore.getState().setBackgroundImageKey(key, assetId);
-      }
-
-      // 캔버스에 올라간 사진·스티커를 이 시점에 S3로 올리고, 글자 층을 구워 둔다
+      // 배경과 캔버스에 올라간 사진·스티커를 이 시점에 S3로 올리고, 글자 층을 구워 둔다
       // (편집 중엔 임시 업로드를 하지 않는다). 이걸 건너뛰면 저장은 되지만
       // 그 프레임으로 찍은 네컷 합성이 400 GEN-002 로 죽는다.
       await useThemeEditorStore.getState().finalizeAssetsForSave();
@@ -1071,7 +1054,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
                 />
               </label>
               {saveDialogError ? (
-                <p className="text-[11px] leading-5 text-(--hc-danger)">
+                <p role="alert" className="text-[11px] leading-5 text-(--hc-danger)">
                   {saveDialogError}
                 </p>
               ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
 import { FREE_CELL_COUNT, freeCellsEnabled, validateCells, type FreeCell, type FreeCellShape } from "@/lib/frameCells";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
@@ -18,7 +18,7 @@ const FIELDS: Array<{ key: "x" | "y" | "width" | "height" | "rotation"; label: s
  * 사진 칸 자유 편집(P5, R5 6절). 네 칸은 그대로 두고 칸마다 위치·크기·회전·모양과 「몇 번째 사진을 넣을지」를 정한다.
  * 값은 서버 계약과 같은 규칙으로 맞춘다(lib/frameCells.ts). 합성 렌더가 열리기 전에는 이 프레임으로 촬영·게시할 수 없다(FRAME-008).
  */
-export function CellsPanel() {
+export const CellsPanel = memo(function CellsPanel() {
   const frameId = useThemeEditorStore((s) => s.frameId);
   const cells = useThemeEditorStore((s) => s.cells);
   const setFreeCells = useThemeEditorStore((s) => s.setFreeCells);
@@ -64,13 +64,12 @@ export function CellsPanel() {
 
       {cells && enabled ? (
         <>
-          <div role="tablist" aria-label="고칠 칸" className="grid grid-cols-4 gap-1">
+          <div role="group" aria-label="고칠 칸" className="grid grid-cols-4 gap-1">
             {cells.map((_, i) => (
               <button
                 key={i}
                 type="button"
-                role="tab"
-                aria-selected={open === i}
+                aria-pressed={open === i}
                 onClick={() => setOpen(i)}
                 className={`h-11 rounded-xl border text-[13px] font-semibold ${
                   open === i
@@ -102,7 +101,7 @@ export function CellsPanel() {
       ) : null}
     </section>
   );
-}
+});
 
 function CellFields({
   index,

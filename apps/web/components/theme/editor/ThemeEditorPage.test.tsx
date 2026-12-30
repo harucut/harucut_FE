@@ -7,7 +7,6 @@ const mockSetFrameId = jest.fn();
 const mockExportJson = jest.fn();
 const mockImportJson = jest.fn();
 const mockResetPhotos = jest.fn();
-const mockSetBackgroundImageKey = jest.fn();
 const mockCreateFrame = jest.fn();
 const mockUsage = jest.fn();
 jest.mock("@/lib/userApi", () => ({
@@ -25,7 +24,6 @@ const storeListeners = new Set<() => void>();
 
 let mockRemoteFrameId: number | null = null;
 
-// 저장 전 배경 업로드 분기를 켜려면 IMAGE 배경도 넣을 수 있어야 한다.
 type MockBackground =
   | { type: "COLOR"; value: string }
   | { type: "IMAGE"; key: string | null; url?: string };
@@ -37,8 +35,6 @@ const editorStoreState = {
   resetPhotos: mockResetPhotos,
   background: { type: "COLOR", value: "111827" } as MockBackground,
   backgroundColor: "111827",
-  pendingBackgroundFile: null as File | null,
-  setBackgroundImageKey: mockSetBackgroundImageKey,
   components: [] as Array<{ hidden?: boolean }>,
   cellCutouts: [false, false, false, false],
   frameId: "classic-4",
@@ -182,11 +178,6 @@ jest.mock("@/components/theme/editor/useServerFrameDraft", () => ({
   }),
 }));
 
-const mockUploadAsset = jest.fn();
-jest.mock("@/lib/assetUploadApi", () => ({
-  uploadAsset: (...args: unknown[]) => mockUploadAsset(...args),
-}));
-
 // 컴포넌트가 보는 것과 **같은** 클래스여야 instanceof 가 맞는다.
 const { UploadValidationError } = jest.requireMock("@/lib/presignedUploadApi") as {
   UploadValidationError: new (message: string) => Error;
@@ -278,7 +269,6 @@ describe("ThemeEditorPage save flow", () => {
     editorStoreState.components = [];
     editorStoreState.background = { type: "COLOR", value: "111827" };
     editorStoreState.backgroundColor = "111827";
-    editorStoreState.pendingBackgroundFile = null;
 
     editorStoreState.finalizeAssetsForSave = jest.fn().mockResolvedValue(undefined);
     mockExportJson.mockReturnValue({
@@ -403,33 +393,19 @@ describe("ThemeEditorPage save flow", () => {
     });
   });
 
-  /*
-    저장 한 번에 올라가는 배경·미리보기는 **둘 다 key 만** 쓴다. 배경은 이미 고른 파일의
-    로컬 주소로 그려져 있고 `setBackgroundImageKey` 도 url 을 건드리지 않는다.
-    조회용 URL 해석이 되살아나면 저장할 때마다 쓸모없는 왕복이 두 번 늘어난다.
-  */
-  // 배경은 공통 자산(서버가 바이트를 검증)으로, 미리보기는 해당 용도가 없어 presigned 로 올린다.
-  // 미리보기는 key 로만 실리므로 조회용 URL 해석(왕복 1회)을 건너뛴다.
-  it("배경은 자산으로 올리고 미리보기는 조회 URL 해석 없이 올린다", async () => {
-    editorStoreState.background = { type: "IMAGE", key: null };
-    editorStoreState.pendingBackgroundFile = new File(["bg"], "bg.png", {
-      type: "image/png",
-    });
-    mockUploadAsset.mockResolvedValueOnce({ key: "background-key", assetId: "AsBg" });
-    mockUploadPresigned.mockResolvedValueOnce({ key: "preview-key" });
-
+  // 배경·사진·스티커·글자는 모두 finalizeAssetsForSave 가 올린다(lib/themeEditorFinalize.test.ts). 문서는 그 뒤에 뽑는다.
+  it("자산을 다 올린 뒤에 저장할 문서를 뽑고, 화면은 미리보기만 올린다", async () => {
     const { container } = render(<ThemeEditorPage frameId="classic-4" />);
+    mockExportJson.mockClear();
+    let finish: () => void = () => {};
+    editorStoreState.finalizeAssetsForSave.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
 
     confirmSave(container);
+    await waitFor(() => expect(editorStoreState.finalizeAssetsForSave).toHaveBeenCalled());
+    expect(mockExportJson).not.toHaveBeenCalled();
 
-    await waitFor(() => {
-      expect(mockCreateFrame).toHaveBeenCalledTimes(1);
-    });
-
-    expect(mockUploadAsset).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: "FRAME_ASSET" }),
-    );
-    expect(mockSetBackgroundImageKey).toHaveBeenCalledWith("background-key", "AsBg");
+    finish();
+    await waitFor(() => expect(mockCreateFrame).toHaveBeenCalledTimes(1));
     expect(mockUploadPresigned).toHaveBeenCalledTimes(1);
   });
 

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { ImagePlus, Scissors, Sticker, Type, X } from "lucide-react";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import {
@@ -29,7 +29,7 @@ import { SegmentButton } from "@/components/ui/SegmentButton";
  * 없다. 구분은 우리 쪽에만 남는다 — 내 사진은 PHOTO, 스티커는 STICKER 층으로 얹혀 저장·누끼가 따로
  * 돈다. 스토어의 `tab` 은 세 값 그대로 두고 PHOTO·STICKER 를 같은 탭으로 읽는다.
  */
-export function AssetPanel() {
+export const AssetPanel = memo(function AssetPanel() {
   const tab = useThemeEditorStore((state) => state.tab);
   const setTab = useThemeEditorStore((state) => state.setTab);
   const textTab = tab === "TEXT";
@@ -52,7 +52,7 @@ export function AssetPanel() {
       {textTab ? <TextTab /> : <PictureTab />}
     </section>
   );
-}
+});
 
 
 /**

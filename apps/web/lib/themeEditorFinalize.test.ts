@@ -161,3 +161,48 @@ describe("finalizeAssetsForSave", () => {
     );
   });
 });
+
+describe("배경 올리기", () => {
+  const png = (name: string) => new File([name], name, { type: "image/png" });
+
+  beforeEach(() => {
+    URL.createObjectURL = jest.fn(() => "blob:bg");
+    URL.revokeObjectURL = jest.fn();
+    useThemeEditorStore.getState().setFrameId("classic-4");
+  });
+
+  it("자동 저장과 최종 저장이 겹쳐도 배경은 한 번만 올리고, 그리는 주소는 그대로 둔다", async () => {
+    useThemeEditorStore.getState().setBackgroundImage(png("bg.png"));
+    await Promise.all([
+      useThemeEditorStore.getState().uploadLocalImagesForDraft(),
+      useThemeEditorStore.getState().finalizeAssetsForSave(),
+    ]);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledWith(expect.objectContaining({ purpose: "FRAME_ASSET" }));
+    expect(useThemeEditorStore.getState().background).toEqual({
+      type: "IMAGE",
+      url: "blob:bg",
+      key: "uploads/users/me/components/1-bg.png",
+      assetId: "As1",
+    });
+  });
+
+  it("올리는 사이 다른 배경을 골랐으면 옛 배경의 key 를 붙이지 않는다", async () => {
+    useThemeEditorStore.getState().setBackgroundImage(png("old.png"));
+    mockUpload.mockImplementationOnce(async () => {
+      useThemeEditorStore.getState().setBackgroundImage(png("new.png"));
+      return { key: "old-key", assetId: "AsOld" };
+    });
+    await useThemeEditorStore.getState().finalizeAssetsForSave();
+    expect(useThemeEditorStore.getState().background).not.toHaveProperty("key");
+  });
+
+  it("뒤 단계가 실패해도 올린 배경은 다시 올리지 않는다", async () => {
+    useThemeEditorStore.getState().setBackgroundImage(png("bg.png"));
+    void useThemeEditorStore.getState().addComponentFromAsset("STICKER", "/stickers/sticker-001.png");
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false });
+    await expect(useThemeEditorStore.getState().finalizeAssetsForSave()).rejects.toThrow();
+    await useThemeEditorStore.getState().finalizeAssetsForSave();
+    expect(mockUpload.mock.calls.filter(([{ file }]) => file.name === "bg.png")).toHaveLength(1);
+  });
+});

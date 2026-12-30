@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { COMPONENT_TYPE_LABEL } from "@/components/theme/editor/LayersPanel";
 import { NUDGE_STEP } from "@/constants/editorNudge";
@@ -26,7 +26,7 @@ function setOpacity(
   return { ...base, opacity };
 }
 
-export function InspectorPanel() {
+export const InspectorPanel = memo(function InspectorPanel() {
   const components = useThemeEditorStore((s) => s.components);
   const activeId = useThemeEditorStore((s) => s.activeId);
   const update = useThemeEditorStore((s) => s.updateComponent);
@@ -146,7 +146,7 @@ export function InspectorPanel() {
       </div>
     </section>
   );
-}
+});
 
 function TextInspector({
   c,

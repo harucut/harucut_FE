@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import { Sentences } from "@/components/ui/Sentences";
 
 // 누끼(셀별 배경 제거) 패널.
 // 핸드오프 app-decorate "누끼" 탭과 동일한 개념: 칸을 선택하면 그 칸 사진은 인물만 남기고
 // 배경을 지운다. 다시 누르면 해제. 편집 캔버스는 켠 칸에 테두리만 표시한다(canvas/CanvasStage.tsx).
-export function CutoutPanel() {
+export const CutoutPanel = memo(function CutoutPanel() {
   const cellCutouts = useThemeEditorStore((s) => s.cellCutouts);
   const toggleCellCutout = useThemeEditorStore((s) => s.toggleCellCutout);
   const cutMode = useThemeEditorStore((s) => s.cutMode);
@@ -70,4 +70,4 @@ export function CutoutPanel() {
       </div>
     </section>
   );
-}
+});
