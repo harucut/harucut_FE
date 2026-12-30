@@ -26,6 +26,8 @@ export const metadata: Metadata = {
   creator: "vailen",
   publisher: "vailen",
   manifest: "/site.webmanifest",
+  // 네이버 서치어드바이저 소유 확인(https://www.harucut.com, 2026-12-30). 지우면 등록이 풀린다. 구글은 DNS TXT 로 확인했다.
+  verification: { other: { "naver-site-verification": "5072e7bdaf19acdba8ae2bff5b2558287a53c308" } },
   /*
     아이콘은 파일 규칙(app/favicon.ico)이 아니라 여기서만 정한다. 파일 규칙 메타데이터는
     metadata 객체보다 우선하고 루트에만 둘 수 있어서, 행사 레이아웃이 icons 를 바꿔도
