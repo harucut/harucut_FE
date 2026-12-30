@@ -5,8 +5,7 @@ import { isMachineName, withoutExtension } from "@/lib/mediaName";
  *
  * 링크는 `https://<웹 오리진>/s/<토큰>` 이다. 받은 사람은 그 페이지에서 사진만 보고 저장한다(app/s/[token]/page.tsx).
  * 토큰은 백엔드가 사진마다 하나 준다 — 같은 사진이면 같은 토큰이라 먼저 올린 글의 링크가 살아 있다. 사진을 지우거나 보관
- * 기간이 지나면 링크가 닫힌다(사용자 결정). 계약은 백엔드에 요청한 제안이다 — docs/app-shell-backend-requests.md 의 「사진
- * 공유 링크」.
+ * 기간이 지나면 링크가 닫힌다(사용자 결정). 여는 쪽은 lib/server/mediaShareServer.ts 다.
  *
  * 토큰은 페이지 **경로**에 있다. 카카오·X·메타의 미리보기 수집기가 og:image 를 가져가려면 서버가 주소만 보고 사진을 알아야
  * 해서다(행사 결과 링크 /r 은 fragment 라 미리보기가 없다). 대신 그 페이지는 리퍼러를 보내지 않고 색인도 막는다(next.config.ts).

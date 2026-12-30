@@ -16,21 +16,12 @@
 | 로그인·리다이렉트·게스트 체험 | [auth-routing.md](./auth-routing.md) |
 | 앱 QA 수동 확인 | [mobile-qa-checklist.md](./mobile-qa-checklist.md) |
 | harucut 앱 이름·설명과 vailen 운영 표기 | [release/store-listing-ko.md](./release/store-listing-ko.md) |
-| 웹·앱 출시 변경과 검증 범위 및 남은 조건 | [release/launch-status.md](./release/launch-status.md) |
+| 출시 상태와 남은 일(스토어·결정·실기기 확인) | [release/launch-status.md](./release/launch-status.md) |
 | 왜 이렇게 정했나 | [adr/](./adr/) |
-| 지난 계획·검수 기록 — **실행 기준 아님** | [archive/](./archive/) (각 문서 머리에 왜 보관인지 적혀 있다) |
+| 소셜 공유 제안(2026-06-13) — **결정되지 않음, 실행 기준 아님** | [archive/social-sharing-proposal.md](./archive/social-sharing-proposal.md) |
 
-`archive/` 에 든 것 중 다른 곳이 이름으로 가리키는 것은 이렇다.
-
-- 코드 주석의 「기획 R5 N절」 — 기획서 본문은 저장소에 없다. 그 기획서를 코드와 대조한 판정이
-  [R5 판정](./archive/plan-review-r5-verdict-2026-10-26.md)이다. 이전 회차:
-  [R4 판정](./archive/plan-review-r4-verdict-2026-10-26.md) · [R4](./archive/plan-review-r4-2026-10-26.md) ·
-  [R3](./archive/plan-review-r3-2026-10-26.md) · [R1](./archive/plan-review-2026-10-25.md)
-- 고도화 구현 진행 기록(2026-11-22 까지) — [plan-implementation-status.md](./archive/plan-implementation-status.md).
-  「AGPL 확인 결과」 절(`@imgly/background-removal` 은 AGPL-3.0, 쓰는 곳은 편집기 자산 누끼 하나)이 여기 있다.
-  이 의존성은 지금도 `apps/web/package.json` 에 있다.
-- 디자인 검수 기록 — [2026-11-02(행사·Studio)](./archive/design-audit-2026-11-02.md) ·
-  [2026-09-06(개인)](./archive/design-audit-2026-09-06.md)
+코드 주석의 「기획 R5 N절」은 2026-10-26 고도화 기획서를 말한다. 본문은 저장소에 없다. 기획서 판정·구현 진행·디자인
+검수 기록은 끝난 일이라 2026-12-30 에 지웠다 — 필요하면 `git show ca9d3c67:docs/archive/<파일>` 로 본다.
 
 이 문서를 뺀 `docs/` 아래 전부가 위 표에 있다. 표에 없는 문서를 다른 곳이 가리키고 있다면
 그쪽 링크가 낡은 것이다.
@@ -113,42 +104,24 @@ E2E 를 돌릴 때는 `NEXT_PUBLIC_DEV_AUTH_BYPASS` 가 켜져 있으면 인증 
 
 # 이미 확인이 끝난 것 (다시 조사하지 말 것)
 
-## 계약 — 어긋난 곳 없음 (2026-09-02 재실행)
+## 계약
 
-| 항목 | 결과 |
-|---|---|
-| 프론트 프록시 37개 핸들러 → 백엔드 경로 | **37/37 존재** |
-| 호출되지 않는 프록시 라우트 | 없음 |
-| 에러코드 (jar 52개) ↔ 프론트 문구표 | **누락 0 · 죽은 항목 0** |
-| FE 가 보내는 본문 ↔ 스웨거 required | **빠진 필수 필드 없음** (2026-09-01 손 대조에서 나온 다섯 건은 전부 프론트를 고쳐 맞췄고, 지금은 D 가 기계로 본다) |
-
-네 줄 전부 `pnpm check:contract` 한 번이면 다시 나오는 값이다 — 숫자가 의심되면 여기를
-읽지 말고 돌린다. **표의 숫자는 2026-09-02 의 값이다** — 그 뒤 행사·Studio·CMS 가 들어와
-`apps/web/app/api/**/route.ts` 만 131개다(2026-12-25, `git ls-files`). 다만 **엔드포인트 개수를 여기 적어 두면 그 자체가 낡는다** —
-`--show-required` 출력이 목록이다(8-28 에 15개였던 것이 9-01 에 16개가 됐다). 다섯 건이
-무엇이었고 어떻게 고쳤는지는
-[backend-contract.md 「이번에 고친 어긋남」](backend-contract.md) 5~9 번에 있다.
+어긋난 곳이 있는지는 위 명령으로 그때그때 본다 — 결과 숫자를 여기 적지 않는다. 예전에 맞춘 어긋남과 이유는
+[backend-contract.md 「고친 어긋남과 이유」](./backend-contract.md#고친-어긋남과-이유)에 있다.
 
 ## 비회원(게스트) 구조 — 서버에는 게스트가 없다
 
 게스트 흐름이 왜 그렇게 생겼는지는 이 한 줄이 전부 설명한다. **백엔드에 비회원 개념이
 아예 없다.** 게스트 모드는 프론트가 혼자 만든 것이다.
 
-| 확인한 것 | 결과 | 확인 방법 |
-|---|---|---|
-| 스웨거 경로 53개 중 guest/anonymous 경로 | **0개** | `curl -s http://localhost:8080/v3/api-docs` |
-| 스펙 전문의 `guest` · `anonymous` 문자열 | **각각 0건** | 같은 응답을 grep |
-| jar 클래스 321개 중 두 단어를 담은 파일 | **각각 0개** | `docker exec harucut-app` → `unzip -q /app/app.jar 'BOOT-INF/classes/*'` 후 `grep -ril guest` |
-| 합성·업로드 경로 | 전부 `/api/auth/` 아래 | `POST /api/auth/user/media/compose`, `POST /api/auth/user/files/presigned-upload` |
-
-(2026-09-02 실측. 쿠키로 게스트를 가르는 규칙은 [auth-routing.md](./auth-routing.md) 가 소유한다.)
+경로 153개 중 guest·anonymous 경로는 0개다(2026-12-30, 백엔드 `openapi.generated.json`). 개인 합성·업로드는 전부
+`/api/auth/` 아래다. **행사 참가자는 비회원과 다르다** — `/api/participant/**`·`/api/booth/**` 가 행사 세션으로
+업로드와 서버 합성을 받는다. 쿠키로 게스트를 가르는 규칙은 [auth-routing.md](./auth-routing.md) 가 갖는다.
 
 여기서 나머지가 따라 나온다.
 
 1. **비회원 결과물은 브라우저가 그린다.** `composeFrameImage`(`apps/web/lib/canvas/composeFrame.ts`)
    이 캔버스로 그린 blob 이 곧 결과물이고, 회원은 서버가 그린다.
-   운영 기본 프레임이 누락된 회원 요청만 기기 합성으로 복구한다. 계정에 저장된 것으로
-   표시하지 않으며, 정확한 조건은 [backend-contract.md](./backend-contract.md)가 소유한다.
 2. **그래서 base64 조각 프로토콜이 있다.** 회원 결과물은 https URL 이라 주소만 넘기면
    네이티브가 받아 온다. 비회원 blob 은 주소가 없다. 앱 셸 안에서는 `<a download>` 가
    아무 일도 하지 않으므로, 사진첩에 넣는 유일한 길이 blob 을 base64 로 쪼개
@@ -250,17 +223,14 @@ ADR-0003 을 되돌리는 일이라 손대지 않았다.
 
 ## 요금제 — 서버는 전 등급 무제한, 화면은 숨겼다 (2026-11-29 결정)
 
-**지금 도는 백엔드는 세 등급이 전부 무제한이다.** 스웨거 설명("BASIC 0 / PLUS 3 / PRO -1")
-과도, 이 레포의 8-20 실측과도 다르다. 근거 셋이 같은 말을 한다 — 사용량 API 응답,
-BASIC 계정으로 프레임 저장 성공(200), jar 의 `PlanTier` enum 이 세 등급 모두
-`FrameLimit$Unlimited`. 자세한 근거는 [backend-contract.md](./backend-contract.md) 의
-요금제 절이 갖는다.
+**백엔드는 세 등급이 전부 무제한이다.** 근거는 [backend-contract.md](./backend-contract.md) 의
+「모든 등급이 무제한이다」 절이 갖는다.
 
 2026-11-29 사용자 결정으로 닫혔다 — **첫 출시는 요금제 없이 모두 무료로 내고, 사용자가 생긴 뒤
 유료로 바꾼다.** 서버 한도는 그대로 두고 화면에서 요금제를 숨겼다(`PRICING_VISIBLE = false`,
 `packages/shared/src/company.ts`). 앱 구독도 닫았다(`STORE_PURCHASES_ENABLED = false`,
 `packages/shared/src/store-purchase.ts`). 코드는 지우지 않았다 — 무엇을 숨겼고 다시 열 때 순서가
-어떤지는 [release/launch-status.md](./release/launch-status.md) 「2026-11-29 첫 출시는 요금제 없이」.
+어떤지는 [release/launch-status.md](./release/launch-status.md) 「요금제를 다시 열 때」.
 
 ## 요금제 화면 구성 (2026-08-28 결정)
 
@@ -331,12 +301,7 @@ BASIC 계정으로 프레임 저장 성공(200), jar 의 `PlanTier` enum 이 세
 | Apple 로그인 실기기 확인 | **사용자** | 구현은 됐다 — 웹은 어디서나 「Apple로 로그인」, 앱은 셸 판 7부터 시스템 브라우저로 연다(구글과 같은 길). iPhone 앱은 구글을, 안드로이드 앱은 Apple 을 보이지 않는다. 운영 백엔드가 appleid.apple.com 으로 넘기는 것까지 확인했다(서비스 ID `com.harucut.web`). Apple 계정으로 끝까지 들어가는 왕복과 새 앱 빌드 위 동작은 아직 확인하지 못했다 |
 | 네이티브 카메라 전환 | **결정** | ADR-0003 을 되돌리는 일 |
 
-**백엔드에 걸린 것은 여기 적지 않는다.** 예전에는 이 표에 「비회원 서버 합성」「서버 발신 알림」
-「요금제 정책」 세 줄이 있었는데, 그쪽이 풀리는 동안 이 표만 그대로 남아 낡았다 — 지금은 참가자
-합성 경로(`apps/web/app/api/client/participant/**`)와 기기 토큰 등록(`apps/web/app/api/client/devices`,
-`apps/web/lib/pushDevices.ts`, 브리지 `push-token`)이 프론트에 들어와 있고, 요금제는 2026-11-29 에
-「첫 출시는 숨긴다」로 정해졌다(위 「요금제」 절). 실제 발송·실연동을 어디까지 확인했는지는 아래
-문서가 쥔다.
+**백엔드에 걸린 것은 여기 적지 않는다.** 두 곳에 적으면 한쪽만 낡는다.
 
 - 백엔드 요청 전체 목록: [`app-shell-backend-requests.md`](./app-shell-backend-requests.md)
 - 출시·스토어에서 남은 확인: [`release/launch-status.md`](./release/launch-status.md)

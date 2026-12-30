@@ -19,8 +19,8 @@ import { Sentences } from "@/components/ui/Sentences";
  *
  * **약속하는 범위를 좁게 쓴다.** 이 알림은 웹이 완성 응답을 받은 뒤에 셸에 던지는
  * 로컬 알림이라(app/create/result/page.tsx), 앱을 완전히 벗어나면 OS 가 WebView 의 JS 를
- * 멈춰 아무것도 뜨지 않는다. 앱을 떠난 사이에도 알리려면 서버 푸시가 붙어야 하고,
- * 필요한 엔드포인트는 docs/app-shell-backend-requests.md 3번에 적어 뒀다.
+ * 멈춰 아무것도 뜨지 않는다. 앱을 떠난 사이의 알림은 서버 푸시가 맡는다
+ * (docs/mobile-shell.md 「알림을 눌렀을 때」).
  */
 export function NativeNotificationSetting() {
   const inShell = useInNativeShell();

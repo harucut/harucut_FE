@@ -65,8 +65,8 @@ function stableStringify(value: unknown): string {
  *
  * 왜 필요한가: 배경·스티커·누끼를 고쳐도 `remoteFrameId` 는 그대로다. id 만으로 멱등키를
  * 잡으면 고친 뒤 다시 만들 때 서버가 **수정 전 작업을 재생한다**(같은 키 = 새로 그리지
- * 않는다, docs/backend-contract.md D-4). `FrameResponse` 에는 `updatedAt`·`version` 이
- * 없으므로 서버가 내려준 **내용 자체**로 지문을 만든다.
+ * 않는다, docs/backend-contract.md D-4). `FrameResponse.version` 은 저장할 때마다 올라
+ * 그림이 그대로여도 달라지므로, 서버가 내려준 **내용 자체**로 지문을 만든다.
  *
  * 렌더 전용 주소(`renderUrl`, `background.url`)는 뺀다 — 서명 URL 이라 같은 프레임을 다시
  * 읽을 때마다 달라진다. 넣으면 내용이 그대로인데도 매번 새 키가 나가 같은 네컷이 보관함에
