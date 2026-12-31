@@ -7,12 +7,12 @@ import type { ThemeExportJson } from "@/lib/types/themeEditor";
 type EditorState = ReturnType<typeof useThemeEditorStore.getState>;
 
 /**
- * 「편집기 내용」 — 사용자가 만든 것 전부다. 이탈 경고 지문, 이 기기의 초안, 서버 초안이 모두 이 여섯 값을 본다.
+ * 「편집기 내용」 — 사용자가 만든 것 전부다. 이탈 경고 지문, 이 기기의 초안, 서버 초안이 모두 이 다섯 값을 본다.
  * 값을 더하면 여기 한 곳에 더한다 — 쓰는 곳이 따로 적으면 하나씩 빠진다(`cells` 가 그렇게 네 곳에 따로 들어왔다).
  */
 export type EditorContent = Pick<
   EditorState,
-  "backgroundColor" | "background" | "cellCutouts" | "cells" | "components"
+  "backgroundColor" | "background" | "cells" | "components"
 > & { frameId: NonNullable<EditorState["frameId"]> };
 
 /** 스토어에서 편집기 내용을 꺼낸다. 판형이 아직 없으면(편집기가 자리잡기 전) null. */
@@ -22,7 +22,6 @@ export function selectEditorContent(s: EditorState): EditorContent | null {
     frameId: s.frameId,
     backgroundColor: s.backgroundColor,
     background: s.background,
-    cellCutouts: s.cellCutouts,
     cells: s.cells,
     components: s.components,
   };

@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ImagePlus, LayoutGrid, Layers, Paintbrush, Scissors, SlidersHorizontal } from "lucide-react";
+import { ImagePlus, LayoutGrid, Layers, Paintbrush, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { FrameId } from "@/constants/frames";
 import { BackgroundPanel } from "@/components/theme/editor/BackgroundPanel";
@@ -10,7 +10,6 @@ import { AssetPanel } from "@/components/theme/editor/AssetPanel";
 import { LayersPanel } from "@/components/theme/editor/LayersPanel";
 import { NUDGE_STEP, NUDGE_STEP_LARGE } from "@/constants/editorNudge";
 import { InspectorPanel } from "@/components/theme/editor/InspectorPanel";
-import { CutoutPanel } from "@/components/theme/editor/CutoutPanel";
 import { CellsPanel } from "@/components/theme/editor/CellsPanel";
 import { freeCellsEnabled } from "@/lib/frameCells";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -71,11 +70,10 @@ const DEFAULT_FRAME_DESCRIPTION = "하루컷에서 직접 꾸민 나만의 프�
  * 이탈 경고 판정용 편집 상태 지문. 기준 시점과 지금을 비교하는 데만 쓴다.
  *
  * 포함 범위는 자동 초안(saveEditorDraft)이 남기는 값과 같다(EditorContent — 판형은 기준을 프레임마다
- * 따로 잡으므로 뺀다) — 잃으면 아까운 작업이 곧 초안에 담기는 값이기 때문이다. cellCutouts도 사용자가 칸마다 직접 켠 값이라
- * 같은 기준으로 들어간다.
+ * 따로 잡으므로 뺀다) — 잃으면 아까운 작업이 곧 초안에 담기는 값이기 때문이다.
  *
  * 이 지문이 보는 것은 "사용자가 손댔는가" 하나뿐이라, 어떤 값이 서버로 가는지와는
- * 무관하다. cellCutouts의 저장 계약은 docs/backend-contract.md 가 쥔다.
+ * 무관하다.
  *
  * 배경의 `url`은 뺀다. IMAGE 배경은 저장된 key만 들고 오고 서명 URL은 불러온 뒤에
  * 따로 주입하는 렌더 전용 값이라, 포함하면 사용자가 아무것도 안 해도 지문이 바뀐다.
@@ -84,7 +82,6 @@ function buildEditorSignature({
   components,
   background,
   backgroundColor,
-  cellCutouts,
   cells,
 }: Omit<EditorContent, "frameId">) {
   return JSON.stringify({
@@ -98,7 +95,6 @@ function buildEditorSignature({
           }
         : { type: "COLOR", value: background.value },
     backgroundColor,
-    cellCutouts,
     cells,
   });
 }
@@ -113,7 +109,6 @@ function buildEditorSignature({
 const MOBILE_TOOLS = [
   { id: "assets", label: "추가", Icon: ImagePlus },
   { id: "background", label: "배경", Icon: Paintbrush },
-  { id: "cutout", label: "누끼", Icon: Scissors },
   { id: "cells", label: "칸", Icon: LayoutGrid },
   { id: "layers", label: "레이어", Icon: Layers },
   { id: "inspector", label: "속성", Icon: SlidersHorizontal },
@@ -161,7 +156,6 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
   const setBackgroundImageUrl = useThemeEditorStore((s) => s.setBackgroundImageUrl);
   const editorComponents = useThemeEditorStore((s) => s.components);
   const storeFrameId = useThemeEditorStore((s) => s.frameId);
-  const cellCutouts = useThemeEditorStore((s) => s.cellCutouts);
   const cells = useThemeEditorStore((s) => s.cells);
   const undo = useThemeEditorStore((s) => s.undo);
   const redo = useThemeEditorStore((s) => s.redo);
@@ -242,10 +236,9 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
         components: editorComponents,
         background,
         backgroundColor,
-        cellCutouts,
         cells,
       }),
-    [editorComponents, background, backgroundColor, cellCutouts, cells],
+    [editorComponents, background, backgroundColor, cells],
   );
   // 기준은 프레임마다 새로 잡되, 스토어가 이 프레임 상태로 자리잡은 뒤에 잡는다.
   // 너무 일찍 잡으면 기준이 남의 상태가 된다.
@@ -576,7 +569,6 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
       s.past.length === 0 &&
       s.components.length === 0 &&
       s.background.type === "COLOR" &&
-      !s.cellCutouts.some(Boolean) &&
       !s.cells;
     if (!pristine) return;
     const draft = loadEditorDraft(draftOwnerId, frameId);
@@ -738,7 +730,7 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
 
           비교는 **방금 서버로 보낸 `themeJson`** 으로 한다. 사용자가 누른 시점의 편집기
           상태가 아니라 `finalizeAssetsForSave()` 까지 끝난 뒤의 값이라, 저장을 누른 직후
-          끝난 누끼 작업처럼 **대기 중에 바뀐 것**도 여기 들어 있다.
+          올라간 이미지처럼 **대기 중에 바뀐 것**도 여기 들어 있다.
         */
         const savedContentKey = buildFrameContentKey(themeJson);
         if (savedContentKey !== savedContentKeyRef.current) {
@@ -949,16 +941,13 @@ export function ThemeEditorPage({ frameId }: { frameId: FrameId }) {
             <div className={`lg:col-start-2 lg:row-start-2 ${mobileTool === "background" ? "" : "max-lg:hidden"}`}>
               <BackgroundPanel frameId={frameId} />
             </div>
-            <div className={`lg:col-start-2 lg:row-start-3 ${mobileTool === "cutout" ? "" : "max-lg:hidden"}`}>
-              <CutoutPanel />
-            </div>
-            <div className={`lg:col-start-2 lg:row-start-4 ${mobileTool === "layers" ? "" : "max-lg:hidden"}`}>
+            <div className={`lg:col-start-2 lg:row-start-3 ${mobileTool === "layers" ? "" : "max-lg:hidden"}`}>
               <LayersPanel />
             </div>
-            <div className={`lg:col-start-2 lg:row-start-5 ${mobileTool === "inspector" ? "" : "max-lg:hidden"}`}>
+            <div className={`lg:col-start-2 lg:row-start-4 ${mobileTool === "inspector" ? "" : "max-lg:hidden"}`}>
               <InspectorPanel />
             </div>
-            <div className={`lg:col-start-2 lg:row-start-6 ${mobileTool === "cells" ? "" : "max-lg:hidden"}`}>
+            <div className={`lg:col-start-2 lg:row-start-5 ${mobileTool === "cells" ? "" : "max-lg:hidden"}`}>
               <CellsPanel />
             </div>
           </div>

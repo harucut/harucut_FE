@@ -7,7 +7,6 @@ import { DEFAULT_EDITOR_BACKGROUND_COLOR } from "@/constants/colors";
 import { toStoredHexColor } from "@/lib/hexColor";
 import { readableTextColorOn } from "@/lib/themeBackground";
 import { FRAME_LAYOUTS } from "@/constants/frameLayouts";
-import { removeImageBackground } from "@/lib/backgroundRemoval";
 import { needsUpload } from "@/lib/canvas/componentSource";
 import { uploadAsset } from "@/lib/assetUploadApi";
 import { textBakeSignature } from "@/lib/canvas/textBakeSignature";
@@ -53,11 +52,6 @@ function restoreCells(cells: FreeCell[] | null | undefined): FreeCell[] | null {
   return cells?.length === FREE_CELL_COUNT ? cloneCells(cells) : null;
 }
 
-/** 칸별 누끼 표시를 네 칸으로 맞춘다. */
-function normalizeCutouts(cutouts: readonly boolean[] | undefined): boolean[] {
-  return [0, 1, 2, 3].map((i) => Boolean(cutouts?.[i]));
-}
-
 // 에디터 내부에서 쓰는 임시 ID 생성기
 const uid = (prefix = "front") => `${prefix}-${crypto.randomUUID()}`;
 
@@ -94,30 +88,18 @@ type ImagePatch = Partial<
 type UpdatePatch = TextPatch | ImagePatch;
 
 /**
- * 사진 자산을 갈아치우는 작업(누끼·저장 업로드)을 한 줄로 세운다.
+ * 로컬 이미지를 올려 레이어 주소를 바꾸는 작업(저장·서버 초안)을 한 줄로 세운다.
  *
- * 누끼는 초 단위로 걸리는데 그동안 저장 버튼은 잠기지 않는다 —
- * `processingAssetId` 는 그 타일의 누끼 버튼만 막는다. 겹치면 이렇게 깨진다.
- *   1. 누끼 시작 → 2. 저장이 시작 시점의 `src` 로 원본 업로드를 걸어 둠 →
- *   3. 누끼가 먼저 끝나 자산·레이어가 새 blob 으로 바뀜 →
- *   4. 업로드 결과는 **옛 src** 로만 되돌려 붙어서 새 blob 레이어를 못 바꾼다
- * 결국 `exportJson()` 이 blob: 주소를 그대로 실어 보내 저장이 400 으로 죽는다.
- * 결과 도착 시점의 자산을 다시 보는 것만으로는 이 순서(누끼가 먼저 끝남)를 못 막는다.
- * 두 작업이 서로를 기다리게 해서 언제나 최신 자산 위에서 돌게 한다.
+ * 자동 저장이 사진을 올리는 중에 저장을 누를 수 있다. 겹치면 둘이 같은 사진을 두 번 올리고, 늦게 끝난 쪽이
+ * 이미 바뀐 레이어의 옛 주소를 찾다가 놓친다 — 그러면 blob: 주소가 그대로 실려 저장이 400 으로 죽는다.
  */
 let assetTaskQueue: Promise<void> = Promise.resolve();
 
 /**
- * 저장이 앞선 누끼를 기다리는 상한.
+ * 앞선 작업을 기다리는 상한.
  *
- * 줄을 세우는 것까지는 맞는데 무한정 기다리면 더 나빠진다 — 누끼(`@imgly/background-removal`)
- * 는 WASM 모델을 받아 CPU 로 돌리는 일이라 멈출 수도 있고, 그러면 저장 프로미스가 영영
- * 안 끝나서 저장 모달을 닫을 방법이 없다. 원래 막으려던 race 보다 나쁜 상태다.
- *
- * 30초: 느린 기기에서 모델 최초 다운로드까지 포함해도 누끼는 대개 10초 안쪽이라
- * 정상 누끼를 잘라 먹지 않고, 사용자가 "멈췄다"고 느끼기 전에는 풀린다.
- * 넘기면 그때 자산 그대로 저장을 진행한다 — 누끼 전 원본이 올라가거나 blob 이 남아
- * 400 이 나는, **다시 누르면 되는 평범한 실패**로 떨어진다.
+ * 업로드가 멈추면 저장 프로미스가 영영 안 끝나서 저장 모달을 닫을 방법이 없다. 넘기면 그때 자산 그대로
+ * 진행한다 — 실패해도 **다시 누르면 되는 평범한 실패**로 떨어진다.
  */
 export const ASSET_QUEUE_WAIT_LIMIT_MS = 30_000;
 
@@ -168,10 +150,6 @@ type State = {
   backgroundColor: string;
   // 저장 시 업로드할 로컬 배경 이미지 파일(있을 때만).
   pendingBackgroundFile: File | null;
-  // 셀별 누끼(배경 제거) 상태 — 4칸. 에디터/미리보기 전용(서버 미전송).
-  cellCutouts: boolean[];
-  // 누끼 편집 모드: 켜져 있을 때만 캔버스 셀 탭으로 누끼를 토글한다.
-  cutMode: boolean;
   /**
    * 자유 사진 칸(P5). null 이면 frameId 의 고정 레이아웃. 켜면 지금 고정 레이아웃에서 시작한다(lib/frameCells.ts).
    */
@@ -185,8 +163,6 @@ type State = {
 
   setFrameId: (id: FrameId) => void;
   setTab: (t: ComponentType) => void;
-  toggleCellCutout: (index: number) => void;
-  setCutMode: (on: boolean) => void;
   setBackgroundColor: (color: string) => void;
   setBackgroundImage: (file: File) => void;
   setBackgroundImageUrl: (url: string) => void;
@@ -196,11 +172,6 @@ type State = {
   addPhotoAssets: (
     files: FileList | File[],
   ) => Promise<{ added: number; failed: number }>;
-  removePhotoBackground: (assetId: string) => Promise<{
-    ok: boolean;
-    reason?: "NOT_FOUND" | "PROCESS_FAILED";
-  }>;
-
   removePhotoAsset: (assetId: string) => {
     ok: boolean;
     reason?: "IN_USE" | "NOT_FOUND";
@@ -255,13 +226,13 @@ type State = {
 /**
  * 되돌리기 이력에 담는 편집 문서.
  *
- * 선택·탭·누끼 모드처럼 편집 결과가 아닌 것, 사진 자산 목록처럼 캔버스 밖의 것은 뺀다.
+ * 선택·탭처럼 편집 결과가 아닌 것, 사진 자산 목록처럼 캔버스 밖의 것은 뺀다.
  * 자산 목록을 되돌리면 지운 사진 원본(blob)이 다시 살아난 것처럼 보이지만 실제로는 이미
  * 해제돼 있다.
  */
 type EditorSnapshot = Pick<
   State,
-  "components" | "background" | "backgroundColor" | "pendingBackgroundFile" | "cellCutouts" | "cells"
+  "components" | "background" | "backgroundColor" | "pendingBackgroundFile" | "cells"
 >;
 
 /** 이력 상한. 스냅샷은 레이어 배열과 배경 파일 참조뿐이라 가볍지만 끝없이 쌓지는 않는다. */
@@ -281,7 +252,6 @@ function snapshotOf(s: State): EditorSnapshot {
     background: s.background,
     backgroundColor: s.backgroundColor,
     pendingBackgroundFile: s.pendingBackgroundFile,
-    cellCutouts: s.cellCutouts,
     cells: s.cells,
   };
 }
@@ -306,7 +276,7 @@ function emptyHistory(): Pick<State, "past" | "future"> {
   return { past: [], future: [] };
 }
 
-/** 자산 교체(누끼·업로드)는 편집이 아니다. 이력 속 레이어도 같은 자산을 가리키게 바꾼다. */
+/** 자산 교체(업로드)는 편집이 아니다. 이력 속 레이어도 같은 자산을 가리키게 바꾼다. */
 function mapHistory(
   s: State,
   map: (component: EditorComponent) => EditorComponent,
@@ -350,7 +320,6 @@ function restoreSnapshot(s: State, snap: EditorSnapshot): Partial<State> {
     background,
     backgroundColor: snap.backgroundColor,
     pendingBackgroundFile: snap.pendingBackgroundFile,
-    cellCutouts: snap.cellCutouts,
     cells: snap.cells,
     activeId: s.activeId && ids.has(s.activeId) ? s.activeId : null,
   };
@@ -446,7 +415,7 @@ function toggleFlag(s: State, id: string, flag: "hidden" | "locked"): Pick<State
 
 /**
  * 빈 편집기. 처음·판형 바꾸기·리셋·저장본 열기·초안 열기가 모두 여기서 시작한다 — 자리마다 따로 적으면 새 상태를
- * 더할 때 한 곳이 빠진다(누끼 모드가 그랬다. 켠 채 다른 프레임을 열면 켜진 채였다).
+ * 더할 때 한 곳이 빠진다.
  *
  * 되돌리기 이력도 비운다. 남겨 두면 새 프레임에서 되돌리기를 눌렀을 때 이전 프레임의 요소가 지금 프레임에
  * 끼어들어 그대로 저장된다.
@@ -457,8 +426,6 @@ function emptyEditor() {
     components: [] as EditorComponent[],
     ...emptyHistory(),
     activeId: null,
-    cellCutouts: normalizeCutouts(undefined),
-    cutMode: false,
     cells: null,
     assets: { photos: [] as Asset[] },
     background: { type: "COLOR", value: DEFAULT_EDITOR_BACKGROUND_COLOR } as ThemeBackground,
@@ -469,7 +436,7 @@ function emptyEditor() {
 
 /** 지금 편집기가 쥔 것(자산 줄·blob 주소)을 놓고 빈 편집기를 준다. */
 function resetEditorState(state: State) {
-  // 자산이 통째로 바뀌므로 앞선 누끼·업로드는 여기서 의미가 없다. 줄을 비워
+  // 자산이 통째로 바뀌므로 앞선 업로드는 여기서 의미가 없다. 줄을 비워
   // 한 세션 안으로 가둔다(위 resetAssetQueue 주석).
   resetAssetQueue();
 
@@ -494,14 +461,6 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     }),
 
   setTab: (t) => set({ tab: t }),
-  toggleCellCutout: (index) =>
-    set((s) => {
-      if (index < 0 || index > 3) return s;
-      const next = [...s.cellCutouts];
-      next[index] = !next[index];
-      return { ...record(s), cellCutouts: next };
-    }),
-  setCutMode: (on) => set({ cutMode: on }),
   setFreeCells: (on) =>
     set((s) => {
       if (!s.frameId || on === (s.cells !== null)) return s;
@@ -596,71 +555,6 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     return { added: added.length, failed };
   },
 
-  // 저장(finalizeAssetsForSave)과 같은 줄에 세운다 — 위 runOnAssetQueue 주석 참고.
-  removePhotoBackground: (assetId) =>
-    runOnAssetQueue(async () => {
-      const state = get();
-      const asset = state.assets.photos.find((photo) => photo.id === assetId);
-      if (!asset?.file) {
-        return { ok: false as const, reason: "NOT_FOUND" as const };
-      }
-
-      try {
-        const processedFile = await removeImageBackground(asset.file);
-        // 줄을 세워도 누끼가 도는 동안 상태는 움직인다 — 사진 삭제·초안 복원은
-        // 기다리지 않는다. 위에서 찍어 둔 asset 은 그 사이 낡을 수 있으므로
-        // 결과가 도착한 시점의 자산을 다시 본다.
-        const latest = get().assets.photos.find((photo) => photo.id === assetId);
-        if (!latest) return { ok: false as const, reason: "NOT_FOUND" as const };
-        const objectUrl = URL.createObjectURL(processedFile);
-        const previousSrc = latest.src;
-        // 저장을 한 번 시도했다면 이 사진은 이미 올라갔고, 배치된 레이어의 source 는
-        // blob 주소가 아니라 S3 key 다(finalizeAssetsForSave). 그 뒤 미리보기 업로드나
-        // createFrame/updateFrame 이 실패하면 편집 화면은 그 상태로 남는다.
-        // 이때 blob 주소만 견주면 레이어를 못 찾아 누끼 전 원본이 그대로 남고,
-        // 다시 저장해도 옛 key 가 서버로 간다. 올린 key 로도 자산-레이어 연결을 잇는다.
-        const previousKey = latest.s3Key;
-        const replacePhoto = (component: EditorComponent): EditorComponent => {
-          if (component.type !== "PHOTO") return component;
-          const linked =
-            component.source === previousSrc ||
-            (Boolean(previousKey) && component.source === previousKey);
-          // 올려 둔 원본의 renderUrl도 버린다. 되돌리기 이력 역시 같은 자산을 가리킨다.
-          // 자산 id 도 버린다. 남기면 서버가 source 대신 그 자산(누끼 전 원본)을 저장한다.
-          return linked
-            ? { ...component, source: objectUrl, renderUrl: undefined, assetId: undefined }
-            : component;
-        };
-
-        set((current) => ({
-          assets: {
-            ...current.assets,
-            photos: current.assets.photos.map((photo) =>
-              photo.id === assetId
-                ? {
-                    ...photo,
-                    src: objectUrl,
-                    name: processedFile.name,
-                    s3Key: undefined,
-                    file: processedFile,
-                  }
-                : photo,
-            ),
-          },
-          components: current.components.map(replacePhoto),
-          // 되돌리기 이력도 같은 자산을 가리킨다. 옛 blob 은 아래에서 해제된다.
-          ...mapHistory(current, replacePhoto),
-        }));
-
-        revokeUrl(previousSrc);
-
-        return { ok: true as const };
-      } catch (error) {
-        console.error(error);
-        return { ok: false as const, reason: "PROCESS_FAILED" as const };
-      }
-    }),
-
   removePhotoAsset: (assetId) => {
     const state = get();
     const asset = state.assets.photos.find((p) => p.id === assetId);
@@ -719,7 +613,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
    * 예전에는 key 를 버리고 서명 URL 을 `source` 에 넣어서, 저장한 프레임이 URL 만료 뒤
    * 빈칸이 되고 서버 합성도 통과하지 못했다.
    *
-   * 앞선 누끼를 기다리되 상한을 둔다 — 저장 프로미스는 무슨 일이 있어도 끝나야
+   * 앞선 업로드를 기다리되 상한을 둔다 — 저장 프로미스는 무슨 일이 있어도 끝나야
    * 모달이 닫힌다(`ASSET_QUEUE_WAIT_LIMIT_MS`).
    */
   finalizeAssetsForSave: () =>
@@ -1050,7 +944,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
   toggleLocked: (id) => set((s) => toggleFlag(s, id, "locked")),
 
   exportJson: () => {
-    const { frameId, components, backgroundColor, background, cellCutouts, cells } = get();
+    const { frameId, components, backgroundColor, background, cells } = get();
     if (!frameId) return null;
 
     const normalized = normalizeZ(components);
@@ -1065,7 +959,6 @@ export const useThemeEditorStore = create<State>((set, get) => ({
     return {
       frameId,
       background: exportedBackground,
-      cellCutouts: [...cellCutouts],
       ...(cells ? { cells: cloneCells(cells) } : {}),
       components: normalized
         .filter((c) => !c.hidden)
@@ -1109,7 +1002,6 @@ export const useThemeEditorStore = create<State>((set, get) => ({
         ...emptyEditor(),
         frameId: data.frameId,
         components: normalizeZ(mapped),
-        cellCutouts: normalizeCutouts(data.cellCutouts),
         cells: restoreCells(data.cells),
         ...(data.background ? { background: data.background } : {}),
         ...(data.background?.type === "COLOR" ? { backgroundColor: toStoredHexColor(data.background.value) } : {}),
@@ -1122,7 +1014,7 @@ export const useThemeEditorStore = create<State>((set, get) => ({
   hydrateDraft: (draft, options) => {
     set(() => {
       // 사진 목록에 되살릴 원본(data URL)과 이미 올린 key. 자동 저장이 올린 사진은 source 가 key 로 바뀌고 원본은 renderUrl 에
-      // 남는다 — 그것도 되살려야 새로고침 뒤에도 누끼·다시 넣기를 쓴다(Codex 리뷰 #606).
+      // 남는다 — 그것도 되살려야 새로고침 뒤에도 다시 넣기를 쓴다(Codex 리뷰 #606).
       const photoKeys = new Map<string, string | undefined>();
       for (const c of draft.components) {
         if (c.type !== "PHOTO") continue;
@@ -1167,7 +1059,6 @@ export const useThemeEditorStore = create<State>((set, get) => ({
             ? toStoredHexColor(draft.background.value)
             : toStoredHexColor(draft.backgroundColor),
         pendingBackgroundFile,
-        cellCutouts: normalizeCutouts(draft.cellCutouts),
         // 고정 레이아웃 초안에는 칸 키가 없다.
         cells: restoreCells(draft.cells),
         assets: { photos },

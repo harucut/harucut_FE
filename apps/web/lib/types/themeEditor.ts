@@ -48,7 +48,7 @@ type BaseComponent = {
   /**
    * PHOTO·STICKER: 이 이미지를 올린 공통 자산(`FRAME_ASSET`)의 public id.
    * 있으면 서버는 `source` 대신 이 자산의 key 를 쓴다 — **`source` 를 바꿀 때 같이 지워야 한다.**
-   * 남겨 두면 누끼로 바꾼 사진이 아니라 옛 사진이 저장된다.
+   * 남겨 두면 바꾼 사진이 아니라 옛 사진이 저장된다.
    */
   assetId?: string;
 
@@ -118,9 +118,6 @@ export type ThemeBackground =
 export type ThemeExportJson = {
   frameId: FrameId;
   background?: ThemeBackground;
-  // 셀별 누끼(배경 제거) 상태. 서버 계약에도 `cellCutouts` 가 있어 그대로 저장된다
-  // (boolean 4개 고정, 촬영 슬롯 순서). 생략하면 서버는 전부 끈 것으로 본다.
-  cellCutouts?: boolean[];
   /** 자유 사진 칸(P5). 없으면 frameId 의 고정 레이아웃(lib/frameCells.ts). */
   cells?: FreeCell[];
   components: Array<{

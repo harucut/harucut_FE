@@ -37,7 +37,6 @@ function saveInput(sources: string[]) {
     frameId: "classic-4" as const,
     backgroundColor: "#ffffff",
     background: { type: "COLOR" as const, value: "#ffffff" },
-    cellCutouts: [false, false, false, false],
     components: sources.map((src, i) => photoComponent(`c${i}`, src)),
     now: 1_700_000_000_000,
   };
@@ -305,7 +304,6 @@ describe("못 쓰는 초안을 읽을 때", () => {
       frameId: "classic-4",
       backgroundColor: "#ffffff",
       background: { type: "COLOR", value: "#ffffff" },
-      cellCutouts: [false, false, false, false],
       components: [],
       savedAt: 1_700_000_000_000,
       ...over,

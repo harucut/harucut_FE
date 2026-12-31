@@ -63,7 +63,7 @@ function stableStringify(value: unknown): string {
 /**
  * 꾸민 프레임의 **내용** 지문. 프레임을 아직 못 읽었으면 null(= 모른다).
  *
- * 왜 필요한가: 배경·스티커·누끼를 고쳐도 `remoteFrameId` 는 그대로다. id 만으로 멱등키를
+ * 왜 필요한가: 배경·스티커를 고쳐도 `remoteFrameId` 는 그대로다. id 만으로 멱등키를
  * 잡으면 고친 뒤 다시 만들 때 서버가 **수정 전 작업을 재생한다**(같은 키 = 새로 그리지
  * 않는다, docs/backend-contract.md D-4). `FrameResponse.version` 은 저장할 때마다 올라
  * 그림이 그대로여도 달라지므로, 서버가 내려준 **내용 자체**로 지문을 만든다.
@@ -122,7 +122,8 @@ export function buildFrameContentKey(
               key: theme.background.key ?? "",
               opacity: theme.background.opacity ?? 1,
             },
-    cellCutouts: theme.cellCutouts ?? null,
+    // 없앤 배경 지우기(2026-12-31)의 자리. 빼면 배포 순간 만들던 네컷의 지문이 바뀌어 같은 사진이 두 벌 남는다.
+    cellCutouts: [false, false, false, false],
     // 자유 사진 칸(P5)을 고치면 다른 네컷이다 — 지문이 달라야 새 멱등키가 잡힌다.
     // 고정 레이아웃이면 키를 넣지 않는다 — 넣으면 배포 직후 진행 중이던 세션의 지문이 바뀐다.
     ...(theme.cells ? { cells: theme.cells } : {}),

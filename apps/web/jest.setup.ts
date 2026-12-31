@@ -1,8 +1,5 @@
 import "@testing-library/jest-dom";
-import { toHaveNoViolations } from "jest-axe";
-import { server } from "./tests/msw/server";
-
-expect.extend(toHaveNoViolations);
+import { blockNetwork } from "./tests/blockNetwork";
 
 /*
   jsdom 의 `Blob` 에는 `arrayBuffer()` 가 없다. 브라우저에는 전부 있다
@@ -23,6 +20,4 @@ if (typeof Blob !== "undefined" && !Blob.prototype.arrayBuffer) {
   };
 }
 
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
+blockNetwork();

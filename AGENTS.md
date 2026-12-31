@@ -9,7 +9,7 @@
 맡는다. ADR-0003(2026-08-18 채택)이 `screens/` 6,299줄 + 11,534줄을 셸·브리지 약 400줄로
 바꿨다.
 
-- `apps/mobile` 은 화면 라우트가 1개다(`app/index.tsx`). 소스의 **목록도 개수도 여기 적지 않는다** —
+- `apps/mobile` 은 화면이 1개고 라우터가 없다(진입점 `index.tsx`). 소스의 **목록도 개수도 여기 적지 않는다** —
   `git ls-files apps/mobile` 이 진실이다(「5개 파일」이라고 적어 뒀다가 로그인·결제·인스타 모듈이
   붙으며 조용히 틀렸다). 다만 `constants/shell.ts` 는 기억한다 — **어느 오리진이 브리지를 부를 수
   있는지**를 쥔다. 브리지의 문이라 빠뜨리면 보안 경계 변경을 놓친다.
@@ -23,7 +23,7 @@
   로그인 세션이 직접 받는다(`apps/mobile/lib/app-login.ts`). 그 밖의 들어오는 딥링크는 없다. 목록에 없는 일을 셸에 얹지 않는다.
 - 브리지는 `apps/web/lib/nativeBridge.ts` ↔ `apps/mobile/lib/native-bridge.ts` **한 쌍**이다.
   한쪽만 고치면 프로토콜이 갈라진다. 항상 같이 고친다.
-- expo-router 라우트를 새로 만들지 않는다 — ADR-0003 을 되돌리는 일이다.
+- 앱에 라우터나 새 화면을 들이지 않는다 — ADR-0003 을 되돌리는 일이다.
 
 왜 이렇게 됐나: [`docs/adr/ADR-0003-앱을-웹뷰-셸로.md`](docs/adr/ADR-0003-앱을-웹뷰-셸로.md)
 지금 어떻게 도나: [`docs/mobile-shell.md`](docs/mobile-shell.md)
@@ -60,7 +60,6 @@
 | 프레임 **내용**이 달라졌는가      | `apps/web/lib/shootSessionStore.ts` 의 `buildFrameContentKey`                                                                      | 편집기 저장(`ThemeEditorPage`)도 이 함수로 판정한다. 이탈 경고용 `buildEditorSignature` 로 대신하면 안 된다 — 그림에 안 나오는 값까지 본다 |
 | 저장 요청에서 빠지는 컴포넌트     | `apps/web/lib/frameApi.ts` 의 `isBlankSourceComponent`                                                                             | `toCreateFrameRequest` 의 필터와 위 지문이 **같은 함수**를 쓴다. 갈라지면 서버에 안 가는 레이어로 멱등키가 버려진다 |
 | 브라우저 보관물의 기한 판정       | `apps/web/lib/pendingStorageTtl.ts` 의 `isFreshSavedAt`                                                                            | 게스트 인계(`pendingGuestSave.ts`)·약관 동의(`pendingTermsConsent.ts`)·촬영 임시 보관(`shootSessionStorage.ts`)·편집기 초안(`themeEditorDraft.ts`)이 같이 쓴다. 공용 기기에서 앞사람 것이 넘어가지 않게 하는 장치다 |
-| `cellCutouts` 계약                | [`docs/backend-contract.md`](docs/backend-contract.md)                                                                             | 저장되는가·누가 그리는가를 여기만 적는다                                               |
 | 모달 초기 포커스·Tab 트랩·Escape  | `apps/web/hooks/useModalDialog.ts`                                                                                                 | 모달을 새로 만들면 이 훅을 쓴다. 겹친 모달의 최상단 판정까지 여기 있다                 |
 | 네이티브 브리지 프로토콜          | `apps/web/lib/nativeBridge.ts` ↔ `apps/mobile/lib/native-bridge.ts`                                                                | 한 쌍. 둘을 같은 커밋에서 고친다. 둘이 같이 쓰는 값(메시지 타입·실패 코드·조각 크기·판 수 표)은 `packages/shared/src/native-bridge-protocol.ts` 에 있다 |
 | 요금제 사실(이름·기능·표시)       | `packages/shared/src/plans.ts`                                                                                                     | 프레임 한도 상수는 `apps/web/constants/planLimits.ts` — 다른 패키지다                  |

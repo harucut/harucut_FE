@@ -30,8 +30,7 @@
 **앱에 web 타깃은 없다.** Expo 프로젝트라 `expo start --web` 이 있을 법하지만 이 앱에서는
 성립하지 않는다 — 셸이 그리는 것은 WebView 하나인데 `react-native-webview` 에 web 구현이
 없다(패키지의 `lib/` 에 `.web.js` 가 하나도 없다). 그 위에서 돌리면 빈 화면이다.
-그래서 `web` 스크립트와 `app.json` 의 web 블록, `react-native-web` 을 두지 않는다. `react-dom` 은 Expo 57 의
-공식 의존성 조합을 맞추려고 들어 있을 뿐이다. 웹을 보고 싶으면 그냥 웹을 연다 — 그게 이 앱이 띄우는 것과 같은 화면이다.
+그래서 `web` 스크립트와 `app.json` 의 web 블록, `react-native-web`·`react-dom` 을 두지 않는다. 웹을 보고 싶으면 그냥 웹을 연다 — 그게 이 앱이 띄우는 것과 같은 화면이다.
 
 ## 브리지 판 수 — 옛 앱이 최신 웹을 연다
 
@@ -70,8 +69,8 @@
 | **안전영역** | WebView 안에서는 `env(safe-area-inset-*)` 가 믿을 만하지 않다 — 안드로이드 WebView 는 edge-to-edge 로 상태바·내비바 뒤까지 그리면서 그 높이를 env 에 주지 않고, iOS 는 react-native-webview 기본값(`contentInsetAdjustmentBehavior=never`)이라 스크롤뷰가 상태바를 비키지 않는다. 셸이 `insets.top`(양쪽)·`insets.bottom`(안드로이드)·`insets.left`·`insets.right`(양쪽 — 옆으로 돌린 촬영 화면의 노치·내비바)를 비우고 무대색(`STAGE_COLORS`)으로 칠한다. iOS 하단 홈 인디케이터만 웹의 `env(safe-area-inset-bottom)` 이 맡는다 |
 | **카메라 권한(안드로이드)** | 웹 권한이 아니라 앱 권한이다. 셸이 `CAMERA` 를 선언해 두었는데 런타임 권한이 없으면 WebView 가 파일 선택기에서 「사진 찍기」를 통째로 뺀다 |
 | 하드웨어 뒤로가기 | 셸이 안 잡으면 어느 화면에서든 앱이 통째로 닫힌다 |
-| **화면 방향(촬영 화면만 회전)** | 웹은 앱 창의 회전을 바꿀 수 없다(`screen.orientation.lock` 은 전체 화면 웹에서만, WebView 에는 없다). 앱은 세로 고정으로 시작하고(`app.json` 의 `expo-screen-orientation` 플러그인 `initialOrientation`, 안드로이드는 `app/_layout.tsx` 가 다시 잠금), 촬영 화면(`/create/capture`)이 들어오며 `orientation: free`, 떠나며 `portrait` 를 보낸다(웹 `hooks/useRotatableScreen.ts`). `free` 는 시스템에 맡겨 사용자의 세로 고정 설정을 따른다. 셸은 촬영 화면이 아닌 주소로 가면 스스로 다시 잠근다. 2026-11-15 「앱 회전 촬영 때만 해주는 건? 가로로 찍는 사람도 많으니깐」. **새 앱 빌드 필요 · 실기기 미확인** |
-| **구글·Apple 로그인(시스템 브라우저)** | 구글은 임베디드 WebView 의 OAuth 를 `disallowed_useragent` 로 막는다. 셸이 백엔드의 구글 로그인 시작을 가로채 PKCE challenge 를 붙여 ASWebAuthenticationSession·Custom Tabs 로 열고, `harucut://oauth2/callback?code=` 로 돌아오면 코드와 verifier 를 웹 교환 화면(`/oauth2/app-callback#…`)에 넘긴다. 교환은 WebView 안의 웹이 해야 쿠키가 이 WebView 에 남는다(`apps/mobile/lib/app-login.ts`, 규칙은 `packages/shared/src/app-login.ts`). 교환 화면은 **지금 WebView 안에서** 연다 — 새로 올리면 sessionStorage(로그인 뒤 돌아갈 곳·제공자)가 사라진다. 안드로이드는 콜백을 일반 링크로도 보내므로 `app/+native-intent.tsx` 가 라우터 이동을 막는다. Apple 도 같은 길로 연다(판 7, 2026-12-02) — iPhone 은 Face ID 한 번으로 끝나고, WebView 에 두면 appleid.apple.com 이 허용 도메인 밖이라 Safari 로 밀려난다. 앱에서는 플랫폼마다 그 회사 로그인 하나만 보인다 — iPhone 앱은 Apple(판 7부터), 안드로이드 앱은 구글(판 4부터). 일반 웹은 둘 다. 카카오·네이버는 WebView 안에서 그대로 된다 |
+| **화면 방향(촬영 화면만 회전)** | 웹은 앱 창의 회전을 바꿀 수 없다(`screen.orientation.lock` 은 전체 화면 웹에서만, WebView 에는 없다). 앱은 세로 고정으로 시작하고(`app.json` 의 `expo-screen-orientation` 플러그인 `initialOrientation`, 안드로이드는 `index.tsx` 가 다시 잠금), 촬영 화면(`/create/capture`)이 들어오며 `orientation: free`, 떠나며 `portrait` 를 보낸다(웹 `hooks/useRotatableScreen.ts`). `free` 는 시스템에 맡겨 사용자의 세로 고정 설정을 따른다. 셸은 촬영 화면이 아닌 주소로 가면 스스로 다시 잠근다. 2026-11-15 「앱 회전 촬영 때만 해주는 건? 가로로 찍는 사람도 많으니깐」. **새 앱 빌드 필요 · 실기기 미확인** |
+| **구글·Apple 로그인(시스템 브라우저)** | 구글은 임베디드 WebView 의 OAuth 를 `disallowed_useragent` 로 막는다. 셸이 백엔드의 구글 로그인 시작을 가로채 PKCE challenge 를 붙여 ASWebAuthenticationSession·Custom Tabs 로 열고, `harucut://oauth2/callback?code=` 로 돌아오면 코드와 verifier 를 웹 교환 화면(`/oauth2/app-callback#…`)에 넘긴다. 교환은 WebView 안의 웹이 해야 쿠키가 이 WebView 에 남는다(`apps/mobile/lib/app-login.ts`, 규칙은 `packages/shared/src/app-login.ts`). 교환 화면은 **지금 WebView 안에서** 연다 — 새로 올리면 sessionStorage(로그인 뒤 돌아갈 곳·제공자)가 사라진다. 안드로이드는 콜백을 일반 링크로도 보내지만 앱에 라우터가 없어 화면이 바뀌지 않는다. Apple 도 같은 길로 연다(판 7, 2026-12-02) — iPhone 은 Face ID 한 번으로 끝나고, WebView 에 두면 appleid.apple.com 이 허용 도메인 밖이라 Safari 로 밀려난다. 앱에서는 플랫폼마다 그 회사 로그인 하나만 보인다 — iPhone 앱은 Apple(판 7부터), 안드로이드 앱은 구글(판 4부터). 일반 웹은 둘 다. 카카오·네이버는 WebView 안에서 그대로 된다 |
 | **앱 구독 결제(스토어)** | 개인 앱의 디지털 구독은 스토어 인앱 결제로만 판다(R5 12절). StoreKit·Play Billing 은 네이티브만 부를 수 있다. 셸은 상품 조회·구매·복원·거래 마치기만 하고(`apps/mobile/lib/store-purchase.ts`, `expo-iap`), 증빙의 서버 제출은 웹이 한다. 서버가 받아들인 뒤에만 거래를 마친다 — 제출이 실패한 구매는 스토어가 다시 보내고 「구매 복원」이 다시 제출한다. 화면에 여는지는 `STORE_PURCHASES_ENABLED`(사업 결정, 기본 꺼짐). **실기기·스토어 상품 미확인** |
 
 ## 셸이 WebView 를 부리는 길 — `ref`
@@ -171,7 +170,7 @@
 - iOS: `decidePolicyForNavigationAction` 에서만 이 이벤트가 나오므로 같은 문서 안 이동은
   애초에 오지 않는다 — 그대로 끊는다
 
-`loading` 은 진행률만이 아니다. 13.16.1 은 `!mLastLoadFailed && getProgress() != 100` 으로
+`loading` 은 진행률만이 아니다. 14.0.1 은 `!mLastLoadFailed && getProgress() != 100` 으로
 만든다(`RNCWebViewClient.createWebViewEvent`). 로드가 실패하면 `onReceivedError` 가
 `mLastLoadFailed` 를 세우고 완료 이벤트를 **합성해** 내보내는데, 그 뒤 다음 `onPageStarted`
 까지 이 값은 진행률과 무관하게 거짓이다. 즉 **실패 뒤에 오는 이벤트로는 이 문을 통과하지
@@ -191,7 +190,7 @@
 ### `onError`·`onHttpError` 는 최상위 문서만 들고 온다
 
 정상적으로 열린 페이지에서 이미지·폰트·iframe 이 500 을 받아도 이 두 문에는 오지 않는다.
-`react-native-webview` 13.16.1 소스로 확인했다.
+`react-native-webview` 14.0.1 소스로 확인했다.
 
 - 안드로이드 `onHttpError` — `RNCWebViewClient.onReceivedHttpError` 가
   `request.isForMainFrame()` 일 때만 이벤트를 쏜다. 프레임워크 콜백 자체는 모든 리소스에서
@@ -285,7 +284,7 @@ Playwright 로 두 엔진에서 실제로 호출해 확인했다(2026-08-28):
 
 ### 네이티브로 옮긴다면 (아직 안 함 — 결정 필요)
 
-`app/_layout.tsx` 에 적힌 결정을 되돌리는 일이라 손대지 않았다. 앱이 자기 화면 19개를
+ADR-0003 을 되돌리는 일이라 손대지 않았다. 앱이 자기 화면 19개를
 그리다가 웹과 계속 어긋나서 6,299줄을 걷어낸 것이 지금 구조다. 다시 들이려면 경계를
 **촬영 순간 하나로** 좁혀야 한다:
 

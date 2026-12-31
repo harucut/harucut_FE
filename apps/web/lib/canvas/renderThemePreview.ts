@@ -94,7 +94,6 @@ export async function renderThemePreviewPng(theme: ThemeExportJson) {
   ctx.restore();
 
   drawThemeComponents(ctx, theme.components, await loadComponentImages(theme.components));
-  // 누끼(`theme.cellCutouts`)는 여기서 그리지 않는다 — composeFrame.ts 의 같은 주석 참고.
 
   return canvasToBlob(canvas);
 }

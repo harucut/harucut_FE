@@ -21,7 +21,6 @@ export type ServerEditorDocument = {
   frameId: FrameId;
   backgroundColor: string;
   background: ThemeBackground;
-  cellCutouts: boolean[];
   /**
    * 자유 사진 칸(P5). 고정 레이아웃이면 키가 없다. 필드만 더한 것이라 schemaVersion 은 그대로다 — 올리면 옛 앱이 문서를 통째로 버린다.
    */
@@ -101,7 +100,6 @@ export function toServerDocument(
       frameId: state.frameId,
       backgroundColor: state.backgroundColor,
       background,
-      cellCutouts: [...state.cellCutouts],
       ...(state.cells ? { cells: state.cells } : {}),
       components,
     },
@@ -132,7 +130,6 @@ export function parseServerDocument(raw: unknown, frameId: FrameId): ServerEdito
     frameId: raw.frameId,
     backgroundColor: typeof raw.backgroundColor === "string" ? raw.backgroundColor : DEFAULT_EDITOR_BACKGROUND_COLOR,
     background: raw.background as ThemeBackground,
-    cellCutouts: [0, 1, 2, 3].map((i) => Array.isArray(raw.cellCutouts) && raw.cellCutouts[i] === true),
     ...(isCellList(raw.cells) ? { cells: raw.cells } : {}),
     components: raw.components as EditorComponent[],
   };

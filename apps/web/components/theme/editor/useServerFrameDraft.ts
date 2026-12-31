@@ -68,7 +68,6 @@ function hydrateFromDocument(ownerId: string, doc: ServerEditorDocument, canAppl
       frameId: doc.frameId,
       backgroundColor: doc.backgroundColor,
       background: doc.background,
-      cellCutouts: doc.cellCutouts,
       cells: doc.cells ?? null,
       components: doc.components,
       savedAt: Date.now(),

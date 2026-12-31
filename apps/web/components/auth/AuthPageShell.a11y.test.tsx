@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { axe } from "jest-axe";
+import axe from "axe-core";
 import { AuthPageShell } from "@/components/auth/AuthPageShell";
 
 describe("AuthPageShell accessibility", () => {
@@ -14,6 +14,9 @@ describe("AuthPageShell accessibility", () => {
       </AuthPageShell>,
     );
 
-    await expect(axe(container)).resolves.toHaveNoViolations();
+    // 색 대비는 jsdom 이 그리지 않아 잴 수 없다 — 그것은 e2e(tests/e2e/accessibility.spec.ts)가 본다.
+    const { violations, passes } = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(violations).toEqual([]);
+    expect(passes.length).toBeGreaterThan(0);
   });
 });

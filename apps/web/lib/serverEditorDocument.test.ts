@@ -21,7 +21,6 @@ const base = {
   frameId: "classic-4" as const,
   backgroundColor: "111827",
   background: { type: "COLOR" as const, value: "111827" },
-  cellCutouts: [false, false, false, false],
 };
 
 describe("toServerDocument", () => {
@@ -86,7 +85,6 @@ it("배경 파일이 남아 있어도 이미 올려 key 가 있으면 문서를 
     frameId: "classic-4",
     backgroundColor: "111827",
     background: { type: "IMAGE", key: "uploads/bg.png", assetId: "AsBg", url: "blob:bg" },
-    cellCutouts: [false, false, false, false],
     components: [],
     pendingBackgroundFile: new File(["x"], "bg.png"),
   });
@@ -152,14 +150,8 @@ describe("parseServerDocument — 모양 표", () => {
     expect(wrongType?.backgroundColor).toBe(missing?.backgroundColor);
   });
 
-  it.each([
-    ["없음", undefined, [false, false, false, false]],
-    ["배열이 아님", "1000", [false, false, false, false]],
-    ["짧음", [true], [true, false, false, false]],
-    ["길음", [true, true, true, true, true], [true, true, true, true]],
-    ["true 가 아닌 참값", [1, "true", true, null], [false, false, true, false]],
-  ])("누끼 목록이 %s 이면 4칸으로 맞춘다", (_label, cellCutouts, expected) => {
-    expect(parseServerDocument({ ...doc, cellCutouts }, "classic-4")?.cellCutouts).toEqual(expected);
+  it("옛 초안에 남은 배경 지우기 값은 버린다", () => {
+    expect(parseServerDocument({ ...doc, cellCutouts: [true, false, false, false] }, "classic-4")).not.toHaveProperty("cellCutouts");
   });
 
   it.each([
@@ -192,12 +184,5 @@ describe("toServerDocument — 그림 배경에 싣는 것", () => {
   it("key 가 없는 그림 배경(아직 안 올림)은 파일이 없어도 문서를 만들지 않는다", () => {
     expect(hasLocalImages({ ...base, components: [], background: { type: "IMAGE", url: "https://cdn/x" } })).toBe(true);
     expect(toServerDocument({ ...base, components: [], background: { type: "IMAGE", url: "https://cdn/x" } })).toBeNull();
-  });
-
-  it("누끼 목록은 복사해 싣는다(문서를 고쳐도 편집기 상태가 안 바뀐다)", () => {
-    const cellCutouts = [true, false, false, false];
-    const built = toServerDocument({ ...base, cellCutouts, components: [] })!;
-    built.document.cellCutouts[0] = false;
-    expect(cellCutouts[0]).toBe(true);
   });
 });
