@@ -1,14 +1,24 @@
 "use client";
 
-import { MEDIAPIPE_WASM_BASE } from "@/lib/canvas/personCutout";
 import type { FaceWorkerRequest, FaceWorkerResponse } from "@/lib/face/face.worker";
 import type { FoundFaces } from "@/lib/face/faceEngine";
 
 /*
   얼굴 찾기를 부르는 쪽. 보통은 워커에서, 워커가 안 되는 브라우저(OffscreenCanvas WebGL 이 없는 iOS 16 등)에서는
-  메인 스레드에서 돈다. 모델(3.76MB)과 wasm(누끼와 같은 것)은 처음 촬영 화면에서 받는다. 받기 전이나 못 받으면
+  메인 스레드에서 돈다. 모델(3.76MB)과 wasm 은 처음 촬영 화면에서 받는다. 받기 전이나 못 받으면
   얼굴 보정 없이 찍는다 — 미리보기와 셔터가 같은 답(null)을 본다.
 */
+
+/**
+ * wasm 과 모델은 공개 CDN 에서 받는다. 버전은 `package.json` 의 `@mediapipe/tasks-vision` 과 같아야 한다.
+ *
+ * 자체 호스팅으로 넘기려면 `node_modules/@mediapipe/tasks-vision/wasm` 을 `public/mediapipe/wasm` 으로, 모델을
+ * `public/mediapipe/face_landmarker.task` 로 복사하고 `NEXT_PUBLIC_MEDIAPIPE_WASM_BASE`·`NEXT_PUBLIC_FACE_LANDMARKER_URL`
+ * 을 준다. CSP 를 붙이면 CDN 출처와 `wasm-unsafe-eval` 을 열어야 한다.
+ */
+const MEDIAPIPE_WASM_BASE =
+  process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim() ||
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 
 const FACE_MODEL_URL =
   process.env.NEXT_PUBLIC_FACE_LANDMARKER_URL?.trim() ||

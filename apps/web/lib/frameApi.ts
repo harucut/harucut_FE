@@ -22,11 +22,6 @@ export type CreateFrameRequest = {
   canvasWidth: number;
   canvasHeight: number;
   background: RemoteFrameBackground;
-  /**
-   * 칸별 누끼. 보내려면 **정확히 4개**여야 하고 촬영 슬롯 순서다(스웨거).
-   * 생략하면 서버가 전부 끈 것으로 본다.
-   */
-  cellCutouts?: boolean[];
   /** 자유 사진 칸(P5). 없으면 frameType 의 고정 레이아웃. PUT 은 전체 교체라 빼면 고정 레이아웃으로 돌아간다. */
   cells?: FreeCell[];
   components: Array<{
@@ -193,8 +188,6 @@ export function toCreateFrameRequest(
     canvasWidth,
     canvasHeight,
     background: toRequestBackground(json.background),
-    // 4개가 아니면 서버가 거절하므로(minItems/maxItems 4) 온전할 때만 싣는다.
-    ...(json.cellCutouts?.length === 4 ? { cellCutouts: [...json.cellCutouts] } : {}),
     ...(json.cells?.length === FREE_CELL_COUNT ? { cells: json.cells.map((cell) => ({ ...cell, shape: { ...cell.shape } })) } : {}),
     components: json.components
       .map((c) => ({
@@ -244,11 +237,6 @@ export function toThemeExportJson(frame: RemoteFrame): ThemeExportJson {
   return {
     frameId: frameIdFromFrameType(frame.frameType),
     background: toThemeBackground(frame.background),
-    // 서버가 안 주면(구 프레임) 전부 꺼진 것으로 본다 — 스웨거의 생략 규칙과 같다.
-    cellCutouts:
-      frame.cellCutouts?.length === 4
-        ? [...frame.cellCutouts]
-        : [false, false, false, false],
     // 자유 칸 프레임일 때만 온다. 없으면 고정 레이아웃.
     ...(frame.cells?.length === FREE_CELL_COUNT ? { cells: frame.cells.map((cell) => ({ ...cell, shape: { ...cell.shape } })) } : {}),
     components: frame.components.map((component, index) => {

@@ -1,7 +1,7 @@
 /**
  * 사진 소재 패널이 **고른 순간에** 무엇을 바꾸고, 무엇을 거르고, 무엇을 말하는가.
  *
- * 네 가지를 못 박는다.
+ * 세 가지를 못 박는다.
  *  - 거르기 전에 **바꿔 본다.** 아이폰 HEIC 를 걸러 내기만 하면 아이폰에서 고른 사진이
  *    통째로 「지원하지 않는 형식」이 된다.
  *  - 그 변환은 **한 번에 한 장씩** 돈다. 한꺼번에 풀면 몇 장만으로도 모바일 웹뷰가
@@ -9,8 +9,6 @@
  *  - 서버 한도(1~10MB)를 벗어난 파일도 형식과 같은 자리에서 걸러야 한다. 통과시키면
  *    편집을 다 끝낸 뒤 저장 단계에서야 막힌다 — 되돌리기 가장 비싼 자리다.
  *    제외한 개수는 **사유별로** 말한다. 하나로 뭉치면 무엇을 바꿔 다시 고를지 알 수 없다.
- *  - 누끼 실패 안내는 **다시 눌렀을 때도** 보여야 한다. 문구가 그대로 남아 있으면
- *    같은 실패가 다시 났는지, 애초에 눌리기는 했는지 구분할 수 없다.
  *
  * 문구와 한도 숫자는 여기 박지 않는다 — 주인은 `presignedUploadApi` 다.
  * 실제 디코딩·축소는 `lib/imageDecode.test.ts` 가 본다. 여기서는 변환기를 계약만 남기고
@@ -31,7 +29,6 @@ type Photo = { id: string; src: string; name?: string };
 
 const mockToUploadableFile = jest.fn();
 const mockAddPhotoAssets = jest.fn();
-const mockRemovePhotoBackground = jest.fn();
 const mockRemovePhotoAsset = jest.fn();
 
 const mockStoreState = {
@@ -41,8 +38,6 @@ const mockStoreState = {
   addPhotoAssets: (...args: unknown[]) => mockAddPhotoAssets(...args),
   addComponentFromAsset: jest.fn(),
   removePhotoAsset: (...args: unknown[]) => mockRemovePhotoAsset(...args),
-  removePhotoBackground: (...args: unknown[]) =>
-    mockRemovePhotoBackground(...args),
 };
 
 jest.mock("@/lib/themeEditorStore", () => ({
@@ -238,70 +233,9 @@ describe("사진 업로드 전 거르기", () => {
   });
 });
 
-describe("누끼 실패 안내", () => {
-  const photo: Photo = { id: "asset-1", src: "blob:one", name: "one.png" };
-
-  function cutoutButton(container: HTMLElement) {
-    const button = container.querySelector<HTMLButtonElement>(
-      'button[title="누끼 제거"]',
-    );
-    if (!button) throw new Error("누끼 버튼이 없다");
-    return button;
-  }
-
-  it("같은 실패가 다시 나도 눌린 것을 알 수 있다", async () => {
-    let finish: (result: { ok: boolean; reason?: string }) => void = () => {};
-    mockRemovePhotoBackground.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-
-    const container = renderPanel([photo]);
-
-    await act(async () => {
-      fireEvent.click(cutoutButton(container));
-    });
-    await act(async () => {
-      finish({ ok: false, reason: "PROCESS_FAILED" });
-    });
-    expect(noticeText()).toContain("누끼 제거에 실패했어요.");
-
-    // 다시 누르는 순간 안내가 비워져야 같은 실패가 새로 온 것을 알 수 있다.
-    await act(async () => {
-      fireEvent.click(cutoutButton(container));
-    });
-    expect(noticeText()).toBeNull();
-
-    await act(async () => {
-      finish({ ok: false, reason: "PROCESS_FAILED" });
-    });
-    expect(noticeText()).toContain("누끼 제거에 실패했어요.");
-  });
-
-  it("성공하면 남아 있던 실패 안내가 사라진다", async () => {
-    mockRemovePhotoBackground
-      .mockResolvedValueOnce({ ok: false, reason: "PROCESS_FAILED" })
-      .mockResolvedValueOnce({ ok: true });
-
-    const container = renderPanel([photo]);
-
-    await act(async () => {
-      fireEvent.click(cutoutButton(container));
-    });
-    expect(noticeText()).toContain("누끼 제거에 실패했어요.");
-
-    await act(async () => {
-      fireEvent.click(cutoutButton(container));
-    });
-    expect(noticeText()).toBeNull();
-  });
-});
-
 /*
   사진과 스티커는 쓰는 사람에게 같은 것이라 한 탭에 둔다(2026-11-09). 구분은 우리 쪽에만 남는다 —
-  내 사진은 PHOTO, 스티커는 STICKER 층으로 얹힌다(저장·누끼가 그 구분을 쓴다).
+  내 사진은 PHOTO, 스티커는 STICKER 층으로 얹힌다(저장이 그 구분을 쓴다).
 */
 describe("사진·스티커 한 탭", () => {
   it("탭은 스티커·텍스트 둘이고, 한 칸에 내 사진 올리기와 기본 스티커가 함께 있다", () => {

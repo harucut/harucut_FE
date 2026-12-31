@@ -126,8 +126,7 @@ type HeifDecoderModule = {
 async function loadLibheif(): Promise<HeifDecoderModule> {
   /*
     정적 import 로 두면 HEIC 를 한 장도 안 고른 사람까지 이 덩어리를 받는다.
-    첫 HEIC 를 만났을 때만 받는다 — `lib/canvas/personCutout.ts` 가 MediaPipe 를 받는 것과
-    같은 이유다.
+    첫 HEIC 를 만났을 때만 받는다.
 
     `wasm-bundle` 을 고른 이유: wasm 바이너리가 **base64 로 안에 들어 있다.** 따로 받는
     빌드(`libheif-js/wasm`)를 쓰면 `.wasm` 파일 주소를 우리가 서빙해야 하고, 그 주소는
@@ -321,7 +320,7 @@ async function decodeWithLibheif(file: File): Promise<DecodedImage | null> {
     /*
       `display` 는 RGBA 를 우리가 준 버퍼에 채우고 콜백을 부른다. 실패하면 콜백 인자가
       비어 온다 — 여기서 던지지 않고 reject 로 넘긴다. wasm 프레임을 가로질러 던지면
-      스택이 끊겨 어디서 죽었는지 알 수 없다(personCutout.ts 에 같은 주석이 있다).
+      스택이 끊겨 어디서 죽었는지 알 수 없다.
     */
     image.display({ data: decoded.data, width, height }, (result) => {
       if (result) resolve();

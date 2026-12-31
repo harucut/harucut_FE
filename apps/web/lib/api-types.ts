@@ -130,8 +130,6 @@ export type RemoteFrame = {
   // 관리자가 등록한 기본 제공 프레임. 내 프레임 목록에 섞여 오지만 소유자가 아니라
   // 수정/삭제 요청은 403이 된다(FrameServiceImpl.validateOwner). 읽기 전용으로만 다뤄야 한다.
   isSystem?: boolean;
-  // 칸별 누끼(boolean 4개, 촬영 슬롯 순서). 서버가 저장·반환한다.
-  cellCutouts?: boolean[];
   /** 자유 사진 칸(P5) — 네 칸의 위치·크기·회전·모양·촬영 순번. 자유 칸 프레임일 때만 온다(lib/frameCells.ts). */
   cells?: FreeCell[] | null;
   // frameType으로 서버가 고정하는 캔버스 크기(요청값은 저장되지 않는다).

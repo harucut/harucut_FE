@@ -6,10 +6,6 @@ import type { FrameId } from "@/constants/frames";
 import { drawCover, type Rect } from "@/lib/canvas/draw";
 import { loadImage } from "@/lib/canvas/loaders";
 import {
-  cutoutPersonOnBlack,
-  isPersonCutoutUnavailable,
-} from "@/lib/canvas/personCutout";
-import {
   getApiErrorDetails,
   getUserFacingApiErrorMessage,
 } from "@/lib/apiError";
@@ -52,19 +48,6 @@ import type { FrameLayout } from "@/lib/canvas/composeFrame";
  * 새겨서** 올린다. 서버는 보정이 이미 입혀진 사진을 받아 배치만 한다. 보정은 미리보기와 같은
  * 색 표(3D LUT)로 그린 뒤 픽셀에 입힌다(`lib/frameFilters.ts` 의 `applyFilterPixels`).
  *
- * ## 누끼도 여기서 굽는다
- *
- * 필터와 같은 이유다. **`cellCutouts` 계약(무엇이 저장되고 누가 그리는가)은 여기 적지
- * 않는다** — 소유자는 `docs/backend-contract.md` 하나다(AGENTS.md 「규칙의 소유자」).
- * 아직 확인 중인 쟁점이라, 옮겨 적는 순간 두 진실이 갈린다.
- *
- * 그 문서가 정한 대로, 켜진 칸의 원본은 **올리기 전에** 사람만 남기고 배경을 검정으로 구운
- * 것으로 바꾼다(`lib/canvas/personCutout.ts`). 토글이 어디서 오는지는 `resolveComposeFrame`
- * 이 갖는다.
- *
- * 구운 픽셀이 사용자 눈에 닿는 곳은 결과 화면이다 — `app/create/result/page.tsx` 가 완성본을
- * 그대로 띄운다. 원본으로 만든 미리보기를 그 자리에 두면 화면과 저장본이 갈린다.
- *
  * ## 슬롯 크기로 잘라서 올린다
  *
  * 서버도 cover 로 맞춰 주지만, 자르는 기준이 우리 미리보기와 미세하게 다를 수 있다.
@@ -92,15 +75,6 @@ import type { FrameLayout } from "@/lib/canvas/composeFrame";
 /** 원본은 사진이라 PNG 대신 JPEG 로 굽는다 — 슬롯 하나가 4MP까지 가서 PNG면 10MB 제한에 걸린다. */
 const SOURCE_MIME = "image/jpeg";
 const SOURCE_QUALITY = PHOTO_JPEG_QUALITY;
-
-/**
- * 누끼 중간 산출물의 JPEG 품질.
- *
- * 이 JPEG 은 **브라우저 밖으로 나가지 않는다** — 바로 다음 줄에서 다시 디코드해 슬롯
- * 크기로 자르고 `SOURCE_QUALITY` 로 굽는다. 중간을 0.92 로 두면 같은 사진을 0.92 로 두 번
- * 압축해 손실이 겹치므로, 여기서는 크기를 포기하고 손실을 없앤다(파일은 즉시 버려진다).
- */
-const CUTOUT_INTERMEDIATE_QUALITY = 1;
 
 export class SystemFrameMissingError extends Error {
   constructor() {
@@ -137,84 +111,6 @@ async function renderSourceForSlot(
   return canvasToBlob(canvas, SOURCE_MIME, SOURCE_QUALITY);
 }
 
-/** 왜 누끼가 안 됐는지 한 줄로. 모델이 아는 실패면 그 사유를, 아니면 메시지를 쓴다. */
-function describeCutoutFailure(error: unknown): string {
-  if (isPersonCutoutUnavailable(error)) return error.reason;
-  return error instanceof Error ? error.message : String(error);
-}
-
-type PreparedSources = {
-  /** 굽기에 넘길 주소. 누끼가 성공한 칸만 원본 대신 blob URL 이 들어간다. */
-  sources: string[];
-  /** 다 쓰고 반드시 부른다. 안 부르면 blob 이 탭이 닫힐 때까지 산다. */
-  release: () => void;
-};
-
-/**
- * 누끼가 켜진 칸의 원본을 **사람만 남고 배경이 검은** 사진으로 바꾼다.
- *
- * ## 원본 → 누끼 → 자르기·필터 순서인 이유
- *
- * 자르고 필터를 먹인 뒤에 누끼를 뜨면 세그멘테이션 입력이 흑백이거나 색이 바랜 그림이
- * 된다. 모델은 사람 사진으로 배운 것이라 굳이 그걸 먹일 이유가 없다. 반대로 누끼를 먼저
- * 뜨면 모델은 손대지 않은 원본을 본다. 자르기(`drawCover`)도 원본과 같은 식이라 사람 위치가
- * 미리보기와 어긋나지 않는다.
- *
- * 뒤에 오는 필터가 검은 배경을 검정으로 남기는지는 **필터마다 다르다.** 이 순서를 정할 때의
- * 필터는 CSS filter(`grayscale`·`brightness`·`contrast`·`saturate`)라 순수 검정이 검정으로
- * 남았다. 지금 필터는 색 표(`lib/frameFilters.ts` 의 `RECIPES`)이고 SOFT·FILM·VINTAGE 는
- * 곡선의 시작점(`tone[0]`)이 0 보다 커서 검정을 띄운다 — 그 필터에서 누끼 배경이 어떻게
- * 나오는지는 결과물로 확인한 적이 없다(「검은 배경」 계약의 소유자는 docs/backend-contract.md).
- *
- * ## 한 장씩 도는 이유
- *
- * 실측(갤럭시 A32 · 안드로이드 13 · Chrome 151)으로 장당 약 450ms 다. `Promise.all` 로
- * 네 장을 같이 걸어도 빨라지지 않는다 — `delegate:'CPU'` 라 wasm 이 메인 스레드에서
- * **동기로** 돌아 세그멘테이션 구간은 어차피 줄을 선다. 대신 동시에 걸면 1700×1700 RGBA
- * 11.6MB 짜리 버퍼와 캔버스가 네 벌 한꺼번에 살아서, 중저가 안드로이드에서 얻는 것 없이
- * 메모리만 네 배로 쓴다. 그래서 순차다.
- *
- * 모델 로드 실패는 `personCutout` 이 캐시한다. 오프라인이어도 남은 칸이 각자 모델을 다시
- * 받으러 나가지 않고 바로 원본으로 떨어진다.
- *
- * ## 실패하면 그 칸만 원본으로 간다
- *
- * 누끼 하나 때문에 촬영 전체를 잃지 않는다. 켠 칸이 원본으로 나가면 사용자가 기대한 그림은
- * 아니지만, 던져서 네 장을 다 버리는 것보다 낫다 — 개발 로그에는 남긴다.
- */
-async function bakePersonCutouts(
-  sources: string[],
-  cellCutouts: boolean[],
-): Promise<PreparedSources> {
-  const prepared = [...sources];
-  const objectUrls: string[] = [];
-  const release = () => {
-    for (const url of objectUrls) URL.revokeObjectURL(url);
-    objectUrls.length = 0;
-  };
-
-  for (let index = 0; index < sources.length; index += 1) {
-    if (cellCutouts[index] !== true) continue;
-
-    try {
-      const { blob } = await cutoutPersonOnBlack(sources[index], {
-        quality: CUTOUT_INTERMEDIATE_QUALITY,
-      });
-      const url = URL.createObjectURL(blob);
-      objectUrls.push(url);
-      prepared[index] = url;
-    } catch (error) {
-      if (process.env.NODE_ENV !== "production") {
-        console.warn(
-          `[compose] ${index + 1}번째 칸 누끼를 굽지 못해 원본을 그대로 올린다: ${describeCutoutFailure(error)}`,
-        );
-      }
-    }
-  }
-
-  return { sources: prepared, release };
-}
-
 /**
  * 합성에 쓸 서버 프레임 ID 를 찾는다.
  *
@@ -244,11 +140,6 @@ type ComposeFrameTarget = {
   /** 합성 요청에 실을 서버 프레임 id. */
   frameId: number;
   /**
-   * 칸별 누끼 토글. 촬영 슬롯 순서로 **4개**이고, 켜진 칸은 올리기 전에 픽셀에 누끼를
-   * 굽는다. 개수·저장·렌더링 계약은 `docs/backend-contract.md` 가 갖는다.
-   */
-  cellCutouts: boolean[];
-  /**
    * 자유 사진 칸(P5). 있으면 원본 i 는 `shotIndex === i` 인 칸의 크기로 가공해 올린다 — 고정 슬롯 비율로 자르면
    * 서버가 칸 비율로 한 번 더 잘라, 화면 미리보기(FramePreview 가 칸에 바로 맞춤)와 구도가 달라진다(Codex #567).
    */
@@ -263,39 +154,18 @@ function readFreeCells(frame: RemoteFrame | null): FreeCell[] | undefined {
   return order.size === FREE_CELL_COUNT && [0, 1, 2, 3].every((i) => order.has(i)) ? cells : undefined;
 }
 
-/**
- * 프레임이 들고 있는 누끼 토글을 읽는다.
- *
- * 서버가 안 줬거나(누끼 필드가 생기기 전 프레임) 4개가 아니면 **전부 꺼진 것**으로 본다 —
- * `frameApi.toThemeExportJson` 이 쓰는 규칙과 같은 것이다(근거는 `docs/backend-contract.md`).
- */
-function readCellCutouts(frame: RemoteFrame | null): boolean[] {
-  const flags = frame?.cellCutouts;
-  return flags?.length === 4
-    ? flags.map(Boolean)
-    : [false, false, false, false];
-}
-
-/**
- * 이번 합성이 쓸 프레임을 확정한다 — id 와 **그 프레임의 누끼 토글**을 같이 돌려준다.
- *
- * 누끼 토글은 프레임에만 있다. 촬영 세션이 들고 다니는 것은 `frameId`(로컬 카탈로그 문자열)
- * 와 `remoteFrameId`(서버 id) 둘뿐이라(`lib/shootSessionStore.ts`), 굽기에 필요한 값은
- * 여기서 프레임을 집는 김에 같이 읽는다. 화면이 미리보기용으로 따로 읽는
- * `hooks/useRemoteFrameTheme` 는 꾸민 프레임에서만 돌고 합성 경로로 내려오지 않는다.
- */
+/** 이번 합성이 쓸 프레임을 확정한다 — id 와, 자유 칸 프레임이면 그 칸을 같이 돌려준다. */
 export async function resolveComposeFrame(
   frameId: FrameId | null,
   remoteFrameId: number | null,
 ): Promise<ComposeFrameTarget> {
   if (remoteFrameId != null) {
-    // 꾸민 프레임은 id 가 곧 답이라 예전에는 아무것도 묻지 않았다. 누끼 토글 때문에 한 번
-    // 읽는다 — 다만 **못 읽어도 합성은 보낸다.** 조회가 한 번 흔들렸다고 지금까지 되던
-    // 저장을 죽이는 것보다, 누끼 없이 저장되는 편이 낫다(사용자가 다시 찍지 않아도 된다).
+    // 꾸민 프레임은 id 가 곧 답이지만 자유 칸 크기를 알아야 해서 한 번 읽는다. **못 읽어도 합성은
+    // 보낸다** — 조회가 한 번 흔들렸다고 저장을 죽이지 않는다(그때는 고정 슬롯 크기로 자른다).
     const frame = await getFrame(remoteFrameId).catch((error: unknown) => {
       if (process.env.NODE_ENV !== "production") {
         console.warn(
-          `[compose] 프레임(${remoteFrameId}) 조회에 실패해 누끼 없이 간다`,
+          `[compose] 프레임(${remoteFrameId}) 조회에 실패해 고정 칸으로 간다`,
           error,
         );
       }
@@ -303,7 +173,7 @@ export async function resolveComposeFrame(
     });
 
     const cells = readFreeCells(frame);
-    return { frameId: remoteFrameId, cellCutouts: readCellCutouts(frame), ...(cells ? { cells } : {}) };
+    return { frameId: remoteFrameId, ...(cells ? { cells } : {}) };
   }
 
   if (!frameId) throw new SystemFrameMissingError();
@@ -311,8 +181,7 @@ export async function resolveComposeFrame(
   const system = await findSystemFrame(frameId);
   if (!system) throw new SystemFrameMissingError();
 
-  // 시스템 프레임도 같은 필드를 달고 온다. 목록으로 이미 받았으니 더 물을 것이 없다.
-  return { frameId: system.frameId, cellCutouts: readCellCutouts(system) };
+  return { frameId: system.frameId };
 }
 
 export type ComposedFourcut = Pick<ComposeJob, "viewUrl" | "displayName"> & {
@@ -576,7 +445,7 @@ function rememberUploadedSources(
  *
  * 접수까지 못 간 원본은 서버가 지울 때까지(24시간) 남는다. 프론트에는 지울 방법이
  * 없어서, 여기서는 "쓸 일 없는 원본을 덜 만드는 것"까지 셋을 한다 — 프레임을 먼저
- * 확정하고, **누끼까지 포함해** 4장을 다 구운 뒤에 올리고, **같은 멱등키로 다시 오면
+ * 확정하고, 4장을 다 구운 뒤에 올리고, **같은 멱등키로 다시 오면
  * 이미 올려 둔 key 를 그대로 쓴다**(`lastUploadedSources`). 접수
  * 이후 실패한 작업의 원본은 서버가 지운다(`docs/backend-contract.md`).
  */
@@ -608,8 +477,7 @@ export async function composeFourcutOnServer(args: {
   // 프레임을 **먼저** 확정한다. 예전에는 업로드와 나란히 돌렸는데, 프레임 조회가
   // 실패할 운명이어도 원본 4장은 이미 S3 로 나간 뒤라 쓰이지 않을 파일만 남았다
   // (합성이 성공해야 서버가 원본을 지운다). 몇백 ms 를 아끼자고 치르기엔 비싼 값이다.
-  // 누끼 토글도 여기서 같이 받는다 — 굽기가 그 값을 봐야 한다.
-  const { frameId: composeFrameId, cellCutouts, cells } = await resolveComposeFrame(
+  const { frameId: composeFrameId, cells } = await resolveComposeFrame(
     args.frameId,
     args.remoteFrameId,
   );
@@ -622,29 +490,18 @@ export async function composeFourcutOnServer(args: {
     // 굽기와 올리기를 **나눈다**. 슬롯마다 "굽기 → 올리기"를 이어 붙여 4개를 동시에 돌리면,
     // 세 번째 굽기가 실패해도 나머지 세 장은 이미 S3 로 나간 뒤라 쓰이지 않을 원본만 남는다.
     // 굽기는 브라우저 안에서 끝나 실패해도 남는 게 없다 — 다 구운 다음에 올린다.
-    //
-    // 누끼도 그래서 **굽기 쪽**이다. 올리는 중간에 누끼를 뜨면 한 장이 어긋나는 순간
-    // 절반만 올라간 상태가 된다.
-    const prepared = await bakePersonCutouts(sources, cellCutouts);
-
-    let files: File[];
-    try {
-      files = await Promise.all(
-        prepared.sources.map(async (src, index) => {
-          const blob = await renderSourceForSlot(
-            src,
-            cells?.find((cell) => cell.shotIndex === index) ?? layout.slots[index],
-            outputFilter,
-          );
-          return new File([blob], `source-${index + 1}.jpg`, {
-            type: SOURCE_MIME,
-          });
-        }),
-      );
-    } finally {
-      // 누끼 blob 은 여기까지만 쓴다. 성공이든 실패든 되돌려 준다.
-      prepared.release();
-    }
+    const files = await Promise.all(
+      sources.map(async (src, index) => {
+        const blob = await renderSourceForSlot(
+          src,
+          cells?.find((cell) => cell.shotIndex === index) ?? layout.slots[index],
+          outputFilter,
+        );
+        return new File([blob], `source-${index + 1}.jpg`, {
+          type: SOURCE_MIME,
+        });
+      }),
+    );
 
     // 던지면 아무것도 기억하지 않는다 — 실패한 올리기를 캐시하지 않으려고 이 순서다.
     sourceKeys = await uploadSources(files);

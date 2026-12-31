@@ -17,7 +17,6 @@
   },
   "dependencies": {
     "@harucut/shared": "workspace:*",
-    "@imgly/background-removal": "1.7.0",
     "@mediapipe/tasks-vision": "1.5.0",
     "konva": "^10.14.0",
     "libheif-js": "1.23.7",

@@ -129,7 +129,7 @@ Redis 키: `REFRESH_TOKEN:USER:<userId>`. reissue 하면 이전 refresh 가 `REF
 | `GET /api/notices` | — | 같은 페이지 래퍼 |
 | `GET /api/auth/user/frame` | — | 평평한 배열 |
 | `UserMediaResponse` | — | `thumbnailUrl`·`viewUrl` **신규**. `displayname`(소문자)·`originalFileName` 은 계약에 **없다** |
-| `FrameResponse` | — | `cellCutouts: boolean[]` **신규** |
+| `FrameResponse` | — | `cellCutouts: boolean[]` **신규** — FE 는 쓰지 않는다(아래 「`cellCutouts` 는 쓰지 않는다」) |
 | `FrameCreateRequest` | — | `previewKey` **필수** (title·frameType·background 도 필수) |
 | `ComponentRequest` | `key`/`style` | `id: string`, `renderedKey`, `styleJson` |
 | `ComposeRequest` | — | 필드 **넷**. `frameId`·`sourceKeys[]`·`idempotencyKey` 필수 + `backgroundColor` 선택(`^#[0-9a-fA-F]{6}$`) — 「배경색은 요청에 실어 보낸다」 절 |
@@ -234,32 +234,20 @@ Redis 키: `REFRESH_TOKEN:USER:<userId>`. reissue 하면 이전 refresh 가 `REF
 | 확인한 것 | 결과 |
 |---|---|
 | `cellCutouts: [true,false,true,false]` 저장 | **그대로 응답에 돌아온다** |
-| 그 누끼를 서버가 그리는가 | **안 그린다** — 아래 「누끼는 프론트가 굽는다」 |
+| 그 값으로 서버가 배경을 지우는가 | **안 지운다** |
 | `STICKER source = S3 key` | 202 → **DONE**, 결과에 그려짐(`rgb(255,0,128)`) |
 | `TEXT` + `renderedKey` | 202 → **DONE**, 글자 층이 그려짐 |
 | **옛 형식**(`/stickers/x.png` + `renderedKey` 없는 TEXT) | 프레임 저장은 **200**, 그 프레임으로 합성은 **400 GEN-002** |
 | `background.value` 를 `#` 없이 `"23262d"` 로 | **먹는다** — 결과 배경 `rgb(35,38,45)` |
 | 슬롯 좌표 | `frameLayouts.ts` classic-4 와 정확히 일치, 캔버스 2000×6000 |
 
-### 누끼는 프론트가 굽는다
+### `cellCutouts` 는 쓰지 않는다
 
-서버와 합성 Lambda 는 `cellCutouts` 로 아무것도 그리지 않는다(2026-10-27 백엔드 코드로 확인). 이 값은 편집기가 저장한
-프레임을 다시 열 때 어느 칸이 누끼인지 복원하는 데만 쓴다.
+칸별 배경 지우기 표시다. 화면에서 배경 지우기를 없애면서(2026-12-31, [ADR-0002](adr/ADR-0002-셀-누끼-영속화.md))
+FE 는 이 값을 보내지도 읽지도 않는다. 생략하면 서버는 전부 끈 것으로 저장한다. 서버와 합성 Lambda 는 원래 이 값으로
+아무것도 그리지 않는다(2026-10-27 백엔드 코드로 확인). 나중에 되살릴 수 있게 서버의 칸은 그대로 둔다.
 
-그래서 회원 업로드 경로가 켜진 칸의 원본을 올리기 **전에** 사람만 남기고 배경을 검정으로 바꾼다
-(`lib/fourcutCompose.ts` 의 `bakePersonCutouts` → `lib/canvas/personCutout.ts`). 어느 칸이 켜졌는지는 합성에 쓰는
-서버 프레임의 `cellCutouts` 에서 읽는다(`resolveComposeFrame`).
-
-못 굽는 자리도 **던지지 않는다** — 누끼 하나 때문에 촬영 전체를 잃지 않는다.
-모델을 못 받으면 그 칸만 원본으로 나가고, 프레임 조회가 흔들리면 전부 꺼진 것으로 보고 간다.
-
-| 경로 | 누끼를 누가 굽나 |
-|---|---|
-| 회원(서버 합성) | **프론트가 업로드 전에** 원본 픽셀에 굽는다 |
-| 비회원(브라우저 합성) | **아무도 안 굽는다** — 내려받는 그림에는 누끼가 없다 |
-| 비회원 → 로그인 인계 | 보관한 원본을 회원 경로로 다시 올리므로 **그때 구워진다** |
-
-비회원이 내려받는 그림과 로그인 뒤 기록에 남는 그림이 갈린다 — 뒤쪽에만 누끼가 있다.
+예전에 켜서 저장한 프레임은 원본 사진 그대로 나온다. 그 프레임을 편집기에서 다시 저장하면 표시도 꺼진다.
 
 **저장이 성공한다고 쓸 수 있는 프레임이 아니다.** 저장(200)과 합성(400)이 갈리는 것이
 이 버그가 오래 안 보였던 이유다 — 사용자는 사진을 다 찍고 마지막 화면에서야 실패를 만났다.
@@ -420,7 +408,7 @@ Redis 키: `REFRESH_TOKEN:USER:<userId>`. reissue 하면 이전 refresh 가 `REF
    소유자는 `buildFrameContentKey` 하나다(AGENTS.md 「규칙의 소유자」).
 
    비교 대상은 **실제로 서버에 보낸 `themeJson`** 이다. 사용자가 저장을 누른 시점의 편집기
-   상태가 아니라 `finalizeAssetsForSave()` 까지 끝난 값이라, 누르고 나서 끝난 누끼 작업처럼
+   상태가 아니라 `finalizeAssetsForSave()` 까지 끝난 값이라, 누르고 나서 올라간 이미지처럼
    대기 중에 바뀐 것도 판정에 들어간다.
 
    지문은 **저장 요청에서 빠지는 레이어도 뺀다.** 글자를 지운 TEXT 는

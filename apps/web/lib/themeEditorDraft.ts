@@ -70,7 +70,6 @@ export type EditorDraft = {
   frameId: FrameId;
   backgroundColor: string;
   background: ThemeBackground;
-  cellCutouts: boolean[];
   /** 자유 사진 칸(P5). 없으면 고정 레이아웃. */
   cells?: FreeCell[] | null;
   components: EditorComponent[];
@@ -136,7 +135,6 @@ export async function saveEditorDraft(input: {
   frameId: FrameId;
   backgroundColor: string;
   background: ThemeBackground;
-  cellCutouts: boolean[];
   cells?: FreeCell[] | null;
   components: EditorComponent[];
   now: number;
@@ -193,7 +191,6 @@ export async function saveEditorDraft(input: {
       frameId: input.frameId,
       backgroundColor: input.backgroundColor,
       background,
-      cellCutouts: input.cellCutouts,
       ...(input.cells ? { cells: input.cells } : {}),
       components,
       savedAt: input.now,

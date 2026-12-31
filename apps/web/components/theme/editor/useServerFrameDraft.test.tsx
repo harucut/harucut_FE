@@ -42,7 +42,6 @@ function serverDoc(backgroundColor: string) {
     frameId: "classic-4",
     backgroundColor,
     background: { type: "COLOR", value: backgroundColor },
-    cellCutouts: [false, false, false, false],
     components: [],
   };
 }
@@ -366,7 +365,6 @@ describe("Codex 리뷰 반영", () => {
         frameId: "classic-4",
         backgroundColor: "abcdef",
         background: { type: "COLOR", value: "abcdef" },
-        cellCutouts: [false, false, false, false],
         cells: null,
         components: [],
         savedAt: Date.parse("2026-10-26T00:00:00Z"),

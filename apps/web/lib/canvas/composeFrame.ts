@@ -150,9 +150,6 @@ function drawFrameOnce(
   });
 
   if (theme) drawThemeComponents(ctx, theme.components, overlayImages);
-  // 누끼(`cellCutouts`)는 여기서 그리지 않는다. 배경 제거는 촬영 사진 픽셀에 미리 구워져 오고
-  // (`lib/canvas/personCutout.ts`), 플래그는 어느 칸을 구울지 저장·복원하는 데이터다 —
-  // 계약은 docs/backend-contract.md.
 }
 
 export async function composeFrameImage(opts: {

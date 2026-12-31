@@ -41,7 +41,6 @@ jest.mock("@/components/frame/FramePreview", () => ({
 const DECORATED_THEME: ThemeExportJson = {
   frameId: "classic-4",
   background: { type: "COLOR", value: "#ffffff" },
-  cellCutouts: [false, false, false, false],
   components: [
     {
       id: "sticker-1",
@@ -527,10 +526,8 @@ describe("ShootResultPage", () => {
   /*
     ── 화면에 뜬 그림과 저장된 그림은 같아야 한다 ──
 
-    FramePreview 는 고른 원본 4장을 겹쳐 그리는 **구도 미리보기**다. 회원 경로는 누끼(배경
-    제거)를 올리기 전에 픽셀에 굽고(lib/fourcutCompose.ts) 프레임 장식은 서버가 그리므로,
-    저장본에는 있는 것이 이 미리보기에는 없다. 그대로 두면 사용자는 배경이 남은 그림을 본 뒤
-    확인한 적 없는 배경 제거 결과를 내려받는다.
+    FramePreview 는 고른 원본 4장을 겹쳐 그리는 **구도 미리보기**다. 프레임 장식은 서버가
+    그리므로 저장본에는 있는 것이 이 미리보기에는 없다. 그대로 두면 확인한 적 없는 그림을 내려받는다.
   */
   it("합성이 끝나면 원본 미리보기 대신 저장된 결과를 보여준다", async () => {
     render(<ShootResultPage />);
@@ -1058,7 +1055,7 @@ describe("ShootResultPage", () => {
     ── 회귀: 프레임을 고치면 새 멱등키로 다시 만든다 ──
 
     `remoteFrameId` 는 내용을 고쳐도 그대로다(수정은 같은 id 로 가는 PUT 이다). 그래서 옛
-    멱등키를 다시 보내면 서버가 **수정 전 작업을 재생한다** — 배경·스티커·누끼를 고치고
+    멱등키를 다시 보내면 서버가 **수정 전 작업을 재생한다** — 배경·스티커를 고치고
     돌아와도 고치기 전 그림이 나온다(docs/backend-contract.md D-4).
   */
   it("프레임 내용을 고치면 새 멱등키로 다시 합성한다", async () => {

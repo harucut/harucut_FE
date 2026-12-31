@@ -36,7 +36,6 @@ const editorStoreState = {
   background: { type: "COLOR", value: "111827" } as MockBackground,
   backgroundColor: "111827",
   components: [] as Array<{ hidden?: boolean }>,
-  cellCutouts: [false, false, false, false],
   frameId: "classic-4",
   finalizeAssetsForSave: jest.fn().mockResolvedValue(undefined),
   hydrateDraft: jest.fn(),
@@ -128,10 +127,6 @@ jest.mock("@/components/theme/editor/InspectorPanel", () => ({
   InspectorPanel: () => <div data-testid="inspector-panel" />,
 }));
 
-jest.mock("@/components/theme/editor/CutoutPanel", () => ({
-  CutoutPanel: () => <div data-testid="cutout-panel" />,
-}));
-
 jest.mock("@/lib/themeEditorStore", () => ({
   useThemeEditorStore: themeEditorStoreMock,
 }));
@@ -218,7 +213,6 @@ function seedDraft(over: Partial<Parameters<typeof saveEditorDraft>[0]> = {}) {
     frameId: "classic-4",
     backgroundColor: "abcdef",
     background: { type: "COLOR", value: "abcdef" },
-    cellCutouts: [false, false, false, false],
     components: [],
     now: Date.now(),
     ...over,
@@ -759,7 +753,7 @@ describe("ThemeEditorPage save flow", () => {
   /*
     ── 회귀: 저장을 누른 뒤에 끝난 변경도 본다 ──
 
-    `finalizeAssetsForSave()` 가 자산 큐를 기다리는 동안 누끼 작업이 컴포넌트 `source` 를
+    `finalizeAssetsForSave()` 가 자산 큐를 기다리는 동안 업로드가 컴포넌트 `source` 를
     바꿔 놓을 수 있다. 클릭 시점의 편집기 상태로 판정하면 그 변경을 놓쳐, 수정 전 합성이
     그대로 재사용된다. 판정은 **실제로 서버에 보낸 themeJson** 으로 해야 한다.
   */
@@ -772,7 +766,7 @@ describe("ThemeEditorPage save flow", () => {
     editorStoreState.finalizeAssetsForSave = jest.fn().mockImplementation(async () => {
       mockExportJson.mockReturnValue({
         ...BASE_THEME,
-        components: [{ type: "IMAGE", source: "cutout-key" }],
+        components: [{ type: "IMAGE", source: "uploaded-key" }],
       });
     });
     confirmSave(view.container);

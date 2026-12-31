@@ -8,7 +8,6 @@ import { textBakeSignature } from "@/lib/canvas/textBakeSignature";
 import type { EditorComponent, ThemeExportJson } from "@/lib/types/themeEditor";
 
 const mockUpload = jest.fn();
-const mockRemoveImageBackground = jest.fn();
 
 jest.mock("@/lib/assetUploadApi", () => ({
   uploadAsset: (...args: unknown[]) => mockUpload(...args),
@@ -17,11 +16,6 @@ jest.mock("@/lib/assetUploadApi", () => ({
 // jsdom 에는 캔버스가 없다. 굽기 결과는 PNG 하나로 흉내 낸다.
 jest.mock("@/lib/canvas/textLayer", () => ({
   bakeTextLayerPng: async () => new Blob(["text"], { type: "image/png" }),
-}));
-
-// 실제 누끼 모델은 무겁고 브라우저 전용이라 테스트에서는 결과 파일만 흉내 낸다.
-jest.mock("@/lib/backgroundRemoval", () => ({
-  removeImageBackground: (...args: unknown[]) => mockRemoveImageBackground(...args),
 }));
 
 function makeJson(ids: string[]): ThemeExportJson {
@@ -156,41 +150,6 @@ describe("themeEditorStore 되돌리기·다시 하기", () => {
   });
 });
 
-describe("themeEditorStore 누끼 모드", () => {
-  // 켜져 있으면 캔버스의 칸이 누르기를 가로채 레이어를 고를 수 없다. 끄는 곳이 단추뿐이라 다음 프레임까지 남았다.
-  it("다른 프레임·저장본·초안을 열면 꺼진다", () => {
-    const store = useThemeEditorStore.getState();
-    const cutMode = () => useThemeEditorStore.getState().cutMode;
-    store.setFrameId("classic-4");
-
-    store.setCutMode(true);
-    store.setFrameId("grid-4");
-    expect(cutMode()).toBe(false);
-
-    store.setCutMode(true);
-    store.importJson({ frameId: "classic-4", components: [] });
-    expect(cutMode()).toBe(false);
-
-    store.setCutMode(true);
-    store.hydrateDraft({
-      ownerId: "o",
-      frameId: "classic-4",
-      backgroundColor: "abcdef",
-      background: { type: "COLOR", value: "abcdef" },
-      cellCutouts: [true, false, false, false],
-      cells: null,
-      components: [],
-      savedAt: 1,
-    });
-    expect(cutMode()).toBe(false);
-    expect(useThemeEditorStore.getState()).toMatchObject({ backgroundColor: "abcdef", cellCutouts: [true, false, false, false] });
-
-    store.setCutMode(true);
-    store.reset();
-    expect(cutMode()).toBe(false);
-  });
-});
-
 describe("themeEditorStore 잠금 저장·재열기(F1-3)", () => {
   it("불러온 잠금을 유지하고, 내보낼 때도 싣는다", () => {
     const json = makeJson(["a", "b"]);
@@ -272,11 +231,9 @@ describe("themeEditorStore 되돌리기와 배경 이미지", () => {
 
 /**
  * 저장은 두 단계다 — 자산 업로드(`finalizeAssetsForSave`) 뒤에 미리보기 업로드와
- * `createFrame`/`updateFrame`. 뒷단이 실패하면 편집 화면은 그대로 남는데, 이때 배치된
- * 사진 레이어의 `source` 는 이미 blob 주소가 아니라 S3 key 다. 그 상태에서 누끼를 다시
- * 걸면 자산과 레이어의 연결이 끊겨, 화면은 원본 그대로이고 재시도 저장도 옛 key 를 보낸다.
+ * `createFrame`/`updateFrame`. 자동 저장도 같은 사진을 올리므로(`uploadLocalImagesForDraft`) 둘이 겹칠 수 있다.
  */
-describe("themeEditorStore 업로드 뒤 누끼 재적용", () => {
+describe("themeEditorStore 사진 업로드와 저장", () => {
   const PHOTO_LAYER_ID = "photo-1";
 
   function photoLayer(source: string, id = PHOTO_LAYER_ID): EditorComponent {
@@ -329,9 +286,6 @@ describe("themeEditorStore 업로드 뒤 누끼 재적용", () => {
       const key = `uploads/users/me/components/${counter}-${file.name}`;
       return { key, assetId: `As${counter}` };
     });
-    mockRemoveImageBackground.mockImplementation(
-      async () => new File(["cut"], "photo-cutout.png", { type: "image/png" }),
-    );
 
     useThemeEditorStore.getState().reset();
   });
@@ -342,124 +296,41 @@ describe("themeEditorStore 업로드 뒤 누끼 재적용", () => {
     jest.useRealTimers();
   });
 
-  it("저장이 도중에 실패해 레이어가 key 로 바뀐 뒤에도 누끼 결과를 레이어에 반영한다", async () => {
-    const assetId = await placePhoto();
+  it("자동 저장이 사진을 올리는 중에 누른 저장은 기다렸다가 같은 사진을 다시 올리지 않는다", async () => {
+    await placePhoto();
 
-    // 1차 저장: 자산 업로드까지는 성공. 이후 단계가 실패했다고 보고 화면을 유지한다.
-    await useThemeEditorStore.getState().finalizeAssetsForSave();
-    expect(layer().source).toBe("uploads/users/me/components/1-photo.png");
-
-    const result = await useThemeEditorStore.getState().removePhotoBackground(assetId);
-    expect(result.ok).toBe(true);
-
-    // 레이어가 새 누끼 이미지를 가리켜야 한다.
-    expect(layer().source).toBe("blob:photo-cutout.png");
-    // 예전 renderUrl 을 남기면 캔버스·미리보기가 계속 누끼 전 원본을 그린다.
-    expect(layer().renderUrl).toBeUndefined();
-
-    // 재시도 저장은 누끼 파일을 새로 올리고 그 key 를 보내야 한다.
-    await useThemeEditorStore.getState().finalizeAssetsForSave();
-    expect(mockUpload).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        file: expect.objectContaining({ name: "photo-cutout.png" }),
-      }),
-    );
-    expect(layer().source).toBe("uploads/users/me/components/2-photo-cutout.png");
-  });
-
-  it("누끼가 도는 동안 자산이 바뀌어도 결과 시점의 자산으로 레이어를 잇는다", async () => {
-    const assetId = await placePhoto();
-
-    // 누끼는 초 단위로 걸리고 그 사이 상태는 계속 움직인다. 여기서는 앞선 저장이
-    // 자산을 올려 레이어 source 가 key 로 바뀐 상태를 흉내 낸다 — await 앞에서 찍어 둔
-    // 스냅샷을 그대로 쓰면 previousKey 가 undefined 라 그 레이어를 못 찾는다.
-    const uploadedKey = "uploads/users/me/components/9-photo.png";
-    mockRemoveImageBackground.mockImplementationOnce(async () => {
-      useThemeEditorStore.setState((s) => ({
-        assets: {
-          ...s.assets,
-          photos: s.assets.photos.map((photo) =>
-            photo.id === assetId ? { ...photo, s3Key: uploadedKey } : photo,
-          ),
-        },
-        components: s.components.map((c) =>
-          c.id === PHOTO_LAYER_ID
-            ? {
-                ...c,
-                source: uploadedKey,
-                renderUrl: `https://cdn.example.com/${uploadedKey}?sig=x`,
-              }
-            : c,
-        ),
-      }));
-      return new File(["cut"], "photo-cutout.png", { type: "image/png" });
+    let releaseUpload: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      releaseUpload = resolve;
+    });
+    mockUpload.mockImplementationOnce(async () => {
+      await gate;
+      return { key: "uploads/users/me/components/draft-photo.png", assetId: "AsDraft" };
     });
 
-    const result = await useThemeEditorStore.getState().removePhotoBackground(assetId);
-    expect(result.ok).toBe(true);
-
-    expect(layer().source).toBe("blob:photo-cutout.png");
-    expect(layer().renderUrl).toBeUndefined();
-  });
-
-  /**
-   * 저장 버튼은 누끼가 도는 동안에도 눌린다(`processingAssetId` 는 그 타일의 누끼
-   * 버튼만 막는다). 겹치면 저장은 시작 시점의 `src` 로만 업로드 결과를 되돌려 붙이므로,
-   * 그 사이 누끼가 만든 새 blob 은 key 로 바뀌지 않는다 — `exportJson()` 이 blob: 주소를
-   * 그대로 실어 보내고 서버는 그것을 읽지 못한다.
-   */
-  it("누끼가 도는 중에 누른 저장은 누끼가 끝난 뒤 최신 자산을 올린다", async () => {
-    const assetId = await placePhoto();
-
-    let releaseCutout: () => void = () => {};
-    const cutoutGate = new Promise<void>((resolve) => {
-      releaseCutout = resolve;
-    });
-    mockRemoveImageBackground.mockImplementationOnce(async () => {
-      await cutoutGate;
-      return new File(["cut"], "photo-cutout.png", { type: "image/png" });
-    });
-
-    const cutting = useThemeEditorStore.getState().removePhotoBackground(assetId);
-    // 누끼가 도는 중에 저장 버튼을 누른 상황.
+    const drafting = useThemeEditorStore.getState().uploadLocalImagesForDraft();
     const saving = useThemeEditorStore.getState().finalizeAssetsForSave();
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    // 저장이 먼저 누끼 전 원본을 올려 버리면 누끼 결과는 어디에도 붙지 못한다.
-    expect(mockUpload).not.toHaveBeenCalled();
-
-    releaseCutout();
-    expect((await cutting).ok).toBe(true);
-    await saving;
-
-    // 올라간 것은 누끼 결과 하나뿐이고, 레이어도 그 key 를 가리켜야 한다.
     expect(mockUpload).toHaveBeenCalledTimes(1);
-    expect(mockUpload).toHaveBeenCalledWith(
-      expect.objectContaining({
-        file: expect.objectContaining({ name: "photo-cutout.png" }),
-      }),
-    );
-    expect(layer().source).toBe("uploads/users/me/components/1-photo-cutout.png");
+
+    releaseUpload();
+    await Promise.all([drafting, saving]);
+
+    expect(mockUpload).toHaveBeenCalledTimes(1);
     // 서버로 나가는 값에 blob: 이 남으면 저장이 400 으로 죽는다.
-    expect(
-      useThemeEditorStore.getState().exportJson()?.components[0].source,
-    ).not.toMatch(/^blob:/);
+    expect(useThemeEditorStore.getState().exportJson()?.components[0].source).toBe(
+      "uploads/users/me/components/draft-photo.png",
+    );
   });
 
-  /**
-   * 줄을 세운 값으로 저장이 **영영 안 끝나는 것**을 받아들일 수는 없다. 누끼는 WASM 모델을
-   * 받아 도는 일이라 멈출 수 있는데, 그때 저장 프로미스가 settle 하지 않으면 저장 모달을
-   * 닫을 방법이 사라진다 — 원래 막으려던 race 보다 나쁘다. 상한을 넘기면 그 시점의 자산
-   * 그대로 저장을 밀고 나가, 다시 누르면 되는 평범한 실패로 떨어뜨린다.
-   */
-  it("누끼가 끝나지 않아도 저장은 상한을 넘기면 진행된다", async () => {
-    const assetId = await placePhoto();
+  // 앞선 업로드가 멈췄다고 저장이 영영 안 끝나면 저장 모달을 닫을 방법이 없다.
+  it("앞선 업로드가 끝나지 않아도 저장은 상한을 넘기면 진행된다", async () => {
+    await placePhoto();
     jest.useFakeTimers();
 
-    // 아무도 resolve 하지 않는 누끼 — 멈춘 상태를 그대로 흉내 낸다.
-    // (Once 로 두면 소비되지 않고 다음 테스트로 새어 나간다. 기본 구현은 beforeEach 가 되돌린다.)
-    mockRemoveImageBackground.mockImplementation(() => new Promise<File>(() => {}));
-    void useThemeEditorStore.getState().removePhotoBackground(assetId);
+    mockUpload.mockImplementationOnce(() => new Promise(() => {}));
+    void useThemeEditorStore.getState().uploadLocalImagesForDraft();
 
     let settled = false;
     const saving = useThemeEditorStore
@@ -469,63 +340,32 @@ describe("themeEditorStore 업로드 뒤 누끼 재적용", () => {
         settled = true;
       });
 
-    // 상한 전에는 여전히 줄을 지킨다(누끼 결과를 기다린다).
     await jest.advanceTimersByTimeAsync(ASSET_QUEUE_WAIT_LIMIT_MS - 1);
     expect(settled).toBe(false);
-    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockUpload).toHaveBeenCalledTimes(1);
 
     await jest.advanceTimersByTimeAsync(1);
     await saving;
 
-    // 핵심: 저장 프로미스가 끝났다. 그리고 누끼 전 원본으로라도 올라갔다.
     expect(settled).toBe(true);
-    expect(mockUpload).toHaveBeenCalledTimes(1);
-    expect(mockUpload).toHaveBeenCalledWith(
-      expect.objectContaining({
-        file: expect.objectContaining({ name: "photo.png" }),
-      }),
-    );
+    expect(mockUpload).toHaveBeenCalledTimes(2);
+    expect(layer().source).toMatch(/^uploads\//);
   });
 
-  /**
-   * 줄은 모듈 전역이라 편집 세션을 넘어 산다. 멈춘 누끼를 그대로 두면 에디터를 닫고
-   * **다른 프레임**을 열어 누른 저장까지 붙잡혀, 상한 30초를 매번 기다리게 된다.
-   * 리셋에서 줄을 새로 판다(테스트 간 오염도 여기서 끊긴다).
-   */
-  it("리셋하면 이전 세션의 멈춘 누끼가 다음 저장을 붙잡지 않는다", async () => {
-    const assetId = await placePhoto();
+  // 줄은 모듈 전역이라 편집 세션을 넘어 산다. 리셋에서 새로 파지 않으면 다른 프레임의 저장까지 상한만큼 붙잡힌다.
+  it("리셋하면 이전 세션의 멈춘 업로드가 다음 저장을 붙잡지 않는다", async () => {
+    await placePhoto();
 
-    mockRemoveImageBackground.mockImplementation(() => new Promise<File>(() => {}));
-    void useThemeEditorStore.getState().removePhotoBackground(assetId);
-
-    // 누끼가 실제로 시작해 줄을 물고 있어야 "멈춘 작업"을 재현한 것이다.
+    mockUpload.mockImplementationOnce(() => new Promise(() => {}));
+    void useThemeEditorStore.getState().uploadLocalImagesForDraft();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mockRemoveImageBackground).toHaveBeenCalledTimes(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
 
-    // 에디터를 닫고 새 편집 세션을 시작한다.
     useThemeEditorStore.getState().reset();
     await placePhoto();
 
-    // 상한(가짜 타이머 없이 30초)에 기대지 않고 곧바로 끝나야 한다 — 상한은 최후의 보루다.
     await useThemeEditorStore.getState().finalizeAssetsForSave();
-    expect(mockUpload).toHaveBeenCalledTimes(1);
-  });
-
-  it("아직 올리지 않은 사진은 blob 주소로 연결하고 남의 레이어는 건드리지 않는다", async () => {
-    const assetId = await placePhoto();
-    useThemeEditorStore.setState((s) => ({
-      components: [
-        ...s.components,
-        photoLayer("uploads/users/me/components/other.png", "photo-2"),
-      ],
-    }));
-
-    const result = await useThemeEditorStore.getState().removePhotoBackground(assetId);
-    expect(result.ok).toBe(true);
-
-    expect(layer().source).toBe("blob:photo-cutout.png");
-    expect(layer("photo-2").source).toBe("uploads/users/me/components/other.png");
-    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockUpload).toHaveBeenCalledTimes(2);
   });
 
   /*
@@ -628,47 +468,6 @@ describe("themeEditorStore 업로드 뒤 누끼 재적용", () => {
     expect(useThemeEditorStore.getState().components).toHaveLength(0);
   });
 
-  it.each([false, true])(
-    "누끼 완료가 되돌리기 이력도 갱신한다 (업로드: %s)",
-    async (uploaded) => {
-      const assetId = await placePhoto();
-      if (uploaded) await useThemeEditorStore.getState().finalizeAssetsForSave();
-      mockRemoveImageBackground.mockImplementationOnce(async () => {
-        useThemeEditorStore.getState().remove(PHOTO_LAYER_ID);
-        return new File(["cut"], "photo-cutout.png", { type: "image/png" });
-      });
-      await useThemeEditorStore.getState().removePhotoBackground(assetId);
-      useThemeEditorStore.getState().undo();
-      expect(layer().source).toBe("blob:photo-cutout.png");
-      expect(layer().renderUrl).toBeUndefined();
-    },
-  );
-
-  it("누끼 중 원본을 삭제하면 완료 뒤 새 blob을 만들지 않는다", async () => {
-    const assetId = await placePhoto();
-    mockRemoveImageBackground.mockImplementationOnce(async () => {
-      useThemeEditorStore.getState().remove(PHOTO_LAYER_ID);
-      useThemeEditorStore.getState().removePhotoAsset(assetId);
-      return new File(["cut"], "photo-cutout.png", { type: "image/png" });
-    });
-    const result = await useThemeEditorStore.getState().removePhotoBackground(assetId);
-    expect(result).toEqual({ ok: false, reason: "NOT_FOUND" });
-    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
-    expect(useThemeEditorStore.getState().assets.photos).toHaveLength(0);
-  });
-
-  it("이전 세션의 누끼 완료가 새 세션의 사진을 덮지 않는다", async () => {
-    const assetId = await placePhoto();
-    mockRemoveImageBackground.mockImplementationOnce(async () => {
-      useThemeEditorStore.getState().reset();
-      await placePhoto();
-      return new File(["cut"], "photo-cutout.png", { type: "image/png" });
-    });
-    const result = await useThemeEditorStore.getState().removePhotoBackground(assetId);
-    expect(result).toEqual({ ok: false, reason: "NOT_FOUND" });
-    expect(layer().source).toBe("blob:photo.png");
-    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("themeEditorStore 공통 자산 업로드", () => {
@@ -706,14 +505,11 @@ describe("themeEditorStore 공통 자산 업로드", () => {
       counter += 1;
       return { key: `uploads/users/me/components/${counter}-${file.name}`, assetId: `As${counter}` };
     });
-    mockRemoveImageBackground.mockImplementation(
-      async () => new File(["cut"], "photo-cutout.png", { type: "image/png" }),
-    );
     useThemeEditorStore.getState().reset();
     useThemeEditorStore.getState().setFrameId("classic-4");
   });
 
-  it("올린 사진의 자산 id 를 레이어에 남기고, 누끼로 바꾸면 지운다", async () => {
+  it("올린 사진의 자산 id 를 레이어에 남긴다", async () => {
     const store = useThemeEditorStore.getState();
     await store.addPhotoAssets([new File(["raw"], "photo.png", { type: "image/png" })]);
     const asset = useThemeEditorStore.getState().assets.photos[0];
@@ -726,10 +522,6 @@ describe("themeEditorStore 공통 자산 업로드", () => {
     expect(useThemeEditorStore.getState().exportJson()?.components[0]).toEqual(
       expect.objectContaining({ source: "uploads/users/me/components/1-photo.png", assetId: "As1" }),
     );
-
-    // 남기면 서버가 source 대신 그 자산(누끼 전 원본)을 저장한다.
-    await useThemeEditorStore.getState().removePhotoBackground(asset.id);
-    expect(useThemeEditorStore.getState().components[0].assetId).toBeUndefined();
   });
 
   it("글자는 TEXT_RENDER 자산으로 굽고, 바뀌지 않았으면 다시 굽지 않는다", async () => {
@@ -788,7 +580,6 @@ describe("hydrateDraft 의 숨김", () => {
     frameId: "classic-4" as const,
     backgroundColor: "111827",
     background: { type: "COLOR" as const, value: "111827" },
-    cellCutouts: [false, false, false, false],
     components: [hiddenLayer],
     savedAt: 1,
   };
@@ -804,7 +595,7 @@ describe("hydrateDraft 의 숨김", () => {
   });
 });
 
-// Codex 리뷰 #606 — 자동 저장이 올린 사진(source 가 key, 원본은 renderUrl)은 복원 뒤 사진 목록에서 빠져 누끼·다시 넣기를 못 썼다.
+// Codex 리뷰 #606 — 자동 저장이 올린 사진(source 가 key, 원본은 renderUrl)은 복원 뒤 사진 목록에서 빠져 다시 넣기를 못 썼다.
 describe("hydrateDraft 의 사진 목록", () => {
   const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const photo = (source: string, renderUrl?: string) => ({
@@ -819,7 +610,6 @@ describe("hydrateDraft 의 사진 목록", () => {
     frameId: "classic-4" as const,
     backgroundColor: "111827",
     background: { type: "COLOR" as const, value: "111827" },
-    cellCutouts: [false, false, false, false],
     components,
     savedAt: 1,
   });
