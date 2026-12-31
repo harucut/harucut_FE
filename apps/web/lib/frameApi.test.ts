@@ -70,24 +70,6 @@ describe("frame api mapping", () => {
   // 아래 셋은 전부 "저장은 되는데 그 프레임으로 찍으면 결과물이 하나도 안 나오던" 원인이다.
   // 서버는 컴포넌트 위치를 S3 key 로만 읽고(정적 경로·URL 은 400 GEN-002),
   // 글자는 구운 PNG(renderedKey) 없이는 그리지 못한다.
-  it("칸별 누끼를 저장 요청에 싣는다 (4개일 때만)", () => {
-    const json = makeJson("classic-4");
-    const meta = { title: "t", description: "d", previewKey: "p" };
-
-    expect(
-      toCreateFrameRequest(
-        { ...json, cellCutouts: [true, false, true, false] },
-        meta,
-      ).cellCutouts,
-    ).toEqual([true, false, true, false]);
-
-    // 개수가 어긋나면 서버가 거절하므로(minItems/maxItems 4) 아예 안 보낸다.
-    expect(
-      toCreateFrameRequest({ ...json, cellCutouts: [true] }, meta).cellCutouts,
-    ).toBeUndefined();
-    expect(toCreateFrameRequest(json, meta).cellCutouts).toBeUndefined();
-  });
-
   it("글자의 renderedKey 를 싣고, 렌더 전용 주소는 보내지 않는다", () => {
     const json: ThemeExportJson = {
       frameId: "classic-4",
@@ -192,7 +174,6 @@ describe("frame api mapping", () => {
       frameId: 1,
       title: "t",
       frameType: "CLASSIC",
-      cellCutouts: [true, true, false, false],
       components: [
         {
           id: 9,
@@ -209,7 +190,6 @@ describe("frame api mapping", () => {
     };
 
     const theme = toThemeExportJson(remoteFrame);
-    expect(theme.cellCutouts).toEqual([true, true, false, false]);
     // 스웨거: "수정 요청을 다시 만들 때 source 자리에 이 key 값을 넣는다."
     expect(theme.components[0].source).toBe(
       "uploads/users/me/components/a.png",
@@ -258,8 +238,6 @@ describe("frame api mapping", () => {
     expect(toThemeExportJson(remoteFrame)).toEqual({
       frameId: "grid-4",
       background: { type: "COLOR", value: "ffffff" },
-      // 서버가 cellCutouts 를 안 줬으면 전부 꺼진 것으로 본다(스웨거의 생략 규칙).
-      cellCutouts: [false, false, false, false],
       components: [
         {
           id: "3",

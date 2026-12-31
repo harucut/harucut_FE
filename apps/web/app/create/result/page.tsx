@@ -267,7 +267,7 @@ export default function ShootResultPage() {
     [selectedIndexes, shots],
   );
   // 원본 4장으로 만드는 **구도 미리보기**. 완성 전(과 완성본을 못 불러왔을 때)만 쓴다 —
-  // 저장본에는 누끼와 서버가 그린 장식이 더 들어간다(아래 결과 영역 주석 참고).
+  // 저장본에는 서버가 그린 장식이 들어간다(아래 결과 영역 주석 참고).
   const previewImage = useMemo(
     () => selectedShots.map((photo): FrameMedia | null => (photo ? { src: photo } : null)),
     [selectedShots],
@@ -542,8 +542,8 @@ export default function ShootResultPage() {
           합성을 재생해도 새로 올라간 4장은 아무도 안 쓰는 채 버킷에 남는다. 프론트에는
           지울 방법도 없다.
 
-          이어받아도 결과는 같다 — 이 요청은 `themeData` 를 보지 않는다(꾸민 프레임의 배경과
-          누끼는 서버가 `remoteFrameId` 로 읽고, 보낸 색은 버린다). 내용이 진짜 달라졌다면
+          이어받아도 결과는 같다 — 이 요청은 `themeData` 를 보지 않는다(꾸민 프레임의 배경은
+          서버가 `remoteFrameId` 로 읽고, 보낸 색은 버린다). 내용이 진짜 달라졌다면
           위에서 멱등키가 새로 잡히고, 그러면 이 키도 달라져 새 실행이 시작된다.
         */
         const pending = pendingServerComposeRef.current;
@@ -960,14 +960,7 @@ export default function ShootResultPage() {
           다 되면 **저장된 그림 자체**를 보여준다.
 
           FramePreview 는 고른 원본 4장을 DOM 으로 겹쳐 그리는 구도 미리보기라, 저장본과
-          갈리는 자리가 있다. 회원 경로는 누끼(배경 제거)를 올리기 전에 픽셀에 굽고
-          (`lib/fourcutCompose.ts`) 프레임 장식은 서버가 그리는데, 둘 다 이 미리보기에는
-          없다 — 사용자는 배경이 그대로 남은 그림을 본 뒤 배경이 지워진 그림을 내려받았다.
-          비회원도 마찬가지로 브라우저가 그린 결과가 따로 있다.
-
-          미리보기에 누끼를 다시 굽는 길로 가지 않는다. 세그멘테이션은 실기기에서 장당
-          약 1초인데(lib/canvas/personCutout.ts), 그 픽셀은 이미 결과물 안에 들어 있다.
-          같은 일을 두 번 하는 대신 이미 만들어진 것을 띄운다.
+          갈리는 자리가 있다. 프레임 장식은 서버가 그리고, 비회원은 브라우저가 그린 결과가 따로 있다.
 
           아직 만들어지는 중이거나 완성본을 못 불러왔을 때만 미리보기가 자리를 지킨다.
         */}

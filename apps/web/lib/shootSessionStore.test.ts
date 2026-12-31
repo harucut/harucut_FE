@@ -25,7 +25,6 @@ jest.mock("@/lib/composeApi", () => ({
 const DECORATED_THEME: ThemeExportJson = {
   frameId: "classic-4",
   background: { type: "COLOR", value: "#ffffff" },
-  cellCutouts: [false, false, false, false],
   components: [
     {
       id: "sticker-1",
@@ -80,7 +79,6 @@ function theme(components: ThemeExportJson["components"]): ThemeExportJson {
   return {
     frameId: "classic-4",
     background: { type: "COLOR", value: "111827" },
-    cellCutouts: [false, false, false, false],
     components,
   } as ThemeExportJson;
 }
@@ -180,16 +178,10 @@ describe("buildFrameContentKey", () => {
     expect(buildFrameContentKey(dark)).not.toBe(buildFrameContentKey(green));
   });
 
-  it("배경·스티커·누끼를 고치면 지문이 달라진다", () => {
+  it("배경·스티커를 고치면 지문이 달라진다", () => {
     const base = buildFrameContentKey(DECORATED_THEME);
 
     expect(buildFrameContentKey(EDITED_THEME)).not.toBe(base);
-    expect(
-      buildFrameContentKey({
-        ...DECORATED_THEME,
-        cellCutouts: [true, false, false, false],
-      }),
-    ).not.toBe(base);
     expect(
       buildFrameContentKey({
         ...DECORATED_THEME,
@@ -447,10 +439,9 @@ describe("buildFrameContentKey — 배경과 칸", () => {
     expect(none).not.toBe(key({ background: { type: "IMAGE" } }));
   });
 
-  it("누끼 목록을 생략한 것은 null 로 남는다(전부 끈 목록과는 다른 지문)", () => {
-    const omitted = key({ cellCutouts: undefined });
-    expect(omitted).toContain('"cellCutouts":null');
-    expect(omitted).not.toBe(key({ cellCutouts: [false, false, false, false] }));
+  // 없앤 배경 지우기의 자리. 빼면 배포 순간 만들던 네컷의 멱등키가 바뀌어 같은 사진이 두 벌 남는다.
+  it("지문에 옛 배경 지우기 자리가 꺼진 값으로 남아 있다", () => {
+    expect(key({})).toContain('"cellCutouts":[false,false,false,false]');
   });
 
   it("자유 칸이 있으면 지문에 들어가고, 없으면 키 자체가 없다", () => {

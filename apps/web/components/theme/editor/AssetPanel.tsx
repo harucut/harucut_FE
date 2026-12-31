@@ -3,7 +3,7 @@
 import Image from "next/image";
 
 import { memo, useRef, useState } from "react";
-import { ImagePlus, Scissors, Sticker, Type, X } from "lucide-react";
+import { ImagePlus, Sticker, Type, X } from "lucide-react";
 import { useThemeEditorStore } from "@/lib/themeEditorStore";
 import {
   EMPTY_UPLOAD_MESSAGE,
@@ -27,7 +27,7 @@ import { Spinner } from "@/components/ui/Busy";
  * 프레임 위에 얹을 것을 고른다.
  *
  * 사진과 스티커는 한 탭이다(2026-11-09). 쓰는 사람에게는 둘 다 프레임 위에 얹는 그림이라 나눌 까닭이
- * 없다. 구분은 우리 쪽에만 남는다 — 내 사진은 PHOTO, 스티커는 STICKER 층으로 얹혀 저장·누끼가 따로
+ * 없다. 구분은 우리 쪽에만 남는다 — 내 사진은 PHOTO, 스티커는 STICKER 층으로 얹혀 저장이 따로
  * 돈다. 스토어의 `tab` 은 세 값 그대로 두고 PHOTO·STICKER 를 같은 탭으로 읽는다.
  */
 export const AssetPanel = memo(function AssetPanel() {
@@ -60,23 +60,18 @@ export const AssetPanel = memo(function AssetPanel() {
  * 내 사진과 스티커를 한 칸에 둔다. 맨 앞 칸이 내 사진 올리기다.
  *
  * 줄을 바꿔 가며 놓는다. 기본 스티커만 서른 개라 한 줄로 옆으로 넘기면 끝까지 가기 어렵다.
- * 설명 문구는 두지 않는다 — 올리기 칸과 사진 위 「누끼」 단추가 스스로 말하고, 누끼가 오래 걸릴 때는
- * 그 사진 위에 「누끼를 정리하는 중이에요」가 뜬다.
+ * 설명 문구는 두지 않는다 — 올리기 칸이 스스로 말한다.
  */
 function PictureTab() {
   const photos = useThemeEditorStore((state) => state.assets.photos);
   const addAssets = useThemeEditorStore((state) => state.addPhotoAssets);
   const addComponent = useThemeEditorStore((state) => state.addComponentFromAsset);
   const removePhotoAsset = useThemeEditorStore((state) => state.removePhotoAsset);
-  const removePhotoBackground = useThemeEditorStore(
-    (state) => state.removePhotoBackground,
-  );
 
   const serverAssets = useServerAssets();
   const [isUploading, setIsUploading] = useState(false);
   // 실패·제외 안내는 화면 안에서 말한다. window.alert 는 이 디자인의 것이 아니고 모바일에서 탭을 멈춘다.
   const [notice, setNotice] = useState<string | null>(null);
-  const [processingAssetId, setProcessingAssetId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   return (
@@ -196,83 +191,42 @@ function PictureTab() {
           <span className="text-[12px] font-semibold">{isUploading ? "올리는 중" : "내 사진"}</span>
         </button>
 
-        {photos.map((photo) => {
-          const isProcessing = processingAssetId === photo.id;
-
-          return (
-            <div
-              key={photo.id}
-              className="relative aspect-square overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950"
+        {photos.map((photo) => (
+          <div
+            key={photo.id}
+            className="relative aspect-square overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950"
+          >
+            <button
+              type="button"
+              onClick={() => addComponent("PHOTO", photo.src)}
+              className="h-full w-full"
+              title={photo.name ?? "photo"}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  if (isProcessing) return;
-                  addComponent("PHOTO", photo.src);
-                }}
-                className="h-full w-full"
-                title={photo.name ?? "photo"}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.src}
-                  alt={photo.name ?? "photo"}
-                  className={`h-full w-full object-cover transition ${
-                    isProcessing ? "opacity-60" : "hover:opacity-85"
-                  }`}
-                  draggable={false}
-                />
-              </button>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo.src}
+                alt={photo.name ?? "photo"}
+                className="h-full w-full object-cover transition hover:opacity-85"
+                draggable={false}
+              />
+            </button>
 
-              {isProcessing ? (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[rgba(6,20,10,0.68)] px-2 text-center text-[11px] font-medium text-white">
-                  누끼를 정리하는 중이에요.
-                </div>
-              ) : null}
-
-              <div className="absolute inset-x-1 bottom-1 flex gap-1">
-                <button
-                  type="button"
-                  onClick={async (event) => {
-                    event.stopPropagation();
-                    // 지난 안내를 먼저 지운다. 같은 실패가 다시 나면 문구가 그대로라
-                    // 눌린 건지 알 수 없었다 — 비웠다가 결과가 나오면 다시 세운다.
-                    setNotice(null);
-                    setProcessingAssetId(photo.id);
-                    const result = await removePhotoBackground(photo.id);
-                    setProcessingAssetId(null);
-
-                    if (!result.ok && result.reason === "PROCESS_FAILED") {
-                      setNotice("누끼 제거에 실패했어요.");
-                    }
-                  }}
-                  disabled={isProcessing}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[rgba(255,255,255,0.24)] bg-[rgba(6,20,10,0.72)] px-2 py-1 text-[11px] font-medium text-white backdrop-blur hover:bg-[rgba(6,20,10,0.82)] disabled:opacity-50"
-                  title="누끼 제거"
-                >
-                  {isProcessing ? <Spinner className="size-3 border-2" /> : <Scissors className="h-3 w-3" />}
-                  <span>{isProcessing ? "처리 중" : "누끼"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    const result = removePhotoAsset(photo.id);
-                    if (!result.ok && result.reason === "IN_USE") {
-                      setNotice("프레임에 사용 중인 사진은 삭제할 수 없어요.");
-                    }
-                  }}
-                  className="flex items-center justify-center rounded-lg border border-[rgba(255,255,255,0.24)] bg-[rgba(6,20,10,0.72)] p-1.5 text-white backdrop-blur hover:bg-[rgba(6,20,10,0.82)]"
-                  title="사진 삭제"
-                  aria-label="사진 삭제"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+            <button
+              type="button"
+              onClick={() => {
+                const result = removePhotoAsset(photo.id);
+                if (!result.ok && result.reason === "IN_USE") {
+                  setNotice("프레임에 사용 중인 사진은 삭제할 수 없어요.");
+                }
+              }}
+              className="absolute bottom-1 right-1 flex items-center justify-center rounded-lg border border-[rgba(255,255,255,0.24)] bg-[rgba(6,20,10,0.72)] p-1.5 text-white backdrop-blur hover:bg-[rgba(6,20,10,0.82)]"
+              title="사진 삭제"
+              aria-label="사진 삭제"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ))}
 
         {STICKERS.map((sticker, index) => (
           <button

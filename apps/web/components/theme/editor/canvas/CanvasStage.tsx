@@ -86,9 +86,6 @@ export function CanvasStage({ maxHeight }: { maxHeight?: number } = {}) {
   const backgroundColor = useThemeEditorStore((s) => s.backgroundColor);
   const background = useThemeEditorStore((s) => s.background);
   const renderKey = useThemeEditorStore((s) => s.renderKey);
-  const cellCutouts = useThemeEditorStore((s) => s.cellCutouts);
-  const toggleCellCutout = useThemeEditorStore((s) => s.toggleCellCutout);
-  const cutMode = useThemeEditorStore((s) => s.cutMode);
 
   const backgroundImageUrl =
     background.type === "IMAGE" ? background.url : undefined;
@@ -139,7 +136,7 @@ export function CanvasStage({ maxHeight }: { maxHeight?: number } = {}) {
 
   const layout = frameId ? FRAME_LAYOUTS[frameId] : null;
   const freeCells = useThemeEditorStore((s) => s.cells);
-  // 그릴 칸 — 자유 칸이면 그 모양, 아니면 고정 레이아웃 칸(회전 0, 둥근 사각). shotIndex 는 누끼 표시가 쓴다.
+  // 그릴 칸 — 자유 칸이면 그 모양, 아니면 고정 레이아웃 칸(회전 0, 둥근 사각).
   const cellShapes = useMemo(
     () =>
       freeCells ??
@@ -411,41 +408,6 @@ export function CanvasStage({ maxHeight }: { maxHeight?: number } = {}) {
                 cell={cell}
                 shapeProps={{ stroke: "rgba(255,255,255,0.28)", strokeWidth: 1.5, strokeScaleEnabled: false }}
               />
-            ))}
-          </Layer>
-
-          {/* 4) 누끼로 구울 칸 표시 + 탭 토글.
-              **효과 미리보기가 아니다.** 예전에는 켜진 칸에 비네트 + 초록 링을 얹어
-              배경이 지워진 것처럼 보이게 했는데, 그건 배경 제거가 아니라 이름만 누끼인
-              시각 효과라 걷어냈다. 실제 배경 제거는 촬영 사진 픽셀에 구워진다
-              (`lib/canvas/personCutout.ts`) — 이 캔버스에는 촬영 사진이 없어서
-              보여줄 결과 자체가 없다. 그래서 남는 것은 "이 칸이 켜졌다"는 선택 표시뿐이다. */}
-          <Layer listening={cutMode}>
-            {/* 누끼는 **사진 순서**마다 굽는다(lib/canvas/personCutout.ts 가 원본 순서로 굽는다). 자유 칸이면 칸 순서와 사진 순서가 다를 수 있어 shotIndex 로 잇는다. */}
-            {cellShapes.map((cell, i) => (
-              <Group key={i}>
-                {cellCutouts[cell.shotIndex] ? (
-                  <CellShape
-                    cell={cell}
-                    shapeProps={{ listening: false, stroke: "#C8F135", strokeWidth: 2, strokeScaleEnabled: false, dash: [8, 6] }}
-                  />
-                ) : null}
-                {/* 셀 탭으로 누끼 토글 */}
-                <CellShape
-                  cell={cell}
-                  shapeProps={{
-                    fill: "rgba(0,0,0,0.001)",
-                    onMouseDown: (e: Konva.KonvaEventObject<MouseEvent>) => {
-                      e.cancelBubble = true;
-                      toggleCellCutout(cell.shotIndex);
-                    },
-                    onTouchStart: (e: Konva.KonvaEventObject<TouchEvent>) => {
-                      e.cancelBubble = true;
-                      toggleCellCutout(cell.shotIndex);
-                    },
-                  }}
-                />
-              </Group>
             ))}
           </Layer>
         </Stage>

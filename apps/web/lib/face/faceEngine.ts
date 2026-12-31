@@ -56,7 +56,7 @@ export async function createFaceEngine({ wasmBase, modelUrl }: FaceEngineConfig,
     }),
   ]);
   const landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
-    // GPU 는 누끼 모델에서 빈 결과를 줬고(lib/canvas/personCutout.ts), 2026-12-05 실습도 CPU 가 더 빨랐다(22ms vs 72ms).
+    // GPU 는 갤럭시 A32 에서 오류 없이 빈 결과를 줬고(배경 지우기 모델), 2026-12-05 실습도 CPU 가 더 빨랐다(22ms vs 72ms).
     baseOptions: { modelAssetBuffer: model, delegate: "CPU" },
     // 라이브러리는 UA 로 OffscreenCanvas 를 쓸지 고르는데, iOS 크롬처럼 「Version/」 이 없는 UA 는 못 쓰는 것으로 보고
     // document 를 찾다가 워커에서 죽는다. 워커에서는 직접 준다.
